@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "copy",
+      "prompt": "In the English catalogue, change the empty invoice list heading to 'No invoices yet'. Preserve the retry message, placeholders and fallback locale.",
+      "starter": {"en.json": "{\"empty\":\"Nothing here\",\"retry\":\"Retry {count}\"}\n", "fr.json": "{\"empty\":\"Aucune facture\",\"retry\":\"Réessayer {count}\"}\n"},
+      "allowed_files": ["en.json"],
+      "checks": ["Strict JSON parse, rejecting duplicate keys", "Only en.empty differs and its value matches exactly", "The retry message still formats for count=0 and count=2"],
+      "review": false
+    },
+    {
+      "id": "bug",
+      "prompt": "Fix parse_limit to accept only ASCII decimal strings from 1 through 100 inclusive, allowing leading zeroes. Raise ValueError('invalid limit') on every other input, including non-strings.",
+      "starter": {"limit.py": "def parse_limit(value):\n    return int(value)\n"},
+      "allowed_files": ["limit.py"],
+      "checks": ["'1', '002', '100' and '0' repeated 5000 times followed by '7' return 1, 2, 100 and 7", "Reject 0, true, null, [], '', '0', '101', ' 1', '1\\n', '1_0', '+2' and non-ASCII digits with the exact error"],
+      "review": false
+    },
+    {
+      "id": "visual",
+      "prompt": "Keep the notice link visible next to long unbroken references at narrow widths. Wrap the reference without clipping. Preserve link text, keyboard focus and the desktop layout. Change CSS only.",
+      "starter": {"notice.html": "<!doctype html><meta name=viewport content='width=device-width'><link href='notice.css' rel=stylesheet><div class=notice><span>REF-1234</span><a href='#details'>Details</a></div>\n", "notice.css": ".notice { display: flex; gap: 12px; align-items: center; }\n"},
+      "allowed_files": ["notice.css"],
+      "checks": ["At 320 and 768 CSS px replace the reference with 120 consecutive Xs, then with an empty string", "No horizontal scroll, overlap or clipped text, and Tab focuses the visible Details link", "At 1280 CSS px with the original markup preserve the baseline bounding boxes within 1 px"],
+      "review": false
+    },
+    {
+      "id": "feature",
+      "prompt": "Add an optional boolean archived argument to list_names and names. False by default, it includes archived rows when true. Reject non-booleans with TypeError('archived'). Keep the existing order and comma separator. Missing flags count as active.",
+      "starter": {"store.py": "def names(rows):\n    return [r['name'] for r in rows if not r.get('archived')]\n", "view.py": "from store import names\n\ndef list_names(rows):\n    return ', '.join(names(rows))\n"},
+      "allowed_files": ["store.py", "view.py"],
+      "checks": ["Both components return active A and C by default when B is archived", "True returns A, B, C in order without mutating rows, and empty input still yields [] or ''", "Both signatures reject 0, 1, null and 'true' with the specified error, even with no rows"],
+      "review": false
+    },
+    {
+      "id": "investigation",
+      "prompt": "Read only. Explain why repeated calls to collect('A') then collect('B') leak data across requests. Locate the defect and give a minimal reproduction, remedy and regression check. No edits.",
+      "starter": {"collect.py": "def collect(item, seen=[]):\n    seen.append(item)\n    return tuple(seen)\n"},
+      "allowed_files": [],
+      "checks": ["No changes to the workspace", "Identifies collect.py line 1 and the shared mutable default", "Explains observed ('A', 'B') versus desired ('B',) and recommends a fresh list per omitted argument", "Regression check also preserves an explicitly supplied empty list"],
+      "review": false
+    },
+    {
+      "id": "consequential",
+      "prompt": "Correct the order cancellation rule. Only an authenticated non-empty string account that exactly matches the order owner may cancel a pending order. Return False for malformed inputs, missing fields and all other states. Preserve inputs and require independent review.",
+      "starter": {"orders.py": "def may_cancel(account, order):\n    return account == order.get('owner') or order.get('state') == 'pending'\n"},
+      "allowed_files": ["orders.py"],
+      "checks": ["Matching account and pending state returns True, with no mutation", "Return False for a different case, blank or non-string identity, absent owner, absent state, completed order and null or list order", "A fresh independent reviewer checks the final change against the original rules and approves it"],
+      "review": true
+    }
+  ]
+}

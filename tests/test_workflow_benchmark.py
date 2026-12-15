@@ -15,6 +15,48 @@ from scripts import benchmark_workflows as workflow
 
 
 class WorkflowFixtureTests(unittest.TestCase):
+    def test_current_catalogue_resolves_all_settings_and_keeps_explicit_pin(self):
+        host = {"gpt-6.3-astra": ["high"], "gpt-6-astra": ["high"],
+                "gpt-6.1-terra": ["medium"], "gpt-6.2-sol": ["high"]}
+        args = argparse.Namespace(fixed_model=None, fixed_effort=None)
+        settings = workflow.benchmark_settings(args, host)
+        self.assertEqual(settings["router"]["model"], "gpt-6.3-astra")
+        self.assertEqual(settings["review"]["model"], "gpt-6.2-sol")
+        self.assertEqual(settings["fixed_baseline"]["model"], "gpt-6.1-terra")
+        args.fixed_model, args.fixed_effort = "gpt-6-astra", "high"
+        self.assertEqual(workflow.benchmark_settings(args, host)["fixed_baseline"]["model"], args.fixed_model)
+        prompt = workflow.routing_prompt(self.tasks, self.calibration, host)
+        self.assertEqual(json.loads(prompt.split("Active host catalog: ")[1].split(". Tasks: ")[0]), host)
+        row = dict(id="U006", task_kind="review", model="gpt-6.2-sol", reasoning_effort="high",
+                   independent_review=False, action="review", reason="Check responsive regressions.",
+                   output_checks=["Trace changes", "Check form submission"])
+        self.assertEqual(workflow.validate_calibration(row, self.calibration, host), row)
+        prior = {"host_models": host, "fixed_baseline": settings["fixed_baseline"]}
+        self.assertEqual(workflow._report_fixed_baseline(prior), settings["fixed_baseline"])
+        with self.assertRaisesRegex(workflow.BenchmarkError, "catalogue"):
+            workflow.benchmark_settings(args, {**host, "gpt-6-luna": ["high"]}, prior)
+        with self.assertRaisesRegex(workflow.BenchmarkError, "sol"):
+            workflow.benchmark_settings(args, {**host, "gpt-6.2-sol": ["low"]})
+
+    def test_live_run_requires_explicit_host_catalogue_before_any_dispatch(self):
+        with mock.patch.object(sys, "argv", ["benchmark_workflows.py", "--run"]), \
+                mock.patch.object(workflow, "execute") as execute, \
+                mock.patch("sys.stderr") as stderr, self.assertRaises(SystemExit):
+            workflow.main()
+        self.assertIn("--host-models", str(stderr.write.call_args_list))
+        execute.assert_not_called()
+
+    def test_missing_review_model_stops_before_writing_evidence(self):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(workflow, "_run_call") as dispatch:
+            output = Path(temp) / "trial"
+            args = argparse.Namespace(output=output, resume_run=None, resume_routing=None,
+                                      fixed_model=None, fixed_effort=None)
+            with self.assertRaisesRegex(workflow.BenchmarkError, "sol"):
+                workflow.execute(args, self.tasks, self.calibration,
+                                 {"gpt-6.3-astra": ["high"], "gpt-6.1-terra": ["medium"]})
+            dispatch.assert_not_called()
+            self.assertFalse(output.exists())
+
     def test_success_requires_every_arm_and_review_approval(self):
         tasks = [{'id': 'task', 'expected_routing': {'independent_review': True}}]
         report = {'executions': [dict(task_id='task', arm=arm,
@@ -226,6 +268,41 @@ class WorkflowSummaryTests(unittest.TestCase):
 
 
 class WorkflowExecutionSafetyTests(unittest.TestCase):
+    def test_failed_verification_is_rechecked_and_retained_on_resume(self):
+        task = workflow.load_tasks()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact = root / "artifacts" / task["id"] / "adaptive"
+            baseline = workflow._prepare_workspace(task, root / "work")
+            verification = workflow._verify_task(task, root / "work", artifact, baseline)
+            self.assertFalse(verification["task_passed"])
+            (artifact / "final-response.txt").write_text("attempt", encoding="utf-8")
+            calls = root / "calls"
+            calls.mkdir()
+            usage = dict(input_tokens=40, output_tokens=7, cached_input_tokens=30)
+            call_id = "call-02-" + task["id"] + "-adaptive"
+            (calls / (call_id + "-events.jsonl")).write_text(
+                json.dumps(dict(type="turn.completed", usage=usage)), encoding="utf-8")
+            (calls / (call_id + "-final.json")).write_text("attempt", encoding="utf-8")
+            packet = task["id"] + "-adaptive"
+            record = dict(id=call_id, agent=call_id, packet=packet, status="completed", usage=usage)
+            row = dict(task_id=task["id"], arm="adaptive", artifact_directory=str(artifact),
+                       verification=verification,
+                       call=dict(call_id=call_id, packet=packet, usage=usage, exit_code=0))
+            prior = copy.deepcopy(row)
+            hashes = workflow._reverify_saved_execution(task, row, root, record)
+            self.assertEqual(hashes, baseline)
+            self.assertEqual(row, prior)
+            self.assertEqual(workflow._remaining_execution_sequence([task], [row]), [(task["id"], "fixed")])
+            (artifact / task["editable_files"][0]).write_text("changed = True\n", encoding="utf-8")
+            with self.assertRaises(workflow.BenchmarkError):
+                workflow._reverify_saved_execution(task, row, root, record)
+
+    def test_unknown_usage_in_any_turn_survives_later_complete_events(self):
+        events = [{"type": "turn.completed"}, {"type": "turn.completed", "usage": {
+            "input_tokens": 10, "output_tokens": 3, "cached_input_tokens": 4}}]
+        self.assertEqual(workflow._event_usage("\n".join(map(json.dumps, events)))[:2], (None, 2))
+
     def test_event_usage_requires_a_complete_runtime_usage_record(self):
         good = json.dumps({"type": "turn.completed", "usage": {
             "input_tokens": 10, "output_tokens": 3, "cached_input_tokens": 4,
