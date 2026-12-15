@@ -116,14 +116,18 @@ class MarketplaceSmokeTests(unittest.TestCase):
             self.assertNotIn("No module named laneorchestrator", doctor.stderr)
             doctor_payload = json.loads(doctor.stdout)
             self.assertEqual(doctor_payload["command"], "doctor")
-            preview = subprocess.run(
-                [sys.executable, "-m", "laneorchestrator", "orchestrate", "--v3",
+            skill = installed_path / "skills" / "laneorchestrator"
+            guide = (skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("scripts/orchestrate.py", guide)
+            self.assertNotIn("When the user requests `$laneorchestrator --v3`", guide)
+            decision = subprocess.run(
+                [sys.executable, str(skill / "scripts" / "orchestrate.py"),
                  "--objective", "Fix a heading", "--known-area", "--acceptance-criteria",
                  "--files", "1", "--risk-assessment", "low", "--json"],
-                check=True, cwd=installed_path, env=environment, text=True,
+                check=True, cwd=unrelated_workspace, env=environment, text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
             )
-            card = json.loads(preview.stdout)["data"]["route_card"]
+            card = json.loads(decision.stdout)["data"]["route_card"]
             self.assertEqual(card["schema_version"], 3)
             self.assertEqual(card["execution"]["path"], "direct")
             self.assertFalse(card["execution"]["runtime_observed"])

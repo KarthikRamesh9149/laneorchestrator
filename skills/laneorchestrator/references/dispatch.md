@@ -2,11 +2,11 @@
 
 The managed profiles omit `model` and `model_reasoning_effort`. Codex applies those profile fields after explicit spawn settings when present, so old pinned profiles must be migrated and reloaded before dynamic use.
 
-## V3 preview
+## Default skill workflow
 
-Use the [v3 input and reservation guide](../../../docs/routing-v3.md) for a v3 request. Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
+Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
 
-## Before launching with schema 2
+## Compatibility only for existing schema-2 clients
 
 Obtain the model/effort combinations exposed by the active host. Do not copy a capability catalog description or infer entitlement from an installed file. Record a small host snapshot in a temporary JSON file, using this shape:
 

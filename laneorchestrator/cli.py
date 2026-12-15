@@ -160,7 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     orchestrate.add_argument("--agents-root", action="append", default=[])
     versions = orchestrate.add_mutually_exclusive_group()
     versions.add_argument("--legacy", action="store_true", help="Return the deprecated fixed-lane v1 card")
-    versions.add_argument("--v3", action="store_true", help="Preview cost-aware assignment routing")
+    versions.add_argument("--v3", action="store_true", help="Use the skill's default schema-3 assignment routing")
     orchestrate.add_argument("--host-models")
     orchestrate.add_argument("--session")
     orchestrate.add_argument("--assignments", help="coordinator-proposed independent work packets")

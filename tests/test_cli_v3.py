@@ -4,6 +4,8 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,6 +53,29 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(self.cli(*self.scope, "Fix heading")["route_card"]["execution"]["path"], "direct")
         self.cli("orchestrate", "--objective", "unknown", "--v3", "--legacy", status=2)
         self.cli("usage", "status", "--task", "a", "--max-calls", "1", status=2)
+
+    def test_skill_without_flags_runs_v3_from_any_workspace(self):
+        skill = Path(__file__).resolve().parents[1] / "skills" / "laneorchestrator"
+        if os.name == "posix":
+            linked = self.home / "skill"
+            linked.symlink_to(skill, target_is_directory=True)
+            skill = linked
+        def run(*options, status=0):
+            result = subprocess.run(
+                [sys.executable, "-B", str(skill / "scripts" / "orchestrate.py"),
+                 "--objective", "Repair a payment retry", "--json", *options],
+                cwd=self.home, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, status, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(run()["data"]["route_card"]["execution"]["path"], "investigate")
+        facts = ["--known-area", "--acceptance-criteria", "--risk-assessment", "normal"]
+        self.assertEqual(run(*facts)["data"]["route_card"]["execution"]["path"], "blocked")
+        for flags in ([], ["--v3"]):
+            card = run(*facts, *self.host, *flags)["data"]["route_card"]
+            self.assertEqual(card["schema_version"], 3)
+            self.assertTrue(card["execution"]["reserve_before_edit"])
+            self.assertEqual(card["assignments"][0]["stage"], "review")
+        self.assertFalse(run("--legacy", status=2)["ok"])
 
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)

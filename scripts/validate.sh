@@ -22,6 +22,7 @@ PYTHONPYCACHEPREFIX="$cache_dir" "$python_bin" -m py_compile \
   scripts/healthcheck.py \
   scripts/install_agents.py \
   skills/laneorchestrator/scripts/catalog.py \
+  skills/laneorchestrator/scripts/orchestrate.py \
   skills/laneorchestrator/scripts/route.py
 PYTHONPYCACHEPREFIX="$cache_dir" "$python_bin" scripts/healthcheck.py
 PYTHONPYCACHEPREFIX="$cache_dir" "$python_bin" scripts/check_docs.py
