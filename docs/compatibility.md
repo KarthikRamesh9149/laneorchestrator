@@ -11,7 +11,7 @@ LaneOrchestrator's support target is Python 3.9-3.14 with zero runtime dependenc
 | `orchestrate` without a version flag | Schema 2 scope card, as in the historical `v0.3.0` workflow |
 | `orchestrate --legacy` | Schema 1 fixed-lane card. A missing router profile returns `ROUTER_MISSING`. |
 
-The release CI matrix covers Ubuntu and macOS on Python 3.9 and 3.14, plus an explicit Windows 3.9/3.14 read-only control-plane partition. The `v0.2.3` release commit completed that matrix successfully on 2026-08-12. Later changes still require their own CI evidence; a past green run does not certify an untested revision.
+The release CI matrix covers Ubuntu and macOS on Python 3.9 and 3.14, plus an explicit Windows 3.9/3.14 read-only control-plane partition. The protected check named `POSIX Python 3.9 on ubuntu-latest` uses Ubuntu 24.04 because the runner distribution for 26.04 lacks a Python 3.9 build. The Python 3.14 job continues to run on the latest Ubuntu image. Check the results for the exact revision you plan to install.
 
 ## Operating systems
 
