@@ -13,6 +13,7 @@ from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 from . import __version__
 from .benchmark import run_benchmark
+from .catalogue import PRESETS, describe, normalise_catalogue
 from .config import (
     ConfigError,
     apply_config,
@@ -104,18 +105,29 @@ def build_parser() -> argparse.ArgumentParser:
     _subparser(commands, "status")
     _subparser(commands, "version")
     _subparser(commands, "setup")
-    _subparser(commands, "policy")
+    policy = _subparser(commands, "policy")
+    policy.add_argument("--host-models", help="inspect visible host capabilities and v3 preferences")
     usage = _subparser(commands, "usage")
-    usage.add_argument("--ledger", required=True)
-    usage.add_argument("--packet", required=True)
-    usage.add_argument("--max-calls", type=int, default=8)
-    usage.add_argument("--max-retries", type=int, default=2)
+    usage.add_argument("operation", nargs="?", choices=("init", "reserve", "settle", "reconcile", "status",
+                                                       "outcome", "finish", "estimate", "forecast"))
+    usage.add_argument("--task")
+    usage.add_argument("--request")
+    usage.add_argument("--card")
+    usage.add_argument("--ledger")
+    usage.add_argument("--packet")
+    usage.add_argument("--max-calls", type=int)
+    usage.add_argument("--max-retries", type=int)
     usage.add_argument("--max-tokens", type=int)
     select = _subparser(commands, "select")
-    select.add_argument("--decision", required=True)
+    select.add_argument("--decision")
+    select.add_argument("--card", help="v3 route or orchestrate JSON envelope")
+    select.add_argument("--session")
+    select.add_argument("--assignment")
+    select.add_argument("--task")
+    select.add_argument("--request")
     select.add_argument("--host-models", required=True)
-    select.add_argument("--task-kind", choices=("investigation", "small", "routine", "demanding", "review"), required=True)
-    select.add_argument("--preset", choices=("astra-adaptive", "all-astra", "manual"))
+    select.add_argument("--task-kind", choices=("investigation", "small", "routine", "demanding", "review"))
+    select.add_argument("--preset", choices=PRESETS)
     select.add_argument("--user-override", action="store_true")
 
     configure = _subparser(commands, "configure")
@@ -146,7 +158,12 @@ def build_parser() -> argparse.ArgumentParser:
                              help="Require review based on inspected consequences or user instruction")
     orchestrate.add_argument("--context", action="append", default=[])
     orchestrate.add_argument("--agents-root", action="append", default=[])
-    orchestrate.add_argument("--legacy", action="store_true", help="Return the deprecated fixed-lane v1 card")
+    versions = orchestrate.add_mutually_exclusive_group()
+    versions.add_argument("--legacy", action="store_true", help="Return the deprecated fixed-lane v1 card")
+    versions.add_argument("--v3", action="store_true", help="Preview cost-aware assignment routing")
+    orchestrate.add_argument("--host-models")
+    orchestrate.add_argument("--session")
+    orchestrate.add_argument("--assignments", help="coordinator-proposed independent work packets")
 
     catalog = _subparser(commands, "catalog")
     catalog.add_argument("--query", required=True)
@@ -404,11 +421,26 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise DomainError("INVALID_ARGUMENTS", "--objective must not exceed {0} characters".format(MAX_QUERY_CHARS))
     _home, state, agents = _runtime_paths()
     config = load_config(state)
+    if not args.v3 and any((args.session, args.host_models, args.assignments)):
+        raise ValueError("session, catalogue and assignments require --v3")
     if not getattr(args, "legacy", False):
         from .orchestration import build_adaptive_card
         facts = RouteFacts(args.objective.strip(), args.known_area, args.acceptance_criteria, args.files,
                            args.risk_assessment, getattr(args, "change_scope", "behavior"),
                            getattr(args, "read_only_task", False), getattr(args, "require_independent_review", False))
+        if args.v3:
+            from .workflow import plan
+            session, models = _host_inputs(args)
+            packets = _read_json(args.assignments) if args.assignments else []
+            card = plan(facts, session, models, packets, config)
+            if args.context or args.agents_root:
+                from .discovery import rank
+                from .assignments import role_intents
+                ranked = rank(facts.objective, _orchestration_candidates(args), args.context)
+                candidates = [a.name for a in ranked if a.name in role_intents() and a.model_binding == "per-task"]
+            else:
+                candidates = []
+            return command_result("orchestrate", data={"route_card": card, "suggestions": candidates[:3]})
         evidence = inspect_role_evidence(config, agents)
         card = build_adaptive_card(facts, config, evidence, _orchestration_candidates(args), args.context)
         return command_result("orchestrate", data={"route_card": card})
@@ -495,25 +527,75 @@ def _plan_error(error: BaseException) -> DomainError:
     return DomainError("PLAN_INVALID", "plan could not be validated")
 
 
+def _read_json(path, limit=256 * 1024):
+    from .config import parse_config_bytes
+    from .security import read_regular_nofollow
+    if not path:
+        raise ValueError("missing required JSON file")
+    return parse_config_bytes(read_regular_nofollow(Path(path), limit))
+
+
+def _host_inputs(args):
+    session = _read_json(args.session) if args.session else {}
+    if not isinstance(session, dict):
+        raise ValueError("expected a host session object")
+    if not args.host_models:
+        return session, {}
+    raw = _read_json(args.host_models, 2 * 1024 * 1024)
+    models = normalise_catalogue(raw)
+    if any(k in raw and k not in models for k in ("data", "models", "result")):
+        from .host import parse_catalogue
+        images = set(parse_catalogue(raw, required_inputs=("text", "image")))
+        supplied = session.get("image_models", list(images))
+        if not isinstance(supplied, list) or not all(isinstance(m, str) for m in supplied):
+            raise ValueError("invalid image capabilities")
+        session["image_models"] = sorted(images.intersection(supplied))
+    return session, models
+
+
+def _admission_result(command, data):
+    errors = [] if data.get("allowed", True) else [{"code": "USAGE_LIMIT", "message": "Blocked by usage policy"}]
+    return command_result(command, data=data, errors=errors)
+
+
 def handle_policy(args: argparse.Namespace) -> CommandResult:
     from .adaptive import policy
 
     result = policy()
     _home, state, _agents = _runtime_paths()
     result["preset"] = load_config(state).preset
+    if args.host_models:
+        from .assignments import START
+        models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
+        from .catalogue import resolve_family
+        starts = {work: dict(model=resolve_family(models, family, level), effort=level, reason=reason)
+                  for work, (family, level, reason) in START.items()}
+        result = dict(schema_version=3, preset=result["preset"], catalogue=describe(models),
+                      adaptive_starting_points=starts, runtime_observed=False)
     return command_result("policy", data=result)
 
 
 def handle_select(args: argparse.Namespace) -> CommandResult:
     from .adaptive import spawn_settings, validate_selection
-    from .config import parse_config_bytes
-    from .security import read_regular_nofollow
-
-    decision = parse_config_bytes(read_regular_nofollow(Path(args.decision), 64 * 1024))
-    models = parse_config_bytes(read_regular_nofollow(Path(args.host_models), 64 * 1024))
     _home, state, _agents = _runtime_paths()
+    config = load_config(state)
+    if args.card:
+        from .dispatch import admit
+        if (args.decision or args.task_kind or args.user_override or args.preset or
+                not all((args.session, args.assignment, args.task, args.request))):
+            raise ValueError("card selection requires session, assignment, task and request without v2 flags")
+        session, models = _host_inputs(args)
+        data = admit(state, args.task, _read_json(args.card), args.assignment,
+                     _read_json(args.request), session, models, config)
+        return _admission_result("select", data)
+    if any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
+        raise ValueError("use a task kind with --decision or use --card")
+    decision = _read_json(args.decision, 64 * 1024)
+    models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
+    if config.preset == "selected":
+        raise ValueError("selected preset requires a v3 session")
     selection = validate_selection(decision, models, task_kind=args.task_kind,
-                                   preset=args.preset or load_config(state).preset, user_override=args.user_override)
+                                   preset=args.preset or config.preset, user_override=args.user_override)
     return command_result("select", data={
         "schema_version": 2,
         "selection": selection,
@@ -525,15 +607,35 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
 
 
 def handle_usage(args: argparse.Namespace) -> CommandResult:
-    from .usage import assess_usage
-    from .config import parse_config_bytes
-    from .security import read_regular_nofollow
-
-    ledger = parse_config_bytes(read_regular_nofollow(Path(args.ledger), 512 * 1024))
-    result = assess_usage(ledger, args.packet, args.max_calls, args.max_retries, args.max_tokens)
-    if not result['allowed']:
-        return command_result('usage', data=result, errors=[{'code': 'USAGE_LIMIT', 'message': 'Launch blocked by usage policy'}])
-    return command_result('usage', data=result)
+    from .usage import assess_usage, estimate_microcredits, forecast
+    if args.operation:
+        if any(x is not None for x in (args.ledger, args.packet, args.max_calls, args.max_retries, args.max_tokens)):
+            raise ValueError("use request limits for ledger operations")
+        request = {} if args.operation == "status" and not args.request else _read_json(args.request, 2 * 1024 * 1024)
+        if not isinstance(request, dict) or (args.card and args.operation != "outcome"):
+            raise ValueError("invalid operation request or unexpected card")
+        if args.operation in ("estimate", "forecast"):
+            if args.task:
+                raise ValueError("estimation does not open task state")
+            if args.operation == "estimate" and set(request) == {"usage", "rates"}:
+                return command_result("usage", data={"estimated_microcredits": estimate_microcredits(**request)})
+            if args.operation == "forecast" and set(request) == {"group", "observations"}:
+                return command_result("usage", data=forecast(**request))
+            raise ValueError("missing or unexpected estimation fields")
+        if not args.task:
+            raise ValueError("ledger operations require --task")
+        from .ledger import operate
+        _home, state, _agents = _runtime_paths()
+        if args.operation == "outcome":
+            from .dispatch import outcome
+            return command_result("usage", data=outcome(state, args.task, _read_json(args.card), request))
+        return _admission_result("usage", operate(state, args.task, args.operation, request))
+    if args.task or args.request or args.card or not args.ledger or not args.packet:
+        raise ValueError("usage requires --ledger and --packet or an operation")
+    result = assess_usage(_read_json(args.ledger, 512 * 1024), args.packet,
+                          8 if args.max_calls is None else args.max_calls,
+                          2 if args.max_retries is None else args.max_retries, args.max_tokens)
+    return _admission_result("usage", result)
 
 
 def dispatch(args: argparse.Namespace) -> CommandResult:

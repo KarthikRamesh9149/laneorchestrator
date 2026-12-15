@@ -1,0 +1,107 @@
+"""Bind one host launch to a fresh v3 decision and durable local reservation."""
+from __future__ import annotations
+
+import re
+
+from .adaptive import spawn_settings
+from .ledger import operate
+from .workflow import digest, revalidate
+
+_DIFF = re.compile(r"[0-9a-f]{64}")
+
+
+def checked_card(payload, task):
+    if isinstance(payload, dict) and payload.get("command") == "orchestrate" and payload.get("ok") is True:
+        data = payload.get("data")
+        payload = data.get("route_card") if isinstance(data, dict) else None
+    if (not isinstance(payload, dict) or payload.get("schema_version") != 3 or not task
+            or payload.get("task") != task
+            or digest({k: v for k, v in payload.items() if k != "card_id"}) != payload.get("card_id")):
+        raise ValueError("expected a matching unmodified v3 card for this task")
+    return payload
+
+
+def admit(root, task, card, assignment, request, session, models, config):
+    """Commit before exposing launch settings. Only the host may actually dispatch."""
+    card = revalidate(checked_card(card, task), session, models, config)
+    if not isinstance(request, dict) or set(request) & {
+        "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required"
+    }:
+        raise ValueError("reservation cannot override a routing decision")
+    if card["execution"]["path"] in ("blocked", "investigate"):
+        raise ValueError("this route does not permit implementation or dispatch")
+    needs_review = card["verification"]["independent_review_required"]
+    if assignment == "owner":
+        result = operate(root, task, "init", dict(request, review_required=needs_review))
+        return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
+    row = next((a for a in card["assignments"] if a["id"] == assignment), None)
+    if row is None:
+        raise ValueError("assignment is not delegated on this route")
+    if row["stage"] == "review":
+        if not request.get("diff_id") or request.get("verification_complete") is not True:
+            raise ValueError("review requires verification of the final diff and its SHA-256")
+        prior = operate(root, task, "status", {})
+        if prior["remaining_holds"].get("review", {}).get("calls") != 1:
+            raise ValueError("review must have been reserved before implementation")
+    settings = row["settings"]
+    payload = dict(request, assignment=assignment, agent=row["agent"], stage=row["stage"],
+                   requested=settings, card_id=card["card_id"], host_fingerprint=card["host_fingerprint"],
+                   review_required=needs_review)
+    result = operate(root, task, "reserve", payload)
+    if not result["allowed"]:
+        return dict(result, status="blocked", runtime_observed=False)
+    selected = dict(model=settings["model"], reasoning_effort=settings["effort"], reason=row["reason"])
+    return dict(schema_version=3, status="reserved_for_dispatch", runtime_observed=False,
+                allowed=True, launch_id=payload["launch_id"], assignment=row,
+                available=result["available"], remaining_holds=result["remaining_holds"],
+                spawn_settings=dict(spawn_settings(selected), agent_type=row["agent"]))
+
+
+def outcome(root, task, payload, proof):
+    """Assess reported evidence. A successful launch is insufficient for acceptance."""
+    card = checked_card(payload, task)
+    required = {"diff_id", "checks_passed", "scope_ok", "blockers"}
+    if (not isinstance(proof, dict) or required - proof.keys() or set(proof) - required - {"review"}
+            or not isinstance(proof["diff_id"], str) or not _DIFF.fullmatch(proof["diff_id"])
+            or any(type(proof[k]) is not bool for k in required - {"diff_id"})):
+        raise ValueError("expected a final fingerprint and explicit check, scope and blocker results")
+    report = operate(root, task, "status", {})
+    launches = report["launches"]
+    review = proof.get("review")
+    if review is not None and (not isinstance(review, dict) or
+                               set(review) != {"launch_id", "verdict", "diff_id", "independent"}):
+        raise ValueError("invalid independent review evidence")
+    if not isinstance(card.get("execution"), dict) or not isinstance(card.get("verification"), dict):
+        raise ValueError("invalid card")
+    needed = card["verification"].get("independent_review_required")
+    if type(needed) is not bool:
+        raise ValueError("review obligations are missing")
+    needed = needed or any(r.get("review_required") for r in launches) or "review" in report["remaining_holds"]
+    latest = {row["assignment"]: row for row in launches}
+    verdict = "not_required"
+    if needed:
+        verdict = "missing"
+        row = latest.get("review")
+        if (review and row and row["stage"] == "review" and row["status"] == "completed"
+                and row.get("verification_complete") and row.get("card_id") == card["card_id"]
+                and review["launch_id"] == row["launch_id"] and review["independent"] is True
+                and row.get("diff_id") == proof["diff_id"] == review["diff_id"]):
+            verdict = review["verdict"]
+            if verdict not in ("pass", "block", "insufficient"):
+                raise ValueError("unknown review verdict")
+    if report["active"] or any(r["mismatch"] for r in launches) or card["execution"].get("path") == "blocked":
+        state = "blocked"
+    elif proof["blockers"] or not proof["checks_passed"] or not proof["scope_ok"] or verdict == "block":
+        state = "failed"
+    elif any(r["status"] != "completed" for r in latest.values() if r["stage"] != "review"):
+        state = "failed"
+    elif any(a["stage"] == "worker" and a["id"] not in latest for a in card["assignments"]):
+        state = "unfinished"
+    elif needed and (verdict != "pass" or "review" in report["remaining_holds"]):
+        state = "awaiting_review"
+    else:
+        state = "accepted"
+    return dict(outcome=state, review=verdict, evidence="host_supplied", diff_id=proof["diff_id"],
+                runtime_unconfirmed=sum(not r["observed"] or not r["observed"].get("effort") for r in launches),
+                **{k: report[k] for k in ("calls", "observed", "unknown", "counter_coverage",
+                                          "limits", "elapsed_ms", "available")})
