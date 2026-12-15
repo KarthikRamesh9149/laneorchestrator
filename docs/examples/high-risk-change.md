@@ -8,11 +8,15 @@
 
 Inspection shows replay ordering, deduplication and checkpoint persistence interact. A crash between applying an event and advancing the cursor could lose work or apply it twice. Astra first maps those state transitions and determines the transaction boundary; a feature name alone does not justify a larger model.
 
-## Selection and execution
+## Schema-2 selection and execution
 
 Astra selects **Astra/xhigh** for the implementation because the failure paths require deep reasoning across coupled state. It passes the inspected constraints and file ownership to the implementation task. A separate **Astra/high reviewer** receives the original requirements, final diff and verification evidence.
 
 This uses Astra throughout while keeping implementation and review independent. It does not require the user to request an all-Astra preset. The selection still depends on the active host supporting those settings.
+
+## V3 source preview
+
+With [`$laneorchestrator --v3`](../routing-v3.md), reserve review capacity before editing. If the active pair is `gpt-6.3-astra` with `high` thinking and only effort changes are authorised, a `recovery` worker can use `xhigh` and a `critical_review` reviewer can use `high` on that same model, subject to host support. Without effort permission both keep `high`. The independent reviewer needs the verified final diff and its SHA-256.
 
 ## Verification and stopping conditions
 

@@ -12,6 +12,10 @@ This is an engineering direction, not a delivery-date or model-performance promi
 These Astra changes belong to the `v0.3.0` release line. Check the release assets
 and verification evidence when choosing a pinned installation. See [release channels](upgrading.md).
 
+## Source preview
+
+[V3 routing](routing-v3.md) adds opt-in assignment planning, a [task ledger](ledger.md) and an optional [host adapter](host-adapter.md). These features require a checkout containing the preview. They do not change the pinned `v0.3.0` snapshot.
+
 ## Next priorities
 
 1. Keep release gates and public pinned-installation checks reproducible for each release.

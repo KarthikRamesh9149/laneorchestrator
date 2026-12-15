@@ -1,6 +1,8 @@
 # Documentation
 
-LaneOrchestrator turns a normal Codex request into scoped agent work. Astra chooses the expertise, model and thinking after inspecting the task. The local CLI validates decisions and manages profiles; Codex runs the agents.
+LaneOrchestrator helps a Codex task owner decide what to do directly, what to delegate and how to verify the result. The local CLI validates decisions and manages profiles. Codex runs the agents.
+
+The pinned `v0.3.0` workflow uses schema 2. In a checkout containing the [v3 source preview](routing-v3.md), request `$laneorchestrator --v3` or use `orchestrate --v3`. Unversioned `orchestrate` still returns schema 2.
 
 ## Start and use
 
@@ -9,15 +11,16 @@ LaneOrchestrator turns a normal Codex request into scoped agent work. Astra choo
 | Install the Astra source version and finish a first task | [Getting started](getting-started.md) |
 | Understand which version to install or migrate existing profiles | [Release channels and upgrades](upgrading.md) |
 | See a small change with proportionate verification | [Small change](examples/small-change.md) |
-| Follow Astra → Sol → Astra through a feature | [Notification preferences](examples/normal-feature.md) |
+| Verify a feature across the UI and API | [Notification preferences](examples/normal-feature.md) |
 | Understand demanding implementation and independent review | [Event-stream recovery](examples/high-risk-change.md) |
-| Split bounded work between Terra specialists | [Project pagination](examples/parallel-specialists.md) |
+| Split work between two specialists | [Project pagination](examples/parallel-specialists.md) |
 | Recover from setup or dispatch problems | [Troubleshooting](troubleshooting.md) |
 
 ## Configure and integrate
 
 - [Configuration](configuration.md): presets, preferences and profile lifecycle.
-- [Usage controls](usage-controls.md): per-agent counters, bounded delegation and stop conditions.
+- [Usage controls](usage-controls.md) explain the original snapshot checker and the [v3 task ledger](ledger.md).
+- The optional [host adapter](host-adapter.md) reads catalogues and events through a connection you supply.
 - [Commands](commands.md): module entry point, JSON, setup and advanced operations.
 - [Concepts](concepts.md): responsibilities, evidence and selection.
 - [Compatibility](compatibility.md): platforms, Python, host requirements and schemas.
@@ -35,4 +38,4 @@ LaneOrchestrator turns a normal Codex request into scoped agent work. Astra choo
 - [Media production](media-production.md) documents the recreated launch workflows.
 - [Legacy examples](examples/legacy/normal-feature.md) are retained for existing fixed-lane integrations.
 
-The source documentation describes `main`. Tagged releases keep their own versioned files. A passing route or selection validator is not proof of execution, and the demo film is an illustration rather than a live recording.
+Use the documentation at your checkout's commit or release tag. The launch film illustrates a workflow. Only host evidence can establish what ran.

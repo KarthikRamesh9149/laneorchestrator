@@ -1,10 +1,6 @@
 # Command reference
 
-The `usage` command reports per-packet and per-agent counters and checks whether
-the next launch fits a host-owned call/retry/token policy. See
-[usage controls](usage-controls.md) for its ledger contract and enforcement limits.
-
-The canonical module command is `python3 -m laneorchestrator` from a source checkout or a resolved installed plugin root. A marketplace-installed user in an arbitrary workspace should use `$laneorchestrator`, which resolves that root before using the module. Every command accepts `--json` for the schema-versioned result envelope. The public command names are `policy`, `select`, `setup`, `doctor`, `status`, `version`, `configure`, `route`, `orchestrate`, `catalog`, `profiles`, `voltagent`, and `benchmark`.
+Run `python3 -m laneorchestrator` from a source checkout or a resolved installed plugin root. Append a command fragment from this page. In an arbitrary workspace, use `$laneorchestrator` in Codex. Every command accepts `--json` for a schema-1 result envelope. Check the inner payload for the routing schema.
 
 ## Recommended first-run setup
 
@@ -28,22 +24,37 @@ It returns `SETUP_INTERACTIVE_REQUIRED`, the current readiness snapshot, and the
 
 Use `$laneorchestrator` in Codex for a task that should actually be implemented. The commands here inspect state, validate selections or manage local files. None is a replacement for the host’s agent execution.
 
+## V3 source preview
+
+Opt in with `$laneorchestrator --v3` in the preview skill or use these CLI commands from a checkout that lists `--v3` in `orchestrate --help`. The pinned `v0.3.0` workflow and unversioned `orchestrate` use schema 2.
+
+| Command fragment | Effect |
+| --- | --- |
+| `policy --host-models PATH` | Show supported settings and assignment preferences from a host snapshot. |
+| `orchestrate --v3 --objective TEXT [route options] [--session PATH] [--host-models PATH] [--assignments PATH]` | Plan without launching or reserving. Missing host evidence prevents delegation. |
+| `select --card PATH --assignment ID --task ID --session PATH --host-models PATH --request PATH` | Revalidate the card and commit a local reservation before returning launch settings. Use `owner` for preflight without a launch. |
+| `usage status --task ID` | Inspect the local task ledger. |
+| `usage outcome --task ID --card PATH --request PATH` | Assess host-supplied checks, scope, blockers and review against the final diff. |
+
+Read [v3 routing](routing-v3.md) for input shapes and [the task ledger](ledger.md) for limits, holds and settlement. A successful reservation returns `reserved_for_dispatch` for a worker or reviewer. The host must dispatch once and record the result. The optional [host adapter](host-adapter.md) consumes events through a caller-supplied connection.
+
 ## Read-only commands
 
 | Command | Purpose |
 | --- | --- |
 | `policy [--json]` | Return adaptive presets and model-selection constraints. |
+| `usage --ledger PATH --packet ID [--json]` | Assess a [host-supplied snapshot](usage-controls.md) without reserving a launch. |
 | `select --decision PATH --host-models PATH --task-kind KIND [--json]` | Validate a host-supported selection; does not launch an agent. |
 | `doctor [--json]` | Inspect runtime, configuration, filesystem, and profile readiness. |
 | `status [--json]` | Inspect effective configuration and profile state. |
 | `version [--json]` | Report package, manifest, and result-schema versions. |
-| `route --objective TEXT [--known-area] [--acceptance-criteria] [--files N] [--risk-assessment low|normal|high|unknown] [--json]` | Return a route decision and role availability result. |
+| `route --objective TEXT [--known-area] [--acceptance-criteria] [--files N] [--risk-assessment low\|normal\|high\|unknown] [--json]` | Return a route decision and role availability result. |
 | `orchestrate --objective TEXT [route options] [--context TEXT] [--agents-root PATH] [--json]` | Return a schema-2 scope card pending Astra selection; use `--legacy` for the fixed-lane contract. |
 | `catalog --query TEXT [--cwd PATH] [--context TEXT] [--skills-root PATH] [--agents-root PATH] [--no-default-roots] [--top-skills N] [--top-agents N] [--unscoped-high-risk] [--json]` | Return bounded capability-index results. |
 | `benchmark [--repeat 2..10] [--json]` | Evaluate the committed routing and capability corpora. |
 | `voltagent inventory\|status [--json]` | Inspect the bundled pinned VoltAgent specialist pack or its installation state. |
 
-`orchestrate` and `catalog` treat roots and metadata as untrusted input. They do not execute metadata, follow symbolic links, or install a result. `orchestrate` automatically suppresses an optional specialist for high-risk work when no trusted project context was supplied.
+`orchestrate` and `catalog` treat roots and metadata as untrusted input. They do not execute metadata, follow symbolic links, or install a result. In v3, suggestions are separate from assignments.
 
 ## Mutating commands
 
@@ -55,7 +66,7 @@ Use `$laneorchestrator` in Codex for a task that should actually be implemented.
 
 Native Windows supports read-only commands only in this release. Use WSL for configuration or profile mutation. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
-## Adaptive selection
+## Schema-2 adaptive selection
 
 `policy --json` returns the configured selection preset and task preferences. `orchestrate --json` returns a schema-2 scope card with an explicit pending-decision status. `orchestrate --legacy` preserves the old schema-1 fixed-lane card.
 
@@ -83,7 +94,7 @@ For the adaptive scope card, an integration can run:
 python3 -m laneorchestrator orchestrate --objective "<task>" --json
 ```
 
-See the [dispatch contract](../skills/laneorchestrator/references/dispatch.md) for decision-file shape and explicit launch settings. Success from `select` means `validated_for_dispatch`, not completed work.
+See the [dispatch contract](../skills/laneorchestrator/references/dispatch.md) for decision-file shape and explicit launch settings. Schema-2 `select --decision` reports `validated_for_dispatch`. The host still needs to run the work.
 
 For a fresh specialist-only installation, these are complete command forms. Apply only after reviewing the exact preview:
 

@@ -37,7 +37,10 @@ python3 -m laneorchestrator usage status --task example-01 --json
 Use it before a consequential change by the existing owner. Check
 `data.allowed` and confirm `data.remaining_holds.review.calls` equals 1 when
 review is required. A first successful reservation can also initialise the
-policy. Later requests may omit the limits and holds or repeat them unchanged.
+policy. A required reviewer cannot create its own hold at launch time.
+Later requests may omit the limits and holds or repeat them unchanged.
+The ledger also remembers the lowest admitted host `launch_limit` for the task,
+including across refreshed cards, retries and separate verification calls.
 Do not restart a task, change an assignment ID or open another ledger to bypass
 a stop. A higher limit requires revised authority outside this interface.
 
@@ -73,7 +76,7 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   is supported. Optional `agent` identifies the assigned specialist.
 - Use short opaque identifiers, at most 80 ASCII letters, digits, dots, hyphens
   or underscores. Keep the same `assignment` for each attempt at one packet.
-  `card_id`, `host_fingerprint` and the review-only `diff_id` are optional
+  `card_id`, `host_fingerprint`, `assignment_digest` and the review-only `diff_id` are optional
   lowercase SHA-256 digests. The host must validate the underlying evidence.
 - Defaults allow eight controlled launches, two concurrent children and one
   retry per assignment. Lower limits, including zero, apply. A second retry
@@ -84,7 +87,11 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   unused reservations and outstanding holds before admitting more work.
   A check converts its hold to an active reservation. Workers and checks
   cannot race each other. A failed check restores its hold. A later worker
-  requires fresh checks. A held verification launch must complete successfully
+  requires fresh checks. For direct owner corrections after review, use
+  `reopen_checks: true` in a new preflight. This keeps spending and retry counts,
+  invalidates prior approval and restores the holds only when they still fit.
+  If there is no reviewer attempt left, `review_retry_limit` blocks rework.
+  A held verification launch must complete successfully
   before review. For local verification without a launch, reserve `calls: 0`
   and attest `"verification_complete": true` on the review reservation.
 - With a Unix millisecond `limits.deadline_ms`, each admission requires

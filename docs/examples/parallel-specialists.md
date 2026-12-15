@@ -4,7 +4,7 @@
 
 > `$laneorchestrator Add project pagination and update the typed client. Reuse our existing cursor format and page schema.`
 
-## Inspection and division of work
+## Schema-2 division of work
 
 Astra finds a shared cursor helper and a known page-response contract. It defines that contract before splitting the work, assigns disjoint file ownership and provides each specialist with the relevant existing code.
 
@@ -16,6 +16,10 @@ Astra finds a shared cursor helper and a known page-response contract. It define
 | Review | Separate Astra/high task | Check the public contract and acceptance evidence independently |
 
 The specialists can work concurrently only while their ownership does not overlap. Shared-file changes need sequencing. Parallel agents are not automatically useful for every task.
+
+## V3 source preview
+
+With [`$laneorchestrator --v3`](../routing-v3.md), propose two independent assignments only after checking the host can isolate writes. For example, the backend worker owns `src/projects.py` and the client worker owns `client/projects.ts`. If the active pair is `gpt-6.3-astra` with `high` thinking and both fields are locked, both specialists inherit that pair. Reserve each launch separately. The owner sequences any shared edits and verifies integration.
 
 ## Expected result
 

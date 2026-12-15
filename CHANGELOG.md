@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+- Add an opt-in v3 workflow for direct work, bounded specialist assignments, isolated parallel edits and independent reviews. Validate the exact model and thinking level against the active host.
+- Reserve task capacity with a local SQLite ledger, reconcile launch events and assess evidence against the verified change. The optional App Server adapter uses a host-supplied connection.
+- Support reviewed upgrades of exact v0.3.0 core profiles and preserve backups before replacement.
+- Add a six-pair offline evaluation protocol. Keep historical results separate from new trials.
+
 - Separate experiment completion, external-test results and review acceptance in
   workflow reporting; expose coordination and shared-review overhead separately.
 - Add offline pilot summaries and a selectable fixed-Astra baseline for future

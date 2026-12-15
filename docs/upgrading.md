@@ -4,27 +4,27 @@
 
 | Source | What it contains | Update behavior |
 | --- | --- | --- |
-| `main` | The latest Astra source | Moving source channel; inspect the commit and CI before updating |
-| `v0.3.0` | Astra-led adaptive orchestration and per-task model/thinking selection | Pinned release channel; check its assets, attestation and release evidence |
+| Source checkout | Features at the exact commit, including the [v3 preview](routing-v3.md) when `orchestrate --help` lists `--v3` | Inspect the commit and CI before updating |
+| `v0.3.0` | Pinned Astra-led schema-2 workflow without the v3 preview | Check its assets, attestation and release evidence |
 | `v0.2.4` | The previously published fixed-lane version | Immutable release; does not contain Astra support |
 
 Use the Git commit as well as the version when reporting a source issue. Merging
 source changes does not publish a release or create a tag. Check the repository's
 release page for available tagged releases and their evidence.
 
-After the verified `v0.3.0` release is public, install its pinned snapshot with:
+To install the historical `v0.3.0` snapshot, verify the release evidence first, then run the following commands.
 
 ```sh
 codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-Until then, follow the [source quickstart](getting-started.md) for current Astra behavior. You can also register a Git marketplace with `--ref main`; the source-checkout route is documented first because it gives you an explicit directory for setup and recovery. The existing `v0.2.4` command remains in its historical release notes.
+For the source workflow, follow the [source quickstart](getting-started.md). Verify that the installed skill and CLI come from the intended checkout. Request `$laneorchestrator --v3` or use `orchestrate --v3` to opt in. A source update alone leaves unversioned `orchestrate` on schema 2. Before returning to the pinned workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
 
-## Upgrade an existing installation to v0.3.0
+## Switch an existing installation to a reviewed checkout
 
 1. Finish active work using the old profiles. Record the source/tag you currently use and keep any local edits.
-2. Obtain the current `main` checkout using the clone command in Getting Started. Review its commit, changelog and CI.
+2. Obtain the intended source checkout using the [quickstart](getting-started.md). Review its commit, changelog and CI.
 3. Remove the old plugin registration, then its marketplace registration:
 
 ```sh
@@ -45,7 +45,7 @@ Every module command below runs from the checkout. Prefix the command fragments 
 
 | Step | Command fragment | What to inspect |
 | --- | --- | --- |
-| Preview exact legacy adoption, when reported | `profiles adopt preview --json` | Four recognized legacy files, proposed v0.3.0 contents, private modes and receipt |
+| Preview exact legacy adoption, when reported | `profiles adopt preview --json` | Four recognized legacy files, proposed contents, private modes and receipt |
 | Apply exact legacy adoption | `profiles adopt apply --token <bound-token> --approval approve:<approval-digest> --json` | Use only the token and digest from the reviewed adoption preview |
 | Preview core migration | `profiles update preview --json` | Four destinations, proposed contents, exact changes |
 | Apply that preview | `profiles update apply --token <bound-token> --approval approve:<approval-digest> --json` | Use only the token and digest from the preview you just approved |

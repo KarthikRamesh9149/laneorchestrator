@@ -1,7 +1,7 @@
 # Getting started
 
-This guide installs the Astra workflow from `main` and takes you through one task.
-`main` is a moving source channel; use a verified release tag for a pinned snapshot.
+This guide installs the workflow from `main` and takes you through one task.
+Check the commit you cloned. The pinned `v0.3.0` workflow uses schema 2. The [v3 source preview](routing-v3.md) requires a checkout whose `orchestrate --help` lists `--v3`.
 Existing users should start with [upgrading](upgrading.md).
 
 ## 1. Check prerequisites
@@ -11,7 +11,7 @@ Existing users should start with [upgrading](upgrading.md).
 - macOS, Linux or WSL for setup. Native Windows supports read-only commands.
 - A normal user-owned source directory. Avoid a symlinked checkout or state directory.
 
-The active Codex host must expose Astra and the model/thinking pairs it selects. A plugin cannot grant model access. See [compatibility](compatibility.md).
+The active Codex host must expose the requested models and thinking levels. A plugin cannot grant model access. See [compatibility](compatibility.md).
 
 ## 2. Install from a known directory
 
@@ -47,7 +47,7 @@ Open a small repository you can edit and send a request with a clear outcome. Fo
 
 > `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
 
-The skill should inspect the relevant code before deciding. An illustrative progress card is:
+The skill should inspect the relevant code before deciding. A schema-2 workflow might produce this progress card.
 
 ```text
 Task: Persist notification preferences through the existing settings API
@@ -57,7 +57,7 @@ Reason: Familiar architecture; UI state, persistence and defaults interact
 Verify: Reload, failed-save handling and a fresh Astra review
 ```
 
-This is an example, not a promised choice for every repository. Different inspected scope can justify different settings. Do not include “use Astra” just to activate automatic selection.
+In a checkout with the preview, try `$laneorchestrator --v3` followed by the same request. The current owner can work directly. Any proposed worker or reviewer inherits the active model and thinking level unless changes to each are authorised. Unversioned `orchestrate` continues to return a schema-2 card.
 
 A useful final handoff names changed files, checks actually run, review results when required, and unresolved limitations. A printed model name or successful selection validation alone is not completion. See the [full example](examples/normal-feature.md).
 

@@ -2,9 +2,9 @@
 
 Start with the symptom below. Run module commands from the source checkout, not an arbitrary project directory. Prefix command fragments with `python3 -m laneorchestrator`.
 
-## I installed it but do not see Astra behavior
+## I installed it but do not see v3
 
-Check the source you installed. Astra is in the `v0.3.0` release candidate on `main`; use the pinned tag only after its public release evidence is verified. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md). After migration, open a new Codex task; a running host can retain the old model-pinned profiles.
+The pinned `v0.3.0` workflow predates the preview. Check `orchestrate --help` in the resolved installed plugin root for `--v3`. Use `$laneorchestrator --v3` or `orchestrate --v3` explicitly. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md) if the installed source is older. Open a new task after migration to reload the profiles.
 
 ## Python says no module named laneorchestrator
 
@@ -16,7 +16,11 @@ Inspect the host-loaded agent definition for `model` and `model_reasoning_effort
 
 ## The CLI reports a pending decision
 
-This is expected for adaptive `orchestrate`: it supplies scope and constraints. It does not call Astra. The installed skill asks Astra to assess them, validates the selection and dispatches through Codex. A standalone JSON command cannot complete that host workflow.
+Unversioned `orchestrate` returns a schema-2 scope card pending an Astra decision. The [v3 planner](routing-v3.md) reports `not_dispatched` even with complete assignments. Both commands leave execution to the host.
+
+## A v3 card cannot be used for dispatch
+
+Check the card's task ID, age, session, catalogue, configuration and loaded profile bindings. Replan after five minutes or a change to these inputs. If a launch may already have been reserved, inspect `usage status --task ID` and reconcile it with the host before retrying. Keep the same task ID and preserve required review capacity. See [ledger recovery](ledger.md).
 
 ## Setup or dispatch reports missing Codex or model access
 

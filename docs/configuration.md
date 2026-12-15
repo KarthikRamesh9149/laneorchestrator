@@ -2,11 +2,11 @@
 
 LaneOrchestrator starts with built-in role defaults and does not require a configuration file. When configuration is present, it is a schema-versioned JSON document under the Codex state directory. `CODEX_HOME`, when set, must name an absolute, resolved, user-owned, non-symlink directory; otherwise Codex's normal home is used.
 
-The logical roles are `router`, `small_task_executor`, `main_implementer`, and `independent_reviewer`. Schema 2 stores role preferences plus a `preset`: `astra-adaptive`, `all-astra`, or `manual`. Existing schema-1 files remain readable without automatic mutation; the next reviewed configuration update writes schema 2 and preserves explicit role values.
+The logical roles are `router`, `small_task_executor`, `main_implementer`, and `independent_reviewer`. Configuration schema 2 stores role preferences and a `preset`. Existing schema-1 files remain readable. The next reviewed update writes schema 2 and preserves explicit role values.
 
-Astra coordinates by default. Small tasks prefer Luna/high or Terra/high. For routine implementation Astra chooses Sol or Terra and any supported thinking level from the task's complexity. The model and thinking fields are preferences, not profile pins: actual per-task selections are validated against the active host. Set `preset=manual` for explicit selections or `preset=all-astra` to use Astra throughout while varying thinking.
+The pinned `v0.3.0` workflow supports `astra-adaptive`, `all-astra` and `manual`. The [v3 source preview](routing-v3.md) adds `selected`, which locks both fields to the active pair and requires a v3 session. Before returning to an older checkout, use a reviewed configuration change to restore a supported preset.
 
-Unsupported settings require reassessment. A supported-model snapshot, installed profile, host-loaded profile, and observed execution are different evidence. No adaptive fallback is silently applied.
+In v3 the active model and thinking level are locked by default. Session flags `adapt_model` and `adapt_effort` permit changes independently when authorised. For unlocked fields, `astra-adaptive` uses assignment preferences and `manual` uses configured role values unless an explicit choice applies. `all-astra` requires an Astra model and respects effort locks. A conflicting lock or unsupported pair cannot be overridden by a profile.
 
 ## Safe change workflow
 

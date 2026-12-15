@@ -6,13 +6,15 @@ LaneOrchestrator protects repository contents, user configuration, managed profi
 
 ## Invariants
 
-1. The coordination profile is read-only. Astra can implement through a separate writable executor or specialist; consequential work requires a fresh independent review.
-2. Unknown risk never selects Luna; Luna needs explicit low risk, one known area, acceptance criteria, and one file.
-3. High-risk lexical signals are defense in depth. Astra assesses repository evidence, selects the model and thinking level, and requires independent review for consequential work.
+1. The coordination profile is read-only. Direct edits require a writable owner. Consequential work requires a fresh independent review.
+2. Unknown risk or missing scope evidence sends the [v3 preview](routing-v3.md) to investigation without edits. The legacy fixed-lane router restricts Luna to bounded low-risk work.
+3. Lexical signals supplement the owner's assessment of repository evidence. A v3 assignment inherits the active model and effort unless changes to each field are authorised.
 4. Discovery is bounded, source-aware, and does not follow symbolic links. Metadata is an index, never executable instruction text.
 5. Installs refuse collisions. Updates and removals require exact recognized managed content; lifecycle operations do not follow caller-controlled symbolic links.
 6. All generated profiles omit model and thinking pins. Explicit launch settings must match the active host catalog. Unknown availability is reported as unknown; a profile file does not prove entitlement or execution. Specialist metadata cannot authorize a model override.
 7. External, destructive, costly, credential-bearing, or scope-expanding actions remain subject to the host approval boundary.
+
+V3 card digests detect changes. The caller must establish the origin of session facts, capabilities and review evidence. The [local ledger](ledger.md) checks reservations before dispatch. The optional [event adapter](host-adapter.md) relies on a caller-authenticated transport. Neither can enforce a hard in-flight spending ceiling.
 
 ## Mutation boundary
 

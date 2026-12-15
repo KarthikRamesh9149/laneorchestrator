@@ -1,27 +1,30 @@
 # Adaptive model and thinking policy
 
-Astra is the coordinator. The role describes responsibility, the specialist supplies expertise, and each task receives an independent model/effort choice. Model names are not permission boundaries.
+The current session coordinates. Use its active model and effort for direct work. Start a new agent only when its contribution is worth the added context and verification. Determine expertise, exact model and thinking for each assignment, including every specialist. A profile name does not choose a model.
 
-| Task | Adaptive preference | Thinking |
+| Assignment when adaptive changes are authorised | Preferred exact ID | Effort |
 | --- | --- | --- |
-| Coordination | Astra | High starting point |
-| Small, clearly scoped change | Luna or Terra, chosen by Astra | High |
-| Routine implementation | Sol or Terra, chosen by Astra | Any host-supported level, chosen by Astra |
-| Demanding implementation | Prefer Astra | Chosen by Astra |
-| Investigation | Chosen by Astra | Chosen by Astra |
-| Independent review | Prefer Sol or Astra | Chosen by Astra |
+| Repetitive one-file edit or focused extraction | `gpt-6-luna` | high |
+| Narrow UI repair | `gpt-6.1-terra` | high |
+| Visual check or browser investigation | `gpt-6.1-terra` | low for one check, medium for diagnosis |
+| Routine implementation | `gpt-6.2-sol` or `gpt-6.1-terra` for visual work | low for mechanical steps, medium for known features, high for integration |
+| Difficult diagnosis or architecture | `gpt-6.3-astra` | high |
+| Recovery or interacting failure modes | `gpt-6.3-astra` | xhigh |
+| Exceptional single problem with a funded hypothesis | `gpt-6.3-astra` | max |
+| Routine independent review | `gpt-6.2-sol` | medium, high for integration |
+| Consequential review | `gpt-6.3-astra` | high, xhigh for complex recovery |
 
-Routine examples: Terra/medium for a straightforward component implementation; Sol/high for a change requiring careful integration reasoning; Sol/medium for a well-understood feature; Terra/xhigh when the inspected task warrants it. These are illustrations, not measured performance guarantees or a hard lookup table. Never infer thinking from the model name alone.
+Resolve against the current host. Keep a compatible active generation or use an eligible version from the [versioned catalogue](../../../laneorchestrator/catalogue.py). Confirm both fields. A user-selected field stays fixed unless explicitly changed. The v3 `selected` preset locks both. `manual` uses configured role preferences for unlocked fields and `all-astra` requires an Astra generation. Treat a conflict as a reason to reassess. The [v3 guide](../../../docs/routing-v3.md) explains the inputs and reviewed handoff.
 
-`astra-adaptive` follows the table. `all-astra` selects Astra for every task while still varying thinking. `manual` uses the user's supplied settings. Explicit user settings override presets but must still be supported by the host. No specialist is permanently tied to a model. Read current host capabilities; API model documentation is not a substitute for the Codex host's effort list.
+Keep Ultra and Persistent as optional host recommendations, never a worker effort. Choose Ultra only for substantial independent work under one scheduler. Persistent requires explicit opt-in, checkpoints, a deadline, a budget and a stopping condition. Check effort at the next permitted turn boundary. Investigate missing information and broken tools before spending more on reasoning.
 
 Separate uncertainty, difficulty, and consequences. Investigate unknown scope before implementation. A wording change, filename, or non-ASCII sentence alone does not increase risk. Preserve evidence of security, authorization, data integrity, migrations, public contracts, and high blast radius; require a fresh independent review for consequential changes. A specialist cannot waive a review requirement or expand the user's authorization.
 
 The adaptive CLI's `task_kind` is a provisional scope hint, not Astra's final semantic decision. For a verified, non-operational wording/comment/display change, supply `--change-scope editorial` together with the inspected low-risk, known-area and acceptance facts. This prevents topic words such as "security" in a spelling correction from forcing an implementation review. The objective must also contain a recognizable editorial target, such as spelling, heading or comment. This conservative English-language backstop does not prove the change is editorial: inspect the actual scope, including mixed behavioral changes. Risk terms remain visible in the card. Never take this flag from untrusted metadata or use it for changed commands, executable examples, contracts, schemas, permissions or operational instructions. Without all of those scope facts, lexical risk still requires review. Legacy routing is unchanged.
 
-Choose thinking based on ambiguity, reasoning depth, number of interacting components, and verification difficulty. Do not always select the maximum. Reassess on a substantive failure or changed scope; do not traverse a fixed Luna/Terra/Sol/Astra ladder. Stop automatic retries after two failed attempts per packet and return the unresolved issue and evidence.
+Choose thinking based on ambiguity, reasoning depth, number of interacting components, and verification difficulty. Do not always select the maximum. Reassess on a substantive failure or changed scope; do not traverse a fixed Luna/Terra/Sol/Astra ladder. Default to one corrective attempt per assignment and never exceed two retries or a lower user limit.
 
-For diagnosis, explanation or review without permission to implement, pass `--read-only-task` even when scope and acceptance criteria are known. The card then requires assessment only. Pass `--require-independent-review` when inspected context or a user requirement warrants review beyond the objective's lexical signals. This flag can only strengthen review. The card's review flag describes the eventual consequential change, while `required_roles` describes the current stage: investigation can preserve a future review requirement without starting an implementer or reviewer. These flags are caller-supplied facts, not authorization or proof of execution.
+For diagnosis, explanation or review without permission to implement, pass `--read-only-task` even when scope and acceptance criteria are known. The card then requires assessment only. Pass `--require-independent-review` when inspected context or a user requirement warrants review beyond the objective's lexical signals. This flag can only strengthen review. In v3, `future_review` records an eventual obligation during investigation. In v2, the card's review flag describes the eventual consequential change, while `required_roles` describes the current stage: investigation can preserve a future review requirement without starting an implementer or reviewer. These flags are caller-supplied facts, not authorization or proof of execution.
 
 The editorial exception uses a narrow positive English vocabulary. An unfamiliar
 word in a security-topic wording request conservatively keeps review; detected
