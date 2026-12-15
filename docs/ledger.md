@@ -92,7 +92,8 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   unused reservations and outstanding holds before admitting more work.
   A check converts its hold to an active reservation. Workers and checks
   cannot race each other. A failed check restores its hold. A later worker
-  requires fresh checks. For direct owner corrections after review, use
+  requires fresh checks. Owner edits cannot overlap a running verification
+  or review. Before editing again after either check has completed, use
   `reopen_checks: true` in a new preflight. This keeps spending and retry counts,
   invalidates prior approval and restores the holds only when they still fit.
   If there is no reviewer attempt left, `review_retry_limit` blocks rework.

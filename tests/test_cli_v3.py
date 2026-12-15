@@ -273,6 +273,49 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(admitted["calls"], 1)
         self.assertEqual(assess(risk), "awaiting_review")
 
+    def test_new_owner_work_cannot_reuse_or_overlap_an_earlier_paid_check(self):
+        def select(card, who, req, status=0):
+            return self.cli("select", "--card", card, *self.host, "--task", "sample",
+                            "--assignment", who, "--request", self.save("req", req), status=status)
+        def check(name):
+            req = dict(launch_id=name, assignment="check", stage="verification", requested=SESSION["active"])
+            self.cli("usage", "reserve", "--task", "sample", "--request", self.save("check", req))
+        def settle(name):
+            self.cli("usage", "settle", "--task", "sample", "--request",
+                     self.save("event", dict(launch_id=name, status="completed")))
+        before = self.save("before", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
+        after = self.save("after", self.cli(*self.scope, "Fix payment refunds", *self.host)["route_card"])
+        holds = dict(verification=dict(calls=1), review=dict(calls=1))
+        select(before, "owner", dict(holds=holds))
+        check("v1")
+        self.assertIn("check_active", select(after, "owner", {}, 1)["stop_reasons"])
+        settle("v1")
+        self.assertIn("reopen_checks_required", select(after, "owner", {}, 1)["stop_reasons"])
+        reopened = select(after, "owner", dict(reopen_checks=True))
+        self.assertEqual(reopened["remaining_holds"], holds)
+        review = dict(launch_id="review", diff_id="a"*64, verification_complete=True)
+        self.assertIn("verification_outstanding", select(after, "review", review, 1)["stop_reasons"])
+        check("v2")
+        settle("v2")
+        self.assertTrue(select(after, "review", review)["allowed"])
+        self.assertIn("check_active", select(after, "owner", {}, 1)["stop_reasons"])
+
+    def test_owner_can_reopen_after_optional_verification_without_holds(self):
+        card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+        def owner(req, status=0):
+            return self.cli("select", "--card", card, *self.host, "--task", "sample",
+                            "--assignment", "owner", "--request", self.save("req", req), status=status)
+        owner({})
+        req = dict(launch_id="v1", assignment="check", stage="verification", requested=SESSION["active"])
+        self.cli("usage", "reserve", "--task", "sample", "--request", self.save("check", req))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="v1", status="completed")))
+        self.assertIn("reopen_checks_required", owner({}, 1)["stop_reasons"])
+        reopened = owner(dict(reopen_checks=True))
+        self.assertTrue(reopened["allowed"])
+        self.assertEqual(reopened["calls"], 1)
+        self.assertEqual(reopened["remaining_holds"], {})
+
     def test_final_costs_at_cap_pass_but_overruns_block_acceptance(self):
         for tokens, credits in [(50, 10), (111, 10), (50, 11)]:
             with self.subTest(tokens=tokens, credits=credits):

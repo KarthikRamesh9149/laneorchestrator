@@ -408,11 +408,22 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                 reopening = request.get("reopen_checks", False)
                 proposed = launches
                 if reopening:
-                    if not policy or not holds or any(r["status"] in ACTIVE for r in launches):
-                        raise ValueError("reopening checks requires an idle task with existing holds")
+                    completed = any(r["stage"] in CHECKS and r["status"] == "completed"
+                                    and not r.get("invalidated") for r in launches)
+                    if not policy or not (holds or completed) or any(r["status"] in ACTIVE for r in launches):
+                        raise ValueError("reopening checks requires an idle task with holds or completed checks")
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
                 row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                binding = operation == "init" and owner_scope is not None
+                if binding:
+                    # A new owner edit cannot overlap checks or spend a check
+                    # that was completed against an earlier version of the work.
+                    checks = [r for r in proposed if r["stage"] in CHECKS and not r.get("invalidated")]
+                    if any(r["status"] in ACTIVE for r in checks):
+                        reasons.append("check_active")
+                    elif any(r["status"] == "completed" for r in checks):
+                        reasons.append("reopen_checks_required")
                 if operation == "reserve" and owner_scope is not None and owner_scope != saved.get("owner_scope"):
                     reasons.append("owner_preflight_missing")
                 if adding_review and any(r["status"] in ACTIVE or r["stage"] in CHECKS for r in launches):
@@ -427,7 +438,6 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                                 db.execute("UPDATE launches SET record=? WHERE id=?",
                                            (json.dumps(check), check["launch_id"]))
                         launches = proposed
-                    binding = operation == "init" and owner_scope is not None
                     if not policy or proposed_limit < ceiling or adding_review or binding:
                         ceiling = proposed_limit
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
@@ -437,7 +447,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     if row is not None:
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
-                elif operation == "init" and owner_scope is not None and saved.pop("owner_scope", None) is not None:
+                elif binding and saved.pop("owner_scope", None) is not None:
                     # A refused recheck invalidates any previous owner clearance.
                     db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
             elif operation == "finish":
