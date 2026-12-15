@@ -39,6 +39,11 @@ Use it before a consequential change by the existing owner. Check
 review is required. A first successful reservation can also initialise the
 policy. A required reviewer cannot create its own hold at launch time.
 Later requests may omit the limits and holds or repeat them unchanged.
+When an investigation uncovers consequential work, use owner preflight on a
+fresh card to add a one-call review hold to the same task. Finish running
+assignments first. Keep all existing holds and limits unchanged. This addition
+is available before verification or review starts and only if the remaining
+budget covers it. A rejected request does not create a hold.
 The ledger also remembers the lowest admitted host `launch_limit` for the task,
 including across refreshed cards, retries and separate verification calls.
 Do not restart a task, change an assignment ID or open another ledger to bypass
@@ -140,8 +145,10 @@ Cached input is a subset of input. Output includes reasoning by default.
 Set `reasoning_included` to false for disjoint counters or null when ambiguous.
 An inclusive parent report uses top-level `aggregate: true`. Its raw counters
 stay on the launch and are excluded from attributed totals until the host
-supplies an exclusive snapshot. Missing final usage blocks admission for the
-affected capped resource. Never treat unknown usage as zero.
+supplies an exclusive snapshot. Even while the parent is running, new capped
+work must wait for complete exclusive counters for the capped resources.
+Missing final usage blocks admission for the affected capped resource.
+Never treat unknown usage as zero.
 
 Inspect `data.stop_reasons`, `available`, `observed`, `reserved`, `remaining_holds`,
 `unknown` and `counter_coverage`. Check `launches` for individual assignments,
@@ -149,7 +156,12 @@ settings and local receipt timestamps in milliseconds. `elapsed_ms` measures
 wall time from the first reservation. A completed launch alone does not establish
 that the work passed acceptance or independent review.
 
-`usage outcome` requires an admitted policy. A refused first preflight leaves
+`usage outcome` requires an admitted policy. For direct editing, an
+owner assignment or mandatory review, run card-bound `select --assignment owner`
+before editing. The ledger binds the preflight to that scope. An earlier
+investigation, a different assignment or a denied recheck cannot authorise
+the new work. Check `owner_preflight_missing` if acceptance is blocked.
+A refused first preflight leaves
 `policy_admitted` false and cannot count as an accepted task. If an in-flight
 call exceeds a token or microcredit limit, the outcome is `blocked` and
 `over_budget` names each exceeded limit. Actual usage is retained. Missing

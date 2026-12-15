@@ -208,6 +208,10 @@ def _snapshot(launches, limits, holds):
             observed[key] += amounts[key]
             if pending:
                 reserved[key] += max(0, (row["estimate"].get(key) or 0) - amounts[key])
+                # Inclusive snapshots overlap child charges. An old estimate is
+                # no longer a sufficient basis to admit another capped call.
+                if row["aggregate"] or (row.get("needs_exclusive_usage") and not known[key]):
+                    unknown[key] += 1
             elif not known[key] or not row["final_usage"]:
                 unknown[key] += 1
 
@@ -315,6 +319,10 @@ def _event(row, data, operation):
                 result["mismatch"] = True
                 result.setdefault("mismatch_evidence", data[key])
     usage = data.get("usage")
+    if data.get("aggregate"):
+        result["needs_exclusive_usage"] = True
+        if usage is None:
+            result["aggregate"] = True
     if usage is not None:
         aggregate = data.get("aggregate", False)
         old = row["usage"] or {}
@@ -352,10 +360,13 @@ def _finish_reasons(snapshot, request):
     return reasons
 
 
-def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
+def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None) -> dict:
     """Check and persist a reservation or apply host evidence, in one transaction."""
     _identifier(task)
     admission = operation in ("init", "reserve")
+    if owner_scope is not None and (not admission or not isinstance(owner_scope, str)
+                                    or not re.fullmatch("[0-9a-f]{64}", owner_scope)):
+        raise ValueError("invalid owner preflight")
     if admission:
         _validate_reserve(request, operation == "init")
     elif operation in ("settle", "reconcile"):
@@ -375,9 +386,16 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
             saved = json.loads(policy[0]) if policy else {}
             closed = saved.get("closed", False)
             limits = dict(LIMITS, **request["limits"]) if "limits" in request else saved.get("limits", LIMITS)
-            holds = request.get("holds", saved.get("holds", {}))
-            if policy and (saved["limits"] != limits or saved["holds"] != holds):
-                raise ValueError("task limits and holds are fixed by the first reservation")
+            existing = saved.get("holds", {})
+            holds = request.get("holds", existing)
+            if policy and saved["limits"] != limits:
+                raise ValueError("task limits are fixed by the first reservation")
+            adding_review = bool(policy and existing != holds)
+            if adding_review and not (
+                    operation == "init" and request.get("review_required") and "review" not in existing
+                    and holds.get("review", {}).get("calls") == 1
+                    and holds == dict(existing, review=holds["review"])):
+                raise ValueError("existing holds cannot be removed or changed")
             # A refreshed card or an unbound verification call cannot widen a
             # previously admitted host ceiling. Preserve the original policy.
             ceiling = saved.get("launch_limit", limits["max_calls"])
@@ -395,6 +413,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
                 row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                if operation == "reserve" and owner_scope is not None and owner_scope != saved.get("owner_scope"):
+                    reasons.append("owner_preflight_missing")
+                if adding_review and any(r["status"] in ACTIVE or r["stage"] in CHECKS for r in launches):
+                    reasons.append("review_requires_idle_unchecked_task")
                 if (not policy and request.get("stage") == "review" and request.get("review_required")
                         and "review_not_reserved" not in reasons):
                     reasons.append("review_not_reserved")
@@ -405,13 +427,19 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
                                 db.execute("UPDATE launches SET record=? WHERE id=?",
                                            (json.dumps(check), check["launch_id"]))
                         launches = proposed
-                    if not policy or proposed_limit < ceiling:
+                    binding = operation == "init" and owner_scope is not None
+                    if not policy or proposed_limit < ceiling or adding_review or binding:
                         ceiling = proposed_limit
-                        settings = json.dumps(dict(limits=limits, holds=holds, launch_limit=ceiling))
-                        db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (settings,))
+                        saved.update(limits=limits, holds=holds, launch_limit=ceiling)
+                        if binding or adding_review:
+                            saved["owner_scope"] = owner_scope
+                        db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
+                elif operation == "init" and owner_scope is not None and saved.pop("owner_scope", None) is not None:
+                    # A refused recheck invalidates any previous owner clearance.
+                    db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
             elif operation == "finish":
                 if not policy:
                     raise ValueError("task has no admitted policy")
@@ -431,10 +459,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
                 if row != launches[index]:
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
-            snapshot = _snapshot(launches, limits, holds)
+            snapshot = _snapshot(launches, limits, existing if reasons and adding_review else holds)
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
-                        policy_admitted=bool(policy) or (admission and not reasons),
+                        policy_admitted=bool(policy) or (admission and not reasons), owner_scope=saved.get("owner_scope"),
                         retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:
         raise ValueError("could not safely access the task ledger") from error

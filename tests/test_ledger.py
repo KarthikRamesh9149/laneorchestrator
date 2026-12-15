@@ -284,6 +284,46 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(result["unknown"]["tokens"], 2)
         self.assertFalse(self.launch("more")["allowed"])
 
+    def test_running_inclusive_counter_halts_capped_dispatch_until_reconciled(self):
+        self.launch("parent", stage="coordinator", limits=dict(max_tokens=100, max_microcredits=50),
+                    estimate=dict(tokens=10, microcredits=2))
+        inclusive = dict(input_tokens=100, output_tokens=20, microcredits=60)
+        report = self.run_op("reconcile", launch_id="parent", status="running",
+                             aggregate=True, usage=inclusive)
+        self.assertEqual(report["unknown"], dict(tokens=1, microcredits=1))
+        self.assertEqual(report["launches"][0]["usage"], inclusive)
+        refused = self.launch("child", parent="parent")
+        self.assertEqual(set(refused["stop_reasons"]), {"tokens_usage_unknown", "microcredits_usage_unknown"})
+        self.assertEqual(refused["calls"], 1)
+        self.run_op("reconcile", launch_id="parent", status="running", usage={"input_tokens": 8})
+        self.assertFalse(self.launch("child", parent="parent")["allowed"])
+        self.run_op("reconcile", launch_id="parent", status="running",
+                    usage=dict(input_tokens=8, output_tokens=2, microcredits=3))
+        self.assertTrue(self.launch("child", parent="parent")["allowed"])
+
+    def test_running_aggregate_with_no_counters_cannot_use_its_original_allowance(self):
+        self.launch("parent", stage="coordinator", limits={"max_tokens": 200})
+        self.run_op("reconcile", launch_id="parent", status="running", aggregate=True, usage=None)
+        self.assertIn("tokens_usage_unknown", self.launch("child", parent="parent")["stop_reasons"])
+
+    def test_new_review_reserve_cannot_weaken_existing_holds_or_raise_limits(self):
+        verification = dict(verification=dict(calls=1, tokens=5, microcredits=1))
+        self.launch(limits=LIMITS, holds=verification)
+        self.run_op("settle", launch_id="job", status="completed", usage=USAGE)
+        proposed = dict(verification, review=dict(calls=1, tokens=40, microcredits=5))
+        refused = self.run_op("init", review_required=True, holds=proposed)
+        self.assertIn("tokens_limit", refused["stop_reasons"])
+        self.assertEqual(self.run_op("status")["remaining_holds"], verification)
+        proposed["review"]["tokens"] = 35
+        with self.assertRaises(ValueError):
+            self.run_op("init", review_required=True, holds=proposed, limits=dict(LIMITS, max_tokens=200))
+        with self.assertRaises(ValueError):
+            self.run_op("init", review_required=True, holds={"review": proposed["review"]})
+        self.assertTrue(self.run_op("init", review_required=True, holds=proposed)["allowed"])
+        self.assertEqual(self.run_op("status")["remaining_holds"], proposed)
+        with self.assertRaises(ValueError):
+            self.run_op("init", review_required=True, holds=verification)
+
     def test_rerouting_keeps_requested_accepted_and_observed_distinct(self):
         self.launch(agent="python-pro", card_id="a"*64, host_fingerprint="b"*64)
         other = dict(model="other", effort=None)

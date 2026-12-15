@@ -149,3 +149,7 @@ class RouteTests(unittest.TestCase):
         self.assertFalse(result["assignments"][0]["write"])
         self.assertFalse(route(diagnosis, PACKETS)["assignments"])
         self.assertFalse(route(diagnosis, [dict(request, work="code")])["assignments"])
+        restricted = dict(SESSION, writable=False, require_isolation=True, read_only_enforced=False)
+        self.assertEqual(route(diagnosis, [request], restricted)["execution"]["path"], "investigate")
+        restricted["read_only_enforced"] = True
+        self.assertEqual(route(diagnosis, [request], restricted)["execution"]["path"], "delegate")

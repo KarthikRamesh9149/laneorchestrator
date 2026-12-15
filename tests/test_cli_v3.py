@@ -104,6 +104,7 @@ class CLIV3Tests(unittest.TestCase):
         late = select("review", dict(launch_id="late", diff_id="f"*64, verification_complete=True,
                                      holds={"review": {"calls": 1}}), 1)
         self.assertIn("review_not_reserved", late["stop_reasons"])
+        self.assertIn("owner_preflight_missing", late["stop_reasons"])
         self.assertFalse(select("owner", {}, 1)["allowed"])
         init = select("owner", {"holds": {"review": {"calls": 1}}, "limits": {"max_calls": 1}})
         self.assertTrue(init["allowed"])
@@ -238,6 +239,39 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(outcome(), "blocked")
         self.cli(*args, "--request", self.save("req", dict(request, hard_cap_confirmed=True)))
         self.assertEqual(outcome(), "accepted")
+
+    def test_investigation_cannot_pay_for_a_denied_owner_preflight(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[])
+        read = self.cli("orchestrate", "--v3", "--objective", "Trace the issue",
+                        "--assignments", self.save("packets", [packet]), *self.host)["route_card"]
+        args = ["select", *self.host, "--task", "sample", "--card"]
+        req = dict(launch_id="read", limits={"hard_cap_required": True}, hard_cap_confirmed=True)
+        self.cli(*args, self.save("card", read), "--assignment", "api", "--request", self.save("req", req))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="read", status="completed")))
+        def edit(objective):
+            return self.save("edit", self.cli(*self.scope, objective, *self.host)["route_card"])
+        def owner(card, request, status):
+            return self.cli(*args, card, "--assignment", "owner", "--request",
+                            self.save("req", request), status=status)
+        def assess(card):
+            proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+            return self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                            "--request", self.save("proof", proof))["outcome"]
+        card = edit("Fix the heading")
+        self.assertFalse(owner(card, {}, 1)["allowed"])
+        self.assertEqual(assess(card), "blocked")
+        owner(card, {"hard_cap_confirmed": True}, 0)
+        self.assertEqual(assess(card), "accepted")
+        self.assertEqual(assess(edit("Edit a different heading")), "blocked")
+        card = edit("Fix the heading")
+        owner(card, {}, 1)
+        self.assertEqual(assess(card), "blocked")
+        risk = edit("Repair payments")
+        policy = dict(hard_cap_confirmed=True, holds={"review": {"calls": 1}})
+        admitted = owner(risk, policy, 0)
+        self.assertEqual(admitted["calls"], 1)
+        self.assertEqual(assess(risk), "awaiting_review")
 
     def test_final_costs_at_cap_pass_but_overruns_block_acceptance(self):
         for tokens, credits in [(50, 10), (111, 10), (50, 11)]:

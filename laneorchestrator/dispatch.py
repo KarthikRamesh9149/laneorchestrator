@@ -27,6 +27,15 @@ def _assignment_digest(card, row):
     return digest([card["task"], card["facts"], card["verification"], row])
 
 
+def _owner_scope(card):
+    """Bind the owner's edit permission to the assessed work across card refreshes."""
+    if (not isinstance(card.get("packets"), list) or not isinstance(card.get("owner_assignments"), list)
+            or not isinstance(card.get("facts"), dict) or not isinstance(card["execution"].get("active"), dict)):
+        raise ValueError("incomplete owner scope, refresh the routing card")
+    return digest([card["task"], card["host_fingerprint"], card["facts"], card["packets"], card["owner_assignments"],
+                   card["execution"]["active"], card["verification"], card["assignments"]])
+
+
 def admit(root, task, card, assignment, request, session, models, config):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
     card = revalidate(checked_card(card, task), session, models, config)
@@ -41,7 +50,8 @@ def admit(root, task, card, assignment, request, session, models, config):
     if assignment == "owner":
         if session.get("writable") is not True or card["execution"]["investigation_only"]:
             raise ValueError("owner edits require confirmed write authority")
-        result = operate(root, task, "init", dict(request, review_required=needs_review))
+        result = operate(root, task, "init", dict(request, review_required=needs_review),
+                         owner_scope=_owner_scope(card))
         return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
     row = next((a for a in card["assignments"] if a["id"] == assignment), None)
     if row is None:
@@ -55,7 +65,8 @@ def admit(root, task, card, assignment, request, session, models, config):
                    requested=settings, card_id=card["card_id"], host_fingerprint=card["host_fingerprint"],
                    assignment_digest=_assignment_digest(card, row),
                    review_required=needs_review)
-    result = operate(root, task, "reserve", payload)
+    result = operate(root, task, "reserve", payload,
+                     owner_scope=_owner_scope(card) if needs_review else None)
     if not result["allowed"]:
         return dict(result, status="blocked", runtime_observed=False)
     selected = dict(model=settings["model"], reasoning_effort=settings["effort"], reason=row["reason"])
@@ -110,7 +121,10 @@ def outcome(root, task, payload, proof):
     capped = {k: report["limits"]["max_" + k] for k in COSTS if report["limits"]["max_" + k] is not None}
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
-    if (not report["policy_admitted"] or report["active"] or capped_gap or over_budget
+    owner_required = (card["execution"].get("path") == "direct" or card.get("owner_assignments")
+                      or card["verification"]["independent_review_required"])
+    owner_missing = bool(owner_required and report["owner_scope"] != _owner_scope(card))
+    if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
             or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):
         state = "blocked"
@@ -126,7 +140,8 @@ def outcome(root, task, payload, proof):
     else:
         state = "accepted"
     return dict(outcome=state, review=verdict, evidence="host_supplied", diff_id=proof["diff_id"],
-                policy_admitted=report["policy_admitted"], over_budget=over_budget,
+                policy_admitted=report["policy_admitted"], owner_preflight_missing=owner_missing,
+                over_budget=over_budget,
                 investigation_only=investigate,
                 runtime_unconfirmed=sum(not r["observed"] or not r["observed"].get("effort") for r in launches),
                 **{k: report[k] for k in ("calls", "observed", "unknown", "counter_coverage",

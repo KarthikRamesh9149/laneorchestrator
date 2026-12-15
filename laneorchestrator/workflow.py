@@ -127,6 +127,8 @@ def _mode(session, models, config):
 
 
 def _propose(work, agent, session, models, config, write, override):
+    if not write and session.get("require_isolation") and not session.get("read_only_enforced"):
+        raise ValueError("required read-only isolation unconfirmed")
     if session.get("profiles", {}).get(agent) != "neutral":
         raise ValueError("loaded role is absent, pinned or unverified")
     result = recommendation(work, agent, session, models, config, write=write, override=override)
@@ -138,8 +140,6 @@ def _propose(work, agent, session, models, config, write, override):
 def _review(session, models, config, critical):
     if not session.get("fresh_review"):
         raise ValueError("fresh review unavailable")
-    if session.get("require_isolation") and not session.get("read_only_enforced"):
-        raise ValueError("required review isolation unconfirmed")
     work = session.get("review_work", "critical_review" if critical else "review")
     if not isinstance(work, str) or work not in REVIEWS or (
             critical and work not in ("critical_review", "recovery_review")):
