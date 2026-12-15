@@ -13,6 +13,7 @@ from .config import ensure_private_directory, load_config
 from .diagnostics import CommandResult, command_result
 from .doctor import run_doctor, run_status
 from .profiles import (
+    BACKUPS_DIRECTORY,
     PROFILE_NAMES,
     ProfileConflict,
     apply_profiles,
@@ -51,6 +52,7 @@ class SetupPreview:
     expires_in_seconds: int
     fingerprint: str
     review_path: str = ""
+    profile_action: str = "install"
 
     @property
     def total_changes(self) -> int:
@@ -162,8 +164,9 @@ def build_preview(
     ensure_agents_root(agents_root)
     config = load_config(state_root)
     profile_token, profile_preview = preview_profiles(
-        "install", config, agents_root, state_root, now=now
+        "setup", config, agents_root, state_root, now=now
     )
+    profile_action = str(profile_preview.data["action"])
     specialist_token, specialist_preview = preview_voltagent_install(
         agents_root, state_root, now=now
     )
@@ -179,7 +182,11 @@ def build_preview(
     review_path = Path(state_root) / ("setup-review-" + fingerprint + ".json")
     changes = [dict(change) for preview in (profile_preview, specialist_preview)
                for change in preview.data.get("changes", ())]
-    review = (json.dumps({"fingerprint": fingerprint, "changes": changes}, indent=2) + "\n").encode("utf-8")
+    review = (json.dumps({
+        "fingerprint": fingerprint,
+        "control_action": profile_action,
+        "changes": changes,
+    }, indent=2) + "\n").encode("utf-8")
     descriptor = open_parent_directory_nofollow(state_root)
     lock_fd = -1
     try:
@@ -197,25 +204,29 @@ def build_preview(
         profile_changes=profile_changes,
         specialist_changes=specialist_changes,
         expires_in_seconds=expiry,
-        fingerprint=_combined_fingerprint(
-            profile_digest,
-            specialist_digest,
-            agents_root,
-            profile_changes,
-            specialist_changes,
-        ),
+        fingerprint=fingerprint,
         review_path=os.fspath(review_path),
+        profile_action=profile_action,
     )
 
 
 def render_preview(preview: SetupPreview, agents_root: Path) -> str:
     """Render the exact combined preview without authorization secrets."""
 
+    upgrade = ()
+    if preview.profile_action in ("update", "adopt"):
+        upgrade = (
+            "Control profile action: {0} exact v0.3.0 templates".format(preview.profile_action),
+            "Private backups: {0}".format(Path(preview.review_path).parent / BACKUPS_DIRECTORY),
+        )
     return "\n".join(
         (
             "LaneOrchestrator setup preview",
             "Destination: {0}".format(agents_root),
             "Control profiles (4): {0}".format(", ".join(PROFILE_NAMES)),
+            *upgrade,
+            "Roles inherit the selected model and reasoning effort by default. Profiles grant no permissions.",
+            "The skill uses routing v3 by default. Work directly unless delegation helps or independent review is required.",
             "Bundled specialists: {0} profiles ({1}*)".format(
                 PACK_AGENT_COUNT, PACK_PREFIX
             ),
@@ -333,11 +344,15 @@ def run_interactive(
         )
 
     stdout.write(render_preview(preview, agents_root) + "\n\n")
-    stdout.write(
-        "Install these {0} profiles? [y/N] ".format(
-            len(PROFILE_NAMES) + PACK_AGENT_COUNT
+    if preview.profile_action in ("update", "adopt"):
+        prompt = "{0} {1} control profiles".format(
+            preview.profile_action.capitalize(), preview.profile_changes
         )
-    )
+        if preview.specialist_changes:
+            prompt += " and install {0} specialists".format(preview.specialist_changes)
+    else:
+        prompt = "Install these {0} profiles".format(preview.total_changes)
+    stdout.write(prompt + "? [y/N] ")
     stdout.flush()
     try:
         response = stdin.readline(16)
@@ -355,7 +370,7 @@ def run_interactive(
 
     try:
         core = apply_profiles(
-            "install",
+            preview.profile_action,
             preview.profile_token,
             agents_root,
             state_root,

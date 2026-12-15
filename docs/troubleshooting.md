@@ -2,9 +2,11 @@
 
 Start with the symptom below. Run module commands from the source checkout, not an arbitrary project directory. Prefix command fragments with `python3 -m laneorchestrator`.
 
-## I installed it but do not see Astra behavior
+## I installed it but do not see v3
 
-Check the source you installed. Astra is in the `v0.3.0` release candidate on `main`; use the pinned tag only after its public release evidence is verified. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md). After migration, open a new Codex task; a running host can retain the old model-pinned profiles.
+First check which interface you used. The v0.4.0 skill calls `orchestrate --v3` when you use `$laneorchestrator`. If you call `orchestrate` directly, include `--v3` for a schema-3 assignment card. Without the flag, the CLI returns schema 2 for compatibility.
+
+For an older installation, check `version --json` and the skill instructions in the resolved installed plugin root. The historical `v0.3.0` tag predates v3. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md), then open a new task to reload the skill and profiles.
 
 ## Python says no module named laneorchestrator
 
@@ -16,7 +18,11 @@ Inspect the host-loaded agent definition for `model` and `model_reasoning_effort
 
 ## The CLI reports a pending decision
 
-This is expected for adaptive `orchestrate`: it supplies scope and constraints. It does not call Astra. The installed skill asks Astra to assess them, validates the selection and dispatches through Codex. A standalone JSON command cannot complete that host workflow.
+Unversioned `orchestrate` returns a schema-2 scope card pending an Astra decision. The [v3 planner](routing-v3.md) reports `not_dispatched` even with complete assignments. Both commands leave execution to the host.
+
+## A v3 card cannot be used for dispatch
+
+Check the card's task ID, age, session, catalogue, configuration and loaded profile bindings. Replan after five minutes or a change to these inputs. If a launch may already have been reserved, inspect `usage status --task ID` and reconcile it with the host before retrying. Keep the same task ID and preserve required review capacity. See [ledger recovery](ledger.md).
 
 ## Setup or dispatch reports missing Codex or model access
 
@@ -40,7 +46,7 @@ The lifecycle operation left the existing object untouched. Compare it with the 
 
 ## A route pauses
 
-In adaptive mode, inspect the active host catalog and loaded profile settings. Astra selects another supported model/effort pair only within the requested policy; no silent substitution is allowed. An old profile with fixed model settings needs [migration and a host reload](upgrading.md). Unknown scope requires investigation, and consequential work still needs independent review. Legacy route commands retain their original fallback rules.
+Inspect the active host catalogue and loaded profile settings. Check which changes to the model and thinking level are authorised. An old profile with fixed settings needs [migration and a host reload](upgrading.md). Unknown scope requires investigation, and consequential work still needs independent review. Legacy route commands retain their original fallback rules.
 
 ## Native Windows cannot apply a profile or configuration change
 

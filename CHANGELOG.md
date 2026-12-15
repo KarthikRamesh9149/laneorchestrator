@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+- Make routing v3 the default for `$laneorchestrator` and implicit skill use. Keep unversioned CLI calls on schema 2 and preserve the `--legacy` contract.
+- Choose direct work, bounded specialist assignments, isolated parallel edits or fresh review. Validate exact model and thinking pairs against the active host. Inherit each setting unless a change is authorised.
+- Reserve task capacity with a local SQLite ledger, reconcile launch events and assess evidence against the verified change. The optional App Server adapter uses a host-supplied connection.
+- Support reviewed upgrades of exact v0.3.0 core profiles and preserve backups before replacement.
+- Add a six-pair offline evaluation protocol. Keep historical results separate from new trials.
 - Separate experiment completion, external-test results and review acceptance in
   workflow reporting; expose coordination and shared-review overhead separately.
 - Add offline pilot summaries and a selectable fixed-Astra baseline for future

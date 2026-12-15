@@ -4,15 +4,13 @@
 
 > `$laneorchestrator Correct “instalation” in the README installation heading. Keep the rest unchanged.`
 
-## What Astra inspects
+## What the owner inspects
 
-The heading exists, the change is in one file, the replacement is explicit, and no behavior or public interface changes. There is no need to invent a larger implementation workflow.
+The heading exists, the change is in one file, the replacement is explicit, and no behavior or public interface changes. If the file is generated, identify the authoritative source before editing.
 
-## Selection and execution
+## Work directly
 
-An appropriate adaptive choice is a core executor using **Luna/high**; **Terra/high** is also allowed. Astra chooses from host-supported settings. A specialist is optional for this task.
-
-The executor edits the heading and inspects the diff. It does not add a test that simply repeats the replacement string. If the heading is generated or the request actually changes installation semantics, Astra reassesses the expanded scope.
+With [routing v3](../routing-v3.md), the writable owner corrects the heading and inspects the one-line diff. The session keeps its current model and thinking level. No worker launch is needed.
 
 ## Completion evidence
 

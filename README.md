@@ -1,13 +1,15 @@
 # LaneOrchestrator
 
-> **Astra-led orchestration for Codex—with 172 bundled specialist agents.**
+> **Astra-led orchestration for Codex with 172 bundled specialist agents.**
 
 [![CI](https://github.com/KarthikRamesh9149/laneorchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/KarthikRamesh9149/laneorchestrator/actions/workflows/ci.yml)
 [![Python 3.9–3.14](https://img.shields.io/badge/Python-3.9--3.14-blue.svg)](docs/compatibility.md)
 [![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-blue.svg)](docs/compatibility.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-LaneOrchestrator is a Codex skill and a local control plane for agent orchestration. Astra analyzes your prompt and repository context, evaluates complexity and risk, and chooses the specialist, model, and thinking level for each task. It draws on 172 bundled specialist agents and orchestrates who investigates, implements, and reviews—so you can focus on the result.
+LaneOrchestrator helps Codex decide when to work directly, when to bring in a specialist and how to verify the result within your budget. A typo stays with the current agent. A feature can split across two owners. A payment fix needs an independent review before handoff.
+
+**[LaneOrchestrator v0.4.0](docs/releases/v0.4.0.md) uses [routing v3](docs/routing-v3.md) by default.** Start with `$laneorchestrator`. Describe the task in plain language. Workers and reviewers inherit your current model and thinking level unless you allow changes to each setting. The demo below shows the earlier `v0.3.0` workflow.
 
 <p align="center">
   <a href="docs/assets/laneorchestrator-product-demo.mp4">
@@ -15,74 +17,79 @@ LaneOrchestrator is a Codex skill and a local control plane for agent orchestrat
   </a>
 </p>
 
-<p align="center"><strong>78-second product demo:</strong> three automatic routing examples: Astra handles complex recovery logic, Astra coordinates and reviews Sol’s implementation, and Astra delegates to Terra specialists in the CLI. The GIF is a short preview; the MP4 contains the complete demo. <a href="docs/assets/laneorchestrator-product-demo.mp4">Watch the full-resolution MP4.</a></p>
+<p align="center"><strong>78-second v0.3.0 product demo:</strong> three automatic routing examples: Astra handles complex recovery logic, Astra coordinates and reviews Sol’s implementation, and Astra delegates to Terra specialists in the CLI. The GIF is a short preview; the MP4 contains the complete demo. <a href="docs/assets/laneorchestrator-product-demo.mp4">Watch the full-resolution MP4.</a></p>
 
 ```mermaid
 flowchart TB
-    TASK["YOUR TASK<br/>Prompt + repository context"] --> ROUTER{"ASTRA LEADS<br/>Assesses scope, complexity, and risk<br/>Chooses expertise + model + thinking"}
-    ROUTER --> MATCH["172 SPECIALISTS<br/>The right expertise for the work<br/>Every profile supports per-task model selection"]
-    MATCH -->|"Small + clearly scoped"| SMALL["LUNA or TERRA<br/>High thinking<br/>Astra chooses the model"]
-    MATCH -->|"Routine implementation"| ROUTINE["SOL or TERRA<br/>Thinking chosen by Astra<br/>Based on the implementation task"]
-    MATCH -->|"Demanding work"| ASTRA["GPT-6 ASTRA<br/>Implementation and investigation<br/>Thinking matched to complexity"]
-    SMALL --> VERIFY["VERIFY THE RESULT<br/>Relevant checks + evidence<br/>Fresh review for consequential changes"]
-    ROUTINE --> VERIFY
-    ASTRA --> VERIFY
+    TASK["YOUR TASK<br/>Prompt + repository context"] --> ROUTER{"CURRENT COORDINATOR<br/>Assesses scope, complexity, and risk<br/>Chooses expertise + model + thinking"}
+    ROUTER -->|"Simple or tightly coupled"| DIRECT["CURRENT AGENT<br/>Keep the selected settings"]
+    ROUTER -->|"Separate ownership helps"| MATCH["172 SPECIALISTS<br/>Choose expertise and check the loaded profile"]
+    MATCH -->|"Default"| INHERIT["INHERIT SESSION SETTINGS<br/>Keep the active model and thinking"]
+    MATCH -->|"Changes authorised"| ADAPT["ADAPT EACH UNLOCKED SETTING<br/>Check host support for the assignment"]
+    INHERIT --> RESERVE["RESERVE CAPACITY AS NEEDED<br/>Keep room for required checks and review"]
+    ADAPT --> RESERVE
+    DIRECT --> RESERVE
+    RESERVE --> VERIFY["IMPLEMENT AND VERIFY<br/>Relevant checks + evidence<br/>Fresh review for consequential changes"]
     VERIFY --> DONE["COMPLETED WORK<br/>Changes + verification + remaining limitations"]
     classDef task fill:#0F172A,stroke:#334155,color:#F8FAFC,stroke-width:2px;
     classDef router fill:#4F46E5,stroke:#818CF8,color:#FFFFFF,stroke-width:3px;
-    classDef small fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:2px;
     classDef routine fill:#CCFBF1,stroke:#0D9488,color:#134E4A,stroke-width:2px;
     classDef astra fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
     classDef done fill:#DCFCE7,stroke:#16A34A,color:#14532D,stroke-width:3px;
     class TASK task;
     class ROUTER router;
-    class MATCH,ROUTINE routine;
-    class SMALL small;
-    class ASTRA,VERIFY astra;
+    class MATCH,INHERIT,ADAPT routine;
+    class RESERVE,VERIFY astra;
     class DONE done;
 ```
 
-> A specialist supplies expertise. Astra chooses its model and thinking for each task. Missing or unsupported settings require reassessment; the skill never claims a model ran just because a route card names it.
+> Explicit user settings take priority. A suggested model becomes execution evidence only when the host confirms it.
 
 ## What ships in the box
 
 | Layer | Included | Why it matters |
 | --- | --- | --- |
-| **Control plane** | An Astra coordinator, bounded and general executors, and an independent reviewer | Model and thinking choices follow the task; review stays independent from implementation. |
+| **Control plane** | The current coordinator, two executor roles and an independent reviewer | Each assignment gets its own decision and verification criteria. |
 | **Specialist pack** | **172 MIT-licensed VoltAgent profiles**, bundled in this plugin | Codex can draw on focused expertise without the user finding and wiring every profile themselves. |
-| **Safety boundary** | Read-only routing, bounded discovery, previews, bound tokens, and explicit approval | Specialists add capability; they do not gain authority to change the lane, overwrite profiles, or bypass review. |
+| **Safety boundary** | Read-only routing, bounded discovery, previews, bound tokens, and explicit approval | A specialist cannot expand the authorised scope or waive review. |
 | **Portable interface** | `$laneorchestrator` for Codex and a standard-library JSON CLI | Useful in everyday chat-driven work and repeatable automation. |
 
-LaneOrchestrator separates expertise from execution settings. A frontend specialist can use Terra/medium for a familiar component change and Sol/high for a more involved integration. Astra makes that choice from the task and the capabilities exposed by the current Codex host.
+With your session locked to GPT-6.3 Astra Medium, a frontend specialist keeps those settings for both investigation and implementation. If you allow both settings to change, the same specialist could use GPT-6.1 Terra Medium for a visual investigation and GPT-6.2 Sol High for integration.
 
 ## Start here
 
-**LaneOrchestrator v0.3.0 includes the Astra workflow.** Use a verified release tag for a pinned installation, or reviewed `main` source for the latest changes. Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) before choosing a tag. The older `v0.2.4` predates Astra. See [release channels and upgrades](docs/upgrading.md) before upgrading an existing installation.
+Use a reviewed checkout containing the v0.4.0 skill. For an existing installation, follow [release channels and upgrades](docs/upgrading.md).
 
-You need Git, Python 3.9–3.14, a Codex client with plugin support, and access to the models selected by your host. Run setup on macOS, Linux, or WSL. Start in a directory where you keep source projects:
+You need Git, Python 3.9–3.14, a Codex client with plugin support, and access to the models selected by your host. Run setup on macOS, Linux, or WSL. If you already have the checkout, start at `codex plugin marketplace add .` from its root. For a new checkout, clone `main` and check the version before installation.
 
 ```sh
 git clone --branch main https://github.com/KarthikRamesh9149/laneorchestrator.git
 cd laneorchestrator
+python3 -m laneorchestrator version --json
 codex plugin marketplace add .
 codex plugin add laneorchestrator@laneorchestrator
 python3 -m laneorchestrator setup
-```
-
-For the `v0.3.0` tagged release, the pinned installation is:
-
-```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
-codex plugin add laneorchestrator@laneorchestrator
 ```
 
 Review the proposed profile files and confirm once. Setup activates the four control profiles and 172 specialists. **No separate Volt download is required.** Open a new Codex task in the repository you want to change so the host can load the new profiles. Then describe the work:
 
 > `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
 
-Astra inspects the code, explains its specialist/model/thinking choice, implements through the selected agent, and reports verification. You do not need to name a model. A consequential change receives a fresh independent review.
+The current agent inspects the code and decides whether a specialist would help. It reserves capacity for any required review before editing and reports the checks it ran.
 
 **Success looks like:** setup finishes without unresolved readiness failures; a new Codex task can use the skill and loaded profiles; its handoff names the changes and the checks actually run. See the [complete first-task guide](docs/getting-started.md) for readiness checks and [troubleshooting](docs/troubleshooting.md) if a step fails.
+
+<details>
+<summary>Install the historical v0.3.0 workflow instead</summary>
+
+LaneOrchestrator v0.3.0 includes the Astra workflow shown in the demo and uses schema 2. Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) before installing this pinned version.
+
+```sh
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
+codex plugin add laneorchestrator@laneorchestrator
+```
+
+</details>
 
 <details>
 <summary>Activate the bundled specialists separately</summary>
@@ -93,11 +100,11 @@ For partial installation or automation, use the [advanced profile lifecycle](doc
 
 ![LaneOrchestrator walkthrough: automatic selection, implementation and review](docs/assets/laneorchestrator-demo.gif)
 
-## What it does—and how the agents work together
+## What it does and how the agents work together
 
 ```mermaid
 flowchart LR
-    ASSESS["1 · ASSESS<br/>Astra inspects the task<br/>Resolve unknown scope"] --> SELECT["2 · SELECT<br/>Expertise + model + thinking<br/>Supported by this host"]
+    ASSESS["1 · ASSESS<br/>Inspect the task<br/>Resolve unknown scope"] --> SELECT["2 · SELECT<br/>Expertise + model + thinking<br/>Supported by this host"]
     SELECT --> EXECUTE["3 · EXECUTE<br/>Explicit launch settings<br/>Bounded task ownership"]
     EXECUTE --> VERIFY["4 · VERIFY<br/>Proportionate checks<br/>Independent review when required"]
     classDef classify fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
@@ -110,12 +117,12 @@ flowchart LR
     class VERIFY verify;
 ```
 
-1. **Inspect first.** Astra reads relevant repository evidence and resolves unknown scope before authorizing an implementation packet.
+1. **Inspect first.** The current agent checks the repository, risk and acceptance criteria. It handles straightforward work directly.
 2. **Choose expertise and execution settings.** All 172 specialists support per-task model and thinking choices. Catalog descriptions cannot grant permissions or waive review.
-3. **Launch explicitly.** The chosen model and thinking are passed to the host’s actual agent launch. Old profiles with fixed settings must be migrated and reloaded first.
+3. **Reserve before launch.** Hold capacity for required checks before editing. Reserve each new assignment separately. Codex receives an exact model and reasoning effort.
 4. **Verify before handoff.** Check the changed behavior proportionately. Consequential changes receive a fresh independent review, including when Astra wrote the implementation.
 
-A `security-auditor` can contribute security expertise with the model and thinking Astra selects. Its metadata cannot reclassify a consequential change as low risk or authorize an external action. The host’s permissions and the user’s scope continue to apply.
+A `security-auditor` can contribute security expertise while keeping your chosen model and thinking. Its metadata cannot reclassify a consequential change as low risk or authorize an external action. The host’s permissions and the user’s scope continue to apply.
 
 ## 172 specialists, organized for real work
 
@@ -131,32 +138,37 @@ The bundle is a pinned snapshot of the [VoltAgent Awesome Codex Subagents collec
 | **Security and trust** | `security-auditor`, `penetration-tester`, `compliance-auditor`, `gdpr-ccpa-compliance`, `model-risk-manager` | Add focused analysis inside the mandatory high-risk lane. |
 | **Product and quality** | `product-manager`, `ui-designer`, `accessibility-tester`, `qa-expert`, `test-automator` | Turn product intent into an accessible, testable outcome. |
 
-Every generated managed profile omits fixed model and thinking settings. **The expertise stays; the execution settings change with the task.** Astra selects among combinations supported by the active host, including Astra itself. The raw upstream source and MIT attribution remain intact.
+Every generated managed profile omits fixed model and thinking settings. The raw upstream source and MIT attribution remain intact. See [how host bindings work](docs/host-adapter.md).
 
 ## See it in practice
 
 | You ask | LaneOrchestrator does | Specialists that may help |
 | --- | --- | --- |
-| “Fix this README typo.” | Astra chooses Luna/high or Terra/high after confirming the small scope; checks the diff. | Usually a core executor is enough. |
-| “Add filtering to our FastAPI reporting endpoint.” | Astra chooses Sol or Terra and an appropriate thinking level, then verifies the changed behavior. | `fastapi-developer`, `api-designer`, `test-automator`. |
-| “Track down this intermittent state-management bug.” | Astra investigates and may choose Astra for difficult implementation. | `react-specialist`, `debugger`. |
-| “Change OAuth token storage and update the public API.” | Astra scopes the consequential change, selects implementation settings, and requires a fresh independent reviewer. | `security-auditor`, `api-designer`, `penetration-tester`. |
+| “Fix this README typo.” | The current agent fixes the typo and checks the diff. | No additional agent. |
+| “Add filtering to our FastAPI reporting endpoint.” | The owner checks the API contract, invalid filters and empty results. | `fastapi-developer`, `api-designer`, `test-automator`. |
+| “Track down this intermittent state-management bug.” | The owner investigates without edits until the scope is clear. | `react-specialist`, `debugger`. |
+| “Change OAuth token storage and update the public API.” | The owner reserves a fresh independent review before work begins. | `security-auditor`, `api-designer`, `penetration-tester`. |
 
-These examples illustrate decisions, not measured model performance. Specialist names are discoverable through the catalog; a match does not broaden the request.
+These examples illustrate possible decisions. A model or specialist name alone says nothing about a completed run.
 
 ## Adaptive model and thinking
 
-| Task | Model choice | Thinking | Decision owner |
-| --- | --- | --- | --- |
-| **Coordination** | Astra by default | High starting point | Astra, with user overrides |
-| **Small, clearly scoped changes** | Luna or Terra | High | Astra |
-| **Routine implementation** | Sol or Terra | Any level supported by the chosen model | Astra, based on complexity and uncertainty |
-| **Demanding implementation** | Prefer Astra | Matched to the task | Astra |
-| **Investigation and review** | Task-appropriate model; prefer Sol or Astra for review | Matched to the task | Astra |
+Routing v3 checks the active host before each assignment. These are starting preferences when the user permits model and effort changes.
 
-Routine work can use **Sol/high, Terra/medium, Sol/medium**, or another supported combination. Thinking is not inferred from the model name. The `astra-adaptive` preset follows this table; `all-astra` uses Astra throughout while still varying thinking; `manual` follows explicit selections. User overrides take precedence, but unsupported host combinations are rejected.
+| Task | Model choice | Thinking |
+| --- | --- | --- |
+| Direct work | Current session | Keep the active effort |
+| Small, isolated edits | GPT-6 Luna or GPT-6.1 Terra | High |
+| Browser and visual investigation | GPT-6.1 Terra | Low for one check, Medium for diagnosis |
+| Routine implementation | GPT-6.2 Sol or GPT-6.1 Terra | Low for mechanical steps, Medium for a feature, High for integration |
+| Cross-service diagnosis or recovery | GPT-6.3 Astra | High or Extra high |
+| Independent review | GPT-6.2 Sol or GPT-6.3 Astra | Medium for routine checks, High or Extra high for consequential changes |
 
-The legacy `route` command and `orchestrate --legacy` retain the historical fixed-lane contract for existing integrations. The skill uses the adaptive orchestration and selection path.
+The original preset names these families Luna or Terra for bounded edits and Sol or Terra for routine work. Examples such as Sol/high, Terra/medium, Sol/medium resolve to exact host IDs in the [v3 guide](docs/routing-v3.md). Any of the 172 specialists can use a supported pair for an authorised assignment.
+
+Choose `selected` to lock both settings even when adaptation is allowed, `all-astra` to stay within the Astra family, or `manual` for explicit preferences. Review [configuration](docs/configuration.md) before changing a preset.
+
+The skill calls `orchestrate --v3` internally. Existing prompts with `$laneorchestrator --v3` still work. For CLI integrations, unversioned `orchestrate` retains schema 2. The legacy `route` and `orchestrate --legacy` commands retain the fixed-lane contract.
 
 ## Built to stay in your control
 
@@ -165,13 +177,13 @@ The legacy `route` command and `orchestrate --legacy` retain the historical fixe
 - **No silent model substitution.** Unsupported settings require reassessment. Requested, accepted, and runtime-observed settings are separate evidence.
 - **Untrusted metadata stays untrusted.** Discovery is bounded, source-aware, and no-follow; prompt-injection text in metadata cannot change the control plane.
 - **Every mutation has evidence.** Profile and configuration changes use a preview, a short-lived bound token, and a matching approval value.
-- **Usage is checked before dispatch.** The host records each launch in a temporary ledger and enforces bounded calls and retries. Missing token counters remain unknown; the checker does not claim a provider-side token cap. See [usage controls](docs/usage-controls.md).
+- **Budget checks in v3.** The [local ledger](docs/ledger.md) defaults to eight controlled launches, two concurrent children and one retry per assignment. It reserves review capacity and blocks new calls when capped usage is unknown. In-flight limits depend on the host.
 
-For direct integration or source development, use `python3 -m laneorchestrator` only from a source checkout or a resolved installed plugin root—not an arbitrary workspace.
+For direct integration or source development, use `python3 -m laneorchestrator` only from a source checkout or a resolved installed plugin root. In an arbitrary workspace, use the skill.
 
 ## Trust, safety, and release evidence
 
-- The protected annotated [`v0.2.4` release](https://github.com/KarthikRamesh9149/laneorchestrator/releases/tag/v0.2.4) includes deterministic archives and `SHA256SUMS`.
+- The [v0.3.0 release](https://github.com/KarthikRamesh9149/laneorchestrator/releases/tag/v0.3.0) pins the earlier Astra workflow. The v0.4.0 instructions here describe the source checkout.
 - Release verification covers the protected tag workflow, exact archives, generated `SHA256SUMS`, attestation, and public installation. Source version strings alone do not establish those results.
 - The tag-triggered [release workflow](.github/workflows/release.yml) validates the repository, verifies generated assets, and emits GitHub artifact attestations.
 - Read the [security model](docs/security-model.md) and [threat model](docs/threat-model.md) for boundaries and known limitations.
@@ -191,7 +203,7 @@ Yes. They are included in the plugin and verified as a pinned upstream source tr
 
 ### Can any specialist use Astra or another model?
 
-Yes. All 172 generated specialists support per-task model and thinking selection. Astra chooses the combination from the active host’s supported options. Expertise never grants permission to broaden scope or bypass independent review.
+Yes. All 172 generated specialists support per-task model and thinking selection. The current coordinator chooses from host-supported options within your constraints. Expertise never grants permission to broaden scope or bypass independent review.
 
 ### Does it ask again before every edit?
 
@@ -199,7 +211,7 @@ No. The skill continues normal repository work the user has already authorized. 
 
 ### What if a model or profile is unavailable?
 
-Astra reassesses the affected task and reports the limitation. The adaptive path does not silently substitute a model or pretend a profile is loaded. When model or thinking observations are unavailable, execution evidence says unknown.
+The current owner reassesses the affected task and reports the limitation. It can keep eligible work direct. If mandatory review is unavailable, implementation stops. When model or thinking observations are unavailable, execution evidence says unknown.
 
 ### Does it work on Windows?
 
@@ -210,6 +222,8 @@ Read-only control-plane commands are supported on native Windows. Use WSL for pr
 Follow [release channels, migration and removal](docs/upgrading.md). Updating a plugin and updating the host-loaded agent profiles are separate steps. Plugin removal does not remove managed profiles or configuration.
 
 ## Learn more and contribute
+
+- Try the [v3 routing walkthrough](docs/routing-v3.md) and [native Codex comparison protocol](docs/workflow-benchmark.md).
 
 - Browse the [documentation index](docs/README.md) for guides by task.
 - Start with [getting started](docs/getting-started.md), then see the [command reference](docs/commands.md), [concepts](docs/concepts.md), and [specialist catalog](docs/commands.md#read-only-commands).

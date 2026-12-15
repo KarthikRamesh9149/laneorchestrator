@@ -1,13 +1,17 @@
 flowchart TD
-    A[Task and repository evidence] --> B[Astra coordinator]
-    B --> C[Bounded capability index]
-    B --> D{Complexity and uncertainty}
-    D -->|Small and clearly scoped| E[Luna or Terra / high]
-    D -->|Routine implementation| F[Sol or Terra / chosen thinking]
-    D -->|Demanding work| G[Astra / chosen thinking]
-    E --> H[Explicit host-validated dispatch]
-    F --> H
-    G --> H
-    C --> H
-    H --> I[Relevant verification]
-    I --> J[Independent review for consequential work]
+    A[Task and repository evidence] --> B[Current owner]
+    C[Host capabilities and active settings] --> B
+    D[Optional specialist suggestions] -.-> B
+    B --> E{V3 route}
+    E -->|Unclear scope| F[Investigate without edits]
+    E -->|Missing requirement| G[Stop and report]
+    E -->|Implementation| H[Reserve required review capacity]
+    H -->|Direct| I[Writable owner]
+    H -->|Delegate| J[Revalidate and reserve each assignment]
+    J --> K[Host launches with exact model ID and thinking]
+    K --> L[Settle usage and integrate]
+    I --> M[Verify final diff]
+    L --> M
+    M -->|Review required| N[Fresh independent review]
+    N --> O[Report evidence and unresolved gaps]
+    M -->|No review required| O

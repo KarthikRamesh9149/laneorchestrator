@@ -1,6 +1,6 @@
 interface:
   display_name: "LaneOrchestrator"
-  short_description: "Route Codex work by capability and risk"
-  default_prompt: "Use $laneorchestrator to route and implement my task safely."
+  short_description: "Plan, delegate and verify work within budget"
+  default_prompt: "Use $laneorchestrator to complete my task and verify the result."
 policy:
   allow_implicit_invocation: true

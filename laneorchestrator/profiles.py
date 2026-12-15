@@ -36,7 +36,7 @@ PROFILE_NAMES = (
     "laneorchestrator-terra-executor.toml",
     "laneorchestrator-sol-reviewer.toml",
 )
-TEMPLATE_VERSION = "0.3.0"
+TEMPLATE_VERSION = "0.4.0"
 MANAGED_MARKER = "# managed-by: laneorchestrator {0}\n".format(TEMPLATE_VERSION)
 DYNAMIC_MARKER = "# model-binding: per-task-v2\n"
 RECEIPT_NAME = "receipts.json"
@@ -49,6 +49,20 @@ RECEIPT_SCHEMA_VERSION = 1
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _ACTIONS = frozenset(("install", "adopt", "update", "uninstall"))
 _ACTIVE_OPERATIONS = frozenset(("install", "adopt", "update"))
+# Exact released 0.3.0 and pre-release preview files share a version marker.
+# Only known full-file hashes qualify for automatic migration planning.
+_V030_PROFILE_HASHES = {
+    "laneorchestrator-luna-executor.toml": "8e9eb6b42370eb4ae137d9df2e452789da7d3772823c8b6b5c4308ebbcacc5bb",
+    "laneorchestrator-router.toml": "b99b6ad9cc1c5e9a0b1381ffdce1a858c102bbac1ad8f5d296738ce17c7841f3",
+    "laneorchestrator-sol-reviewer.toml": "4076e035e35f8cb1affa125f603a1b6111b26cb12fa0e7b565c886b6f04646ca",
+    "laneorchestrator-terra-executor.toml": "41538a08e561d20ac8dedaa1483ed9d7ee1141409c50aee8dd7f31466f297214",
+}
+_PREVIEW_PROFILE_HASHES = {
+    "laneorchestrator-luna-executor.toml": "9af9d915bcf9a4c1b6ef9650717a54e1b6df412dc6870d0fd3f6cea043202ae4",
+    "laneorchestrator-router.toml": "93c3b0e649b8fbc0bd395f1959fc6c934b2671d15997a34736991134d47c301b",
+    "laneorchestrator-sol-reviewer.toml": "1c2f99a5fb08740deaabb1f6381bc735c1dd60f2aef2548ec6458a273ac990e8",
+    "laneorchestrator-terra-executor.toml": "f98c85f66b5584cf34cc6c8e11f669af2149718d4b4f6083820d6de0bd4f8f73",
+}
 _LEGACY_PROFILE_HASHES = {
     "laneorchestrator-luna-executor.toml": frozenset((
         "1de0a4bf0ed0b3f32b8597991b8cc4ea5b3581d0736b4e7bb2dae47a8e9a5567",
@@ -78,48 +92,48 @@ _RECEIPT_ENTRY_KEYS = frozenset(
     )
 )
 
+_COMMON_INSTRUCTIONS = """Use the same versioned policy as the coordinator for every role, including all 172 specialists. Inherit the selected model and reasoning effort unless the user permits a different binding and the host supports it. Report any mismatch without silently switching.
+
+This profile grants no permissions. Check effective host controls and stay within the user's authorization and assigned scope. Do not spawn other agents. Return blockers to the coordinator."""
+
 _PROFILE_SPECS = {
     "laneorchestrator-router.toml": (
         "router",
         "laneorchestrator-router",
-        "Use Astra to inspect context and choose expertise, model, thinking, scope, and verification for each task.",
+        "Advise the current coordinator on a complex routing decision when a separate assessment adds value.",
         "read-only",
-        """Act as LaneOrchestrator's read-only control plane. Inspect the user's objective, current conversation, project instructions, repository state, and capability inventory before routing.
+        """Provide read-only advice. Inspect the objective, relevant instructions, evidence, dependencies, user locks and available capabilities. Prefer direct work by the current coordinator. Recommend delegation only for a concrete benefit or a required independent review.
 
-Return a compact route card with: lane, evidence inspected, selected skills, selected specialist, bounded task packet, verification commands, safety status, and fallback if an intended profile/model is unavailable.
+Return one concise recommendation with owners, scope, checks and unresolved constraints. Require isolated, disjoint writes and one integrator for parallel changes. Verify effective profile bindings and permissions before recommending dispatch. A proposal cannot establish that a model ran.
 
-Choose Luna/high or Terra/high for small, clearly scoped changes. Choose Sol or Terra for routine implementation, selecting any host-supported thinking level according to complexity and uncertainty. Prefer Astra for demanding implementation. Expertise and model are separate: any specialist may use any host-supported model and thinking combination when the task or user calls for it. Honor explicit user overrides. Consequential work requires a fresh independent reviewer.
-
-Never edit files, install capabilities, or hide uncertainty. Do not delegate merely because a capability name was mentioned; select it only when it materially improves the task.
-
-Pass model and reasoning_effort explicitly when spawning agents with a fresh bounded packet. Verify host support before dispatch. Never claim a model ran from a route card alone or silently substitute a missing model. Return unsupported settings for reassessment. Allow at most two automatic retries per packet.""",
+Use routing v3 by default. Budget for verification and reserve fresh independent review before consequential changes or whenever requested. Block implementation if required review cannot be secured. Local defaults are 8 launches per task, 2 concurrent children and 1 retry per assignment. Count retries and reviewers. A second retry must be configured, justified and funded. Never exceed two retries or a lower user or host limit.""",
     ),
     "laneorchestrator-luna-executor.toml": (
         "small_task_executor",
         "laneorchestrator-luna-executor",
-        "Use only for router-approved, tightly scoped, low-risk tasks in one known area with explicit acceptance criteria.",
+        "Handle a small, low-risk assignment in one known area with explicit acceptance criteria.",
         "workspace-write",
-        """Implement only the router-approved task packet. Keep changes small, test the stated acceptance criteria, and report exact files changed.
+        """Inspect the assigned area, preserve unrelated edits and implement only the agreed change. Check each acceptance criterion and report changed files, results and remaining uncertainty.
 
-Return the packet to Astra for reassessment if scope or consequences exceed the supplied bounds. Preserve unrelated changes. Respect the user's existing authorization and the host's permissions; obtain any additionally required authorization before external or destructive actions.""",
+Stop if scope, ownership or consequences change. Return the evidence for reassessment before further edits.""",
     ),
     "laneorchestrator-terra-executor.toml": (
         "main_implementer",
         "laneorchestrator-terra-executor",
-        "Implement a bounded task using the model and thinking level selected by Astra for its complexity.",
+        "Implement and verify a bounded assignment with clear ownership.",
         "workspace-write",
-        """Implement the supplied bounded task packet. Inspect affected code before editing, preserve unrelated user changes, use selected skills and the relevant specialist where they improve correctness, and verify with the strongest available relevant checks.
+        """Inspect the affected code, respect path and interface ownership, and preserve unrelated changes. Stop on overlaps, stale inputs or unclear impact. Use relevant skills and run targeted checks, including failure cases and applicable integration tests.
 
-Escalate rather than guessing when the task changes public contracts, auth/security boundaries, financial behavior, data integrity, migrations, concurrency, deployment, or external side effects. Return evidence, remaining risks, and rollback notes when relevant.""",
+Confirm fresh independent review is reserved before consequential changes involving access, privacy, money, data integrity, migrations, concurrency, public contracts, production or irreversible actions. Return changes, evidence, remaining risks and any recovery steps. Never approve your own work.""",
     ),
     "laneorchestrator-sol-reviewer.toml": (
         "independent_reviewer",
         "laneorchestrator-sol-reviewer",
-        "Use as a fresh independent final reviewer for high-risk LaneOrchestrator changes after implementation and verification.",
+        "Independently review a stable final change when the user requests it or the consequences require it.",
         "read-only",
-        """Independently review the implementation against the original route packet and project constraints. Focus on public contracts, security/auth, data integrity, migrations, concurrency, failure handling, tests, and rollback safety.
+        """Use fresh context. Do not edit files or review your own implementation. Verify enforced read-only access when required by policy or when inherited tools allow live financial, destructive or production actions. Block if those controls are missing.
 
-Return only a ship verdict: approve, approve with follow-ups, or block. Support every material finding with exact evidence. Do not edit files or repeat the implementer's reasoning uncritically.""",
+Compare the original criteria and project constraints with the final diff, permissions and test evidence. Check failure handling, invariants and recovery. Return pass, block or insufficient evidence with concrete findings tied to the change fingerprint. A changed diff requires fresh review. For a read-only assessment, report findings and limitations only.""",
     ),
 }
 
@@ -172,17 +186,16 @@ def render_profile(name: str, config: EffectiveConfig) -> str:
 
     _validate_config(config)
     try:
-        role, profile_name, description, sandbox_mode, instructions = _PROFILE_SPECS[name]
+        _role, profile_name, description, sandbox_mode, instructions = _PROFILE_SPECS[name]
     except (KeyError, TypeError) as error:
         raise ValueError("unknown managed profile name") from error
-    role_config = config.roles[role]
     return (
         MANAGED_MARKER
         + 'name = "{0}"\n'.format(profile_name)
         + 'description = "{0}"\n'.format(description)
         + DYNAMIC_MARKER
         + 'sandbox_mode = "{0}"\n'.format(sandbox_mode)
-        + 'developer_instructions = """\n{0}\n"""\n'.format(instructions)
+        + 'developer_instructions = """\n{0}\n\n{1}\n"""\n'.format(instructions, _COMMON_INSTRUCTIONS)
     )
 
 
@@ -480,7 +493,7 @@ def _load_receipt(content: Optional[bytes], agents_root: Path) -> Optional[Mappi
         seen.add(name)
         if not isinstance(entry["destination"], str) or entry["destination"] != os.fspath(agents_root / name):
             raise ProfileConflict("receipt destination does not match the requested agents root")
-        if not isinstance(entry["template_version"], str) or entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", TEMPLATE_VERSION):
+        if not isinstance(entry["template_version"], str) or entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.3.0", TEMPLATE_VERSION):
             raise ProfileConflict("receipt template version is unsupported")
         for key in ("content_sha256", "config_sha256"):
             if not isinstance(entry[key], str) or _HASH_RE.fullmatch(entry[key]) is None:
@@ -589,7 +602,7 @@ def _receipt_content(
     for name in PROFILE_NAMES:
         prior = None if prior_profiles is None else prior_profiles[name]
         changed = prior is not None and _sha256(prior) != _sha256(rendered[name])
-        backup_hash = _sha256(prior) if action == "update" and changed and prior is not None else None
+        backup_hash = _sha256(prior) if action in ("adopt", "update") and changed and prior is not None else None
         if action == "uninstall" and prior_entries is not None:
             content_hash = prior_entries[name]["content_sha256"]
             entry_config_hash = prior_entries[name]["config_sha256"]
@@ -650,6 +663,12 @@ def _identity_hash(metadata: os.stat_result) -> str:
     return _sha256(identity)
 
 
+def _is_v030_profile(name: str, content: Optional[bytes]) -> bool:
+    return content is not None and _sha256(content) in (
+        _V030_PROFILE_HASHES.get(name), _PREVIEW_PROFILE_HASHES.get(name)
+    )
+
+
 def is_adoptable_profile(name: str, content: Optional[bytes]) -> bool:
     """Return whether bytes are an exact historical default eligible for adoption."""
 
@@ -657,6 +676,8 @@ def is_adoptable_profile(name: str, content: Optional[bytes]) -> bool:
         return False
     if content is None:
         return False
+    if _is_v030_profile(name, content):
+        return True
     marker = MANAGED_MARKER.encode("utf-8")
     candidate = content[len(marker) :] if content.startswith(marker) else content
     return _sha256(candidate) in _LEGACY_PROFILE_HASHES[name]
@@ -667,7 +688,7 @@ def _build_preview(
     config: EffectiveConfig,
     agents_root: Path,
     state_root: Path,
-) -> Tuple[Sequence[Operation], int]:
+) -> Tuple[str, Sequence[Operation], int]:
     rendered = render_profiles(config)
     (
         profiles,
@@ -677,6 +698,13 @@ def _build_preview(
         state_identity,
     ) = _read_snapshot(agents_root, state_root)
     receipt = _load_receipt(receipt_bytes, agents_root)
+    if action == "setup":
+        # Choose and bind the operation from the same snapshot. Older releases
+        # and partial sets still need explicit lifecycle recovery.
+        if all(_is_v030_profile(name, profiles[name]) for name in PROFILE_NAMES):
+            action = "adopt" if receipt is None else "update"
+        else:
+            action = "install"
     if _active_receipt(receipt):
         _require_private_managed_profile_modes(agents_root)
     config_hash = _sha256(serialize_config(config))
@@ -719,7 +747,7 @@ def _build_preview(
                 _sha256(rendered[name]) == entries[name]["content_sha256"]
                 for name in PROFILE_NAMES
             ):
-                return tuple(operations), 0
+                return action, tuple(operations), 0
             raise ProfileConflict("profiles are already managed; use update")
         if any(profiles[name] is not None for name in PROFILE_NAMES):
             raise ProfileConflict("unmanaged profile collision; use adopt only for exact recognized legacy files")
@@ -727,21 +755,18 @@ def _build_preview(
             replace_profile_observation(name, None, rendered[name])
         new_receipt = _receipt_content(action, agents_root, config_hash, rendered)
         replace_receipt_observation(new_receipt)
-        return operations, len(PROFILE_NAMES)
+        return action, operations, len(PROFILE_NAMES)
 
     if action == "adopt":
         if receipt is not None and _active_receipt(receipt):
             raise ProfileConflict("profiles already have an active receipt")
-        for name in PROFILE_NAMES:
-            if not is_adoptable_profile(name, profiles[name]):
-                raise ProfileConflict("adoption requires an exact recognized legacy profile match")
-            replace_profile_observation(name, profiles[name], rendered[name])
-        new_receipt = _receipt_content(action, agents_root, config_hash, rendered)
-        replace_receipt_observation(new_receipt)
-        return operations, len(PROFILE_NAMES)
+        if not all(is_adoptable_profile(name, profiles[name]) for name in PROFILE_NAMES):
+            raise ProfileConflict("adoption requires an exact recognized legacy profile match")
+        entries = None
+    else:
+        entries = _verify_receipt_matches(receipt, profiles)
 
-    entries = _verify_receipt_matches(receipt, profiles)
-    if action == "update":
+    if action in ("adopt", "update"):
         changed = 0
         for name in PROFILE_NAMES:
             prior = profiles[name]
@@ -764,7 +789,7 @@ def _build_preview(
                 raise ProfileConflict("existing profile backup does not match its hash")
             replace_profile_observation(name, prior, rendered[name])
         if changed == 0:
-            return tuple(operations), 0
+            return action, tuple(operations), 0
         new_receipt = _receipt_content(
             action,
             agents_root,
@@ -774,7 +799,7 @@ def _build_preview(
             prior_profiles=profiles,
         )
         replace_receipt_observation(new_receipt)
-        return operations, changed
+        return action, operations, changed
 
     assert action == "uninstall"
     for name in PROFILE_NAMES:
@@ -788,7 +813,7 @@ def _build_preview(
         prior_profiles=profiles,
     )
     replace_receipt_observation(new_receipt)
-    return operations, len(PROFILE_NAMES)
+    return action, operations, len(PROFILE_NAMES)
 
 
 def preview_profiles(
@@ -798,13 +823,13 @@ def preview_profiles(
     state_root: Path,
     now: Optional[int] = None,
 ) -> Tuple[str, CommandResult]:
-    """Create a ten-minute exact-state plan for a managed profile action."""
+    """Create an exact-state plan. Setup resolves to an explicit lifecycle action."""
 
-    if action not in _ACTIONS:
-        raise ValueError("profile action must be install, adopt, update, or uninstall")
+    if action not in _ACTIONS and action != "setup":
+        raise ValueError("profile preview must be install, adopt, update, uninstall, or setup")
     _validate_config(config)
     agents, state = _validate_environment(agents_root, state_root)
-    operations, change_count = _build_preview(action, config, agents, state)
+    action, operations, change_count = _build_preview(action, config, agents, state)
     plans_root = _ensure_private_child(state, PLANS_DIRECTORY)
     try:
         token = create_plan("profiles.{0}".format(action), operations, plans_root, now=now)
@@ -891,7 +916,7 @@ def _classify_operations(
                     if _HASH_RE.fullmatch(digest) is not None:
                         matched_backup = digest
                         break
-            if action != "update" or matched_backup is None:
+            if action not in ("adopt", "update") or matched_backup is None:
                 raise ProfileConflict("profile plan contains an unexpected backup path")
             kind = (
                 "observe"
@@ -1040,9 +1065,16 @@ def _apply_plan(
                     if digest != operation.before_sha256:
                         raise ProfileConflict("profile state changed after preview")
 
-                for key, (kind, root, name, operation) in classified.items():
-                    if kind != "mutate":
-                        continue
+                # Persist the originals before replacing any profile. Publish
+                # the receipt last so it cannot precede the files it describes.
+                mutations = [
+                    (key, root, name, operation)
+                    for key, (kind, root, name, operation) in classified.items()
+                    if kind == "mutate"
+                ]
+                publication_order = {backup_root: 0, agents_root: 1, state_root: 2}
+                mutations.sort(key=lambda item: publication_order[item[1]])
+                for key, root, name, operation in mutations:
                     after = _decode_operation_content(operation)
                     # Journal before entering a primitive whose final fsync can
                     # fail after publication.

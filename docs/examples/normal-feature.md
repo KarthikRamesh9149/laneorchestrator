@@ -4,17 +4,15 @@
 
 > `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
 
-## What Astra inspects
+## What the owner inspects
 
-The application already has a settings endpoint, authenticated user context and reusable form components. The change spans the form, persistence and defaults; no new authorization model is needed. Astra resolves the preferences and acceptance criteria from the request and repository, asking only for a product decision that cannot be inferred.
+The application already has a settings endpoint, authenticated user context and reusable form components. The owner checks the form, persistence and defaults and confirms the existing access rules can remain in place.
 
-## Selection and handoff
+## Decide whether to delegate
 
-**Astra coordinates → Sol/high implements → Astra/high reviews.**
+With [routing v3](../routing-v3.md), the current owner can implement the form and API changes directly. If a separate full-stack specialist would help, give it the existing settings contract, exact files and acceptance criteria. Reserve its launch before dispatch.
 
-Sol/high is a reasonable choice because the implementation follows known architecture but requires careful integration across layers. This is not a rule that every settings page must use Sol: a smaller isolated form might justify Terra/medium, while an unknown storage migration requires more investigation.
-
-The full-stack specialist receives the relevant files, ownership boundaries, existing settings contract and acceptance criteria. It implements through that contract rather than creating a competing settings system.
+The specialist inherits the current model and thinking level. If changes to both settings are authorised, the host may support `gpt-6.2-sol` with `high` thinking for this integration. If inspection reveals a change to access controls, reserve independent review before editing.
 
 ## Verification
 
@@ -23,6 +21,6 @@ The full-stack specialist receives the relevant files, ownership boundaries, exi
 - A failed save preserves the edited form and reports the failure.
 - Existing user isolation and settings behavior remain intact.
 
-The separate Astra reviewer checks the final diff against these criteria and the test evidence. It can request a correction; implementation is not self-approved. The final handoff reports the actual checks and any unresolved gap.
+The final handoff reports the checks that ran, any required review and unresolved gaps.
 
-This is the second recreated workflow in the [launch film](../assets/laneorchestrator-product-demo.mp4). It illustrates the policy; it is not live execution evidence. See [fixture evidence](../live-validation.md) and the [legacy payload](legacy/normal-feature.md).
+The [v0.3.0 launch film](../assets/laneorchestrator-product-demo.mp4) recreates the earlier schema-2 workflow with Astra coordinating, Sol implementing and a separate Astra task reviewing. See [fixture evidence](../live-validation.md) and the [legacy payload](legacy/normal-feature.md).

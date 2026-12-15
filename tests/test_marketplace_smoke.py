@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,7 +92,7 @@ class MarketplaceSmokeTests(unittest.TestCase):
             self.assertTrue(_contains_plugin(json.loads(installed.stdout)["installed"]))
             self.assertNotEqual(unrelated_workspace.resolve(), installed_path)
             unrelated_module = subprocess.run(
-                ["python3", "-m", "laneorchestrator", "doctor", "--json"],
+                [sys.executable, "-m", "laneorchestrator", "doctor", "--json"],
                 check=False,
                 cwd=unrelated_workspace,
                 env=environment,
@@ -103,7 +104,7 @@ class MarketplaceSmokeTests(unittest.TestCase):
             self.assertNotEqual(unrelated_module.returncode, 0)
             self.assertIn("No module named laneorchestrator", unrelated_module.stderr)
             doctor = subprocess.run(
-                ["python3", "-m", "laneorchestrator", "doctor", "--json"],
+                [sys.executable, "-m", "laneorchestrator", "doctor", "--json"],
                 check=False,
                 cwd=installed_path,
                 env=environment,
@@ -115,6 +116,22 @@ class MarketplaceSmokeTests(unittest.TestCase):
             self.assertNotIn("No module named laneorchestrator", doctor.stderr)
             doctor_payload = json.loads(doctor.stdout)
             self.assertEqual(doctor_payload["command"], "doctor")
+            skill = installed_path / "skills" / "laneorchestrator"
+            guide = (skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("scripts/orchestrate.py", guide)
+            self.assertNotIn("When the user requests `$laneorchestrator --v3`", guide)
+            decision = subprocess.run(
+                [sys.executable, str(skill / "scripts" / "orchestrate.py"),
+                 "--objective", "Fix a heading", "--known-area", "--acceptance-criteria",
+                 "--files", "1", "--risk-assessment", "low", "--json"],
+                check=True, cwd=unrelated_workspace, env=environment, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+            )
+            card = json.loads(decision.stdout)["data"]["route_card"]
+            self.assertEqual(card["schema_version"], 3)
+            self.assertEqual(card["execution"]["path"], "direct")
+            self.assertFalse(card["execution"]["runtime_observed"])
+            self.assertEqual(card["assignments"], [])
             run("plugin", "remove", "laneorchestrator@laneorchestrator", "--json")
             removed = run("plugin", "list", "--json")
             self.assertFalse(_contains_plugin(json.loads(removed.stdout)["installed"]))

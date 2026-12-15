@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "laneorchestrator",
-  "version": "0.3.0",
-  "description": "Astra-led model, thinking and specialist selection for Codex.",
+  "version": "0.4.0",
+  "description": "Choose direct work or a specialist, set model and thinking, and reserve verification within budget.",
   "author": {
     "name": "KarthikRamesh9149",
     "url": "https://github.com/KarthikRamesh9149"

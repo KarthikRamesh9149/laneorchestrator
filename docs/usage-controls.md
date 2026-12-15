@@ -1,5 +1,15 @@
 # Usage controls
 
+## Which interface to use
+
+The v0.4.0 skill uses [routing v3](routing-v3.md) and a [transactional task ledger](ledger.md) by default. Use `select --card` for a planned assignment. It reserves the launch before returning settings. Keep the same task ID for retries, verification and review. Reconcile uncertain launches against host evidence before retrying.
+
+The optional [host adapter](host-adapter.md) translates events from a connection the caller supplies. Neither local interface imposes a hard provider spending ceiling or cancels a running call. A single call can exceed its estimate. Report missing counters as unknown.
+
+## Read-only snapshot checker
+
+The following instructions apply to `usage --ledger PATH --packet ID`, the compatibility interface for a host that manages its own reservations.
+
 Before dispatch, choose a call budget appropriate to the task. A small change may
 need no delegated agents. The usage checker defaults to eight calls total and at
 most two retries per packet. User limits take precedence within that retry ceiling.

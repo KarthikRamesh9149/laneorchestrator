@@ -14,13 +14,19 @@ concurrency:
 jobs:
   validate:
     name: POSIX Python ${{ matrix.python }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner || matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.14"]
+        # setup-python has no 3.9 build for Ubuntu 26.04. Keep the protected
+        # check name stable, and pin only this compatibility job to 24.04.
+        include:
+          - os: ubuntu-latest
+            python: "3.9"
+            runner: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,7 +1,7 @@
 {
   "name": "laneorchestrator",
-  "version": "0.3.0",
-  "description": "Astra-led model, thinking and specialist selection for Codex.",
+  "version": "0.4.0",
+  "description": "Choose direct work or a specialist, set model and thinking, and reserve verification within budget.",
   "author": {
     "name": "KarthikRamesh9149",
     "email": "180139999+KarthikRamesh9149@users.noreply.github.com",
@@ -14,8 +14,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "LaneOrchestrator",
-    "shortDescription": "Let Astra choose the model and thinking.",
-    "longDescription": "Astra inspects project context, selects specialist expertise and task-specific model/thinking, then guides implementation and verification.",
+    "shortDescription": "Coordinate Codex work within budget.",
+    "longDescription": "Use routing v3 to decide when to work directly, delegate to a specialist or reserve an independent review. Keep the selected model and thinking unless changes are authorised.",
     "developerName": "Karthik Ramesh",
     "category": "Productivity",
     "capabilities": ["Adaptive routing", "Skill selection", "Agent selection", "Verification"],

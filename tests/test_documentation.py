@@ -34,6 +34,9 @@ REQUIRED = (
     "docs/concepts.md",
     "docs/configuration.md",
     "docs/commands.md",
+    "docs/routing-v3.md",
+    "docs/ledger.md",
+    "docs/host-adapter.md",
     "docs/examples/small-change.md",
     "docs/examples/normal-feature.md",
     "docs/examples/high-risk-change.md",
@@ -57,6 +60,13 @@ REQUIRED = (
 
 DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator --help",
+    "python3 -m laneorchestrator usage init --task example-01 --request init.json --json",
+    "python3 -m laneorchestrator usage status --task example-01 --json",
+    "python3 -m laneorchestrator usage reserve --task example-01 --request reserve.json --json",
+    "python3 -m laneorchestrator usage settle --task example-01 --request event.json --json",
+    "python3 -B scripts/paired_evaluation.py > /tmp/paired-plan.json",
+    "python3 -B scripts/paired_evaluation.py --score /tmp/paired-plan.json",
+    'python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json',
     "python3 -m laneorchestrator version --json",
     "python3 -m laneorchestrator doctor --json",
     "python3 -m laneorchestrator status --json",
@@ -123,13 +133,15 @@ class DocumentationTests(unittest.TestCase):
 
     def test_readme_preserves_layout_and_explains_astra_selection(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        first = readme.split("\n## What it does—and how the agents work together", 1)[0]
+        first = readme.split("\n## What it does and how the agents work together", 1)[0]
         self.assertEqual(first.count("[!["), 4)
         for text in ("Astra-led orchestration", "172 bundled specialist agents", "docs/assets/laneorchestrator-product-demo.gif", "docs/assets/laneorchestrator-product-demo.mp4", "```mermaid", "Assesses scope, complexity, and risk", "No separate Volt download is required.", "Activate the bundled specialists"):
             self.assertIn(text, first)
         self.assertLess(first.index("docs/assets/laneorchestrator-product-demo.gif"), first.index("```mermaid"))
         self.assertIn("--ref v0.3.0", (ROOT / "docs/upgrading.md").read_text(encoding="utf-8"))
-        self.assertIn("v0.3.0 includes the Astra workflow", first)
+        self.assertIn("v0.4.0", first)
+        self.assertIn("uses [routing v3](docs/routing-v3.md) by default", first)
+        self.assertIn("$laneorchestrator Add notification preferences", first)
         self.assertIn("release assets and evidence", first)
         self.assertIn("git clone --branch main", first)
         self.assertIn("codex plugin marketplace add .", first)
@@ -143,6 +155,9 @@ class DocumentationTests(unittest.TestCase):
         for text in ("Luna or Terra", "Sol or Terra", "Sol/high, Terra/medium, Sol/medium", "fresh independent review", "per-task model and thinking", "artifact attestations", "1 · ASSESS", "2 · SELECT", "3 · EXECUTE", "4 · VERIFY"):
             self.assertIn(text, readme)
         self.assertNotIn("Every bundled profile uses the static", readme)
+        for text in ("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Luna",
+                     "orchestrate --v3", "docs/routing-v3.md", "docs/ledger.md"):
+            self.assertIn(text, readme)
         self.assertIn("Metadata can influence a shortlist", (ROOT / "docs/concepts.md").read_text(encoding="utf-8"))
 
     def test_relative_markdown_links_resolve(self) -> None:
@@ -185,6 +200,10 @@ class DocumentationTests(unittest.TestCase):
             volt_preview_data = json.loads(volt_preview.stdout)["data"]
             volt_token = volt_preview_data["token"]
             volt_approval = "approve:" + str(volt_preview_data["approval_digest"])
+            ledger_examples = re.findall(r"```json\n(.*?)```", (ROOT / "docs/ledger.md").read_text(), re.DOTALL)
+            self.assertEqual(len(ledger_examples), 3)
+            for name, example in zip(("init", "reserve", "event"), ledger_examples):
+                (home / (name + ".json")).write_text(example, encoding="utf-8")
             for command in DOCUMENTED_LOCAL_COMMANDS:
                 if command == "sh scripts/validate.sh":
                     syntax = subprocess.run(
@@ -200,6 +219,28 @@ class DocumentationTests(unittest.TestCase):
                 arguments = shlex.split(command)
                 if arguments[0] == "python3":
                     arguments[0] = sys.executable
+                if "--request" in arguments:
+                    index = arguments.index("--request") + 1
+                    arguments[index] = str(home / arguments[index])
+                if command.startswith("python3 -B scripts/paired_evaluation.py"):
+                    target = home / "paired-plan.json"
+                    if ">" in arguments:
+                        arguments = arguments[:arguments.index(">")]
+                    else:
+                        arguments[-1] = str(target)
+                    result = subprocess.run(arguments, cwd=ROOT, env=environment, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    example = json.loads(result.stdout)
+                    if "--score" in arguments:
+                        self.assertTrue(example["preflight"]["can_start_pair"])
+                        self.assertEqual(example["planned_pairs"], 6)
+                    else:
+                        example["context"].update(host="fixture", model="gpt-6.3-astra", effort="medium",
+                            tier="standard", tools_sha256="a"*64, instructions_sha256="b"*64,
+                            skill_sha256="c"*64, delegation=False)
+                        example["budget"].update(total=1000, work=20, review=10, judge=5)
+                        target.write_text(json.dumps(example))
+                    continue
                 if command.startswith("python3 scripts/evaluate_astra.py"):
                     arguments[-1] = str(home / "astra-contracts.json")
                 if command.startswith("python3 -m laneorchestrator voltagent install apply"):

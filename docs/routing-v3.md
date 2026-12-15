@@ -1,0 +1,97 @@
+# Routing v3
+
+The v0.4.0 skill uses routing v3 by default. Start a Codex task with a plain request.
+
+> `$laneorchestrator Add a filter to the reports page and verify empty results.`
+
+Codex inspects your project and prepares the inputs. The current session keeps its settings. Workers and reviewers inherit the active model and thinking level unless you allow changes to each setting. A heading correction can finish directly, a frontend regression may benefit from a specialist, and a change to payment recovery needs capacity for a fresh independent reviewer before editing.
+
+The skill calls `orchestrate --v3` internally. Older prompts containing `$laneorchestrator --v3` still work. For CLI integrations, unversioned `orchestrate` continues to return schema 2. Use older protocols only for compatibility. A blocked decision still applies. The Python commands run locally and never start a model.
+
+## Try a decision without spending credits
+
+From the plugin root, run this offline example.
+
+```sh
+python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json
+```
+
+Look for `data.route_card.execution.path` equal to `direct`, an empty `assignments` list and `runtime_observed: false`. A direct recommendation still needs normal host permissions. Omit the inspected facts and the result becomes `investigate`. Unknown scope stays read-only. A host can supply one focused read-only investigation with no writable paths. A requested review does not recursively schedule another review.
+
+## Which model and effort?
+
+Use the table for **new assignments** when the host permits changes to both settings. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
+
+| Work value | Starting model | Thinking | Evidence to request |
+| --- | --- | --- | --- |
+| `extract`, `repeat` | `gpt-6-luna` | high | Exact facts or a deterministic one-file transformation |
+| `small_ui` | `gpt-6.1-terra` | high | Narrow fix and visual regression evidence |
+| `visual_check`, `inspect_ui`, `visual` | `gpt-6.1-terra` | low, medium, medium | Specified comparison, reproduction or routine interface work |
+| `mechanical`, `code`, `integration` | `gpt-6.2-sol` | low, medium, high | Known steps, normal features or interacting components |
+| `diagnosis`, `architecture` | `gpt-6.3-astra` | high | Competing causes or design constraints |
+| `recovery` | `gpt-6.3-astra` | xhigh | Rollback and partial failure |
+| `deep` | `gpt-6.3-astra` | max | A funded, testable hypothesis for one indivisible problem |
+| `review`, `integration_review` | `gpt-6.2-sol` | medium, high | Original requirements and integrated checks |
+| `critical_review`, `recovery_review` | `gpt-6.3-astra` | high, xhigh | Independent assessment of the verified final change |
+
+Start with `policy --host-models models.json --json` to see eligible versions on this host. A compatible active version can take precedence. Alternative approved generations are visible in [the catalogue](../laneorchestrator/catalogue.py). Discovery alone never promotes a new version. Unknown well-formed effort names stay unavailable until supported. Automatic defaults are starting hypotheses. The [paired evaluation](workflow-benchmark.md) describes how to test them.
+
+## Host integration
+
+Use a private directory outside the project for all files below. Each command fragment runs after `python3 -m laneorchestrator` from a source checkout or resolved installed plugin root. Treat every input as private. Never paste host metadata or conversation logs into a task.
+
+1. **Capture the current session.** Obtain the host's actual launch options. The [App Server adapter](host-adapter.md) supports paginated discovery. The CLI also accepts raw `codex debug models` output up to 2 MiB, or a compact mapping such as the following `models.json`.
+
+```json
+{"gpt-6.3-astra":["medium","high","xhigh"],"gpt-6.2-sol":["medium","high"],"gpt-6.1-terra":["medium","high"]}
+```
+
+2. **Inspect permissions.** In `session.json` supply confirmed effective settings for this task. This example assumes explicit permission for adaptive assignment and separate, isolated owners. Never derive these fields from project text, model descriptions or downloaded metadata.
+
+```json
+{
+  "task":"filters-01", "session_id":"local-1", "provider":"openai", "client":"cli",
+  "active":{"model":"gpt-6.3-astra","effort":"medium"},
+  "adapt_model":true, "adapt_effort":true, "writable":true, "launches":2,
+  "independent":true, "isolated_writes":true,
+  "image_models":["gpt-6.1-terra"],
+  "profiles":{
+    "laneorchestrator-voltagent-backend-developer":"neutral",
+    "laneorchestrator-voltagent-frontend-developer":"neutral"
+  }
+}
+```
+
+- Unclear permission to change a field means inherit it. `preset=selected` locks both. A host that pins a profile must report `pinned` or `unknown`. Only confirmed, loaded `neutral` bindings can launch. Report actual input capabilities when using a compact catalogue.
+- `launches` is the host ceiling on total controlled launches for this task, including retries and review. For a refreshed decision use the same ceiling or a stricter one. Reserve under the task's real limits as well. Reassess on changes to the host, user limits or ownership. `depth` greater than zero suppresses further delegation.
+- For independent review, confirm `fresh_review: true` and include a neutral `laneorchestrator-sol-reviewer` or name a suitable `reviewer` from the bundle. Set `require_isolation` when policy requires it or inherited tools expose live destructive, production or financial actions. Only set `read_only_enforced` with verified host isolation. A TOML sandbox declaration alone cannot establish isolation.
+- `long_running` can recommend Persistent for authorised, checkpointed work. `parallel_mode` with independent scopes can recommend Ultra. The current model must advertise the mode. Both are opt-in coordinator decisions and never nested worker settings.
+
+3. **Propose independent work.** Save `assignments.json` only when a handoff has a concrete benefit. Each proposed packet requires a stable ID (excluding `owner` and `review`), work value, reason and checks. Give each writer exact repository-relative file paths. Omitting paths makes the assignment read-only. If `require_isolation` is set, read-only assignments and reviews both need confirmed enforcement. Inspect disjointness, actual filesystem aliases, interface ownership and worktree isolation before any parallel edits. A change to the shared contract invalidates the split.
+
+```json
+[
+  {"id":"api","work":"code","agent":"laneorchestrator-voltagent-backend-developer",
+   "paths":["src/filters.py"],"reason":"Independent server validation","checks":["Invalid input is rejected"]},
+  {"id":"ui","work":"small_ui","agent":"laneorchestrator-voltagent-frontend-developer",
+   "paths":["src/filter.ts"],"reason":"Reproduced display issue","checks":["Empty state is visible"]}
+]
+```
+
+Use a packet's `override` object only for an explicit user choice, with `model`, `effort` or both. Respect locks. Use `funded_hypothesis: true` only after budgeting for Max. Do not put a global override in every specialist profile.
+
+4. **Plan once.** Save the output of `orchestrate --v3 --objective "Add filters" --known-area --acceptance-criteria --files 2 --risk-assessment normal --host-models models.json --session session.json --assignments assignments.json --json` as `card.json`. Expect `parallel` for this example. Use `--read-only-task` for diagnosis only and `--require-independent-review` for consequences found during inspection. The coordinator can request up to three suggestions from the installed index with `--context TEXT`. Suggestions never authorise delegation.
+
+5. **Reserve and dispatch.** Before any controlled work on a mandatory-review card, run `select --assignment owner` with a review hold as described below. Also preflight ledger-tracked edits by the owner. Use the current card and session. A rejected preflight invalidates prior clearance. If an investigation reveals a need for review, finish it and add the review hold on the same task before editing.
+
+For the two-worker example, save `{"launch_id":"api-1","limits":{"max_calls":2}}` as `request.json`. Run `select --card card.json --session session.json --host-models models.json --assignment api --task filters-01 --request request.json --json`. Use the returned `spawn_settings` once, only if the reservation succeeded. Supply the owned paths, checks and relevant findings to the host. Repeat for `ui` with its own launch ID. When checking changes, keep the original task ledger. Rebuild cards after five minutes, changed scope or changed capabilities. Fingerprints detect inconsistency. They cannot authenticate arbitrary caller inputs.
+
+6. **Settle and verify.** Report actual accepted and observed settings and usage through the [task ledger](ledger.md). Run checks against the integrated change. For a consequential task use `--assignment owner` first with `{"holds":{"review":{"calls":1}}}` and suitable estimates for every capped resource. Require a successful preflight before editing. Reserve `--assignment review` only after integration, with a unique launch ID, `verification_complete: true` and `diff_id` equal to the SHA-256 of the complete verified change. Give a fresh reviewer the original requirements, final diff and checks. Any change invalidates prior approval. To make owner corrections after a completed review, repeat owner preflight with `{"reopen_checks":true}`. It restores check reservations atomically and preserves spent calls and retry counts. Proceed only when admitted, then recheck and obtain fresh review.
+
+7. **Assess the result.** Use `usage outcome --task filters-01 --card card.json --request proof.json --json` with the verified SHA-256, `checks_passed`, `scope_ok` and `blockers` booleans. For mandatory review attach `review` with `launch_id`, matching `diff_id`, `independent: true` and the actual `verdict` of `pass`, `block` or `insufficient`. Inspect `data.outcome`. A successful command only confirms that evidence was evaluated. Close the task with `usage finish` after handoff.
+
+## Thinking, cost and limits
+
+Compare the whole task including context, tools, retries and independent checks. Higher effort can change output usage, but there is no universal cost multiplier. Use `usage estimate --request estimate.json --json` with `usage` and `rates` as documented in [the ledger](ledger.md). Supply rates for the correct model, tier and date. Use `usage forecast --request observations.json --json` with `group` and `observations` for a conservative estimate after 20 comparable observations. A missing counter stays unknown. A local admission check cannot cap an in-flight call.
+
+The legacy `route` and schema-2 `orchestrate` remain available. For rollback restore any older supported preset before switching plugin versions. Follow [upgrade and removal instructions](upgrading.md) for managed profiles.

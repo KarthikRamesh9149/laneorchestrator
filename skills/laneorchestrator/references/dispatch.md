@@ -2,18 +2,22 @@
 
 The managed profiles omit `model` and `model_reasoning_effort`. Codex applies those profile fields after explicit spawn settings when present, so old pinned profiles must be migrated and reloaded before dynamic use.
 
-## Before launching
+## Default skill workflow
+
+Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
+
+## Compatibility only for existing schema-2 clients
 
 Obtain the model/effort combinations exposed by the active host. Do not copy a capability catalog description or infer entitlement from an installed file. Record a small host snapshot in a temporary JSON file, using this shape:
 
 ```json
-{"gpt-6-astra":["high","xhigh"],"gpt-5.6-sol":["medium","high"],"gpt-5.6-terra":["medium","high"],"gpt-5.6-luna":["high"]}
+{"gpt-6.3-astra":["medium","high","xhigh"],"gpt-6.2-sol":["medium","high"],"gpt-6.1-terra":["medium","high"],"gpt-6-luna":["high"]}
 ```
 
 This is a shape example, not an authoritative or exhaustive capability list. Astra writes a separate decision file:
 
 ```json
-{"model":"gpt-5.6-sol","reasoning_effort":"medium","reason":"The implementation is understood and needs limited cross-file reasoning."}
+{"model":"gpt-6.2-sol","reasoning_effort":"medium","reason":"The implementation is understood and needs limited cross-file reasoning."}
 ```
 
 Validate it from the plugin root:
@@ -52,7 +56,7 @@ Task model changes occur at dispatch boundaries. If the host cannot change a run
 
 Track three distinct states: requested settings, host-accepted launch settings, and runtime-observed settings. Use host events or agent metadata for observations, never an agent's self-description. If the host does not expose the actual model or thinking level, say `unknown`; do not fabricate verification.
 
-`select` returns `validated_for_dispatch`, not `executed`. A launch error requires reassessment or the user's explicit permitted fallback. Do not claim completion until the requested artifact/change and relevant verification exist. Independent review must use a separate agent and the original acceptance criteria plus final diff.
+Schema-2 `select` returns `validated_for_dispatch`, not `executed`. A launch error requires reassessment or the user's explicit permitted fallback. Do not claim completion until the requested artifact/change and relevant verification exist. Independent review must use a separate agent and the original acceptance criteria plus final diff.
 
 Report observed input, cached input and output separately, counting cached input
 only once within input totals. Attribute coordination and review explicitly;

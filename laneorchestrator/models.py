@@ -17,7 +17,7 @@ LOGICAL_ROLES = (
     "main_implementer",
     "independent_reviewer",
 )
-REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
+REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
 MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 
 

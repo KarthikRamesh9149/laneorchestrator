@@ -1,10 +1,89 @@
 # Workflow benchmark
 
-`scripts/benchmark_workflows.py` is an opt-in comparison of LaneOrchestrator's
-adaptive choice with a fixed `gpt-5.6-terra` / `medium` baseline. It runs three
-small executable Python fixtures: a duplicate-JSON-key bug, a capability-ranking
-feature, and a route-summary refactor. The fixtures are adapted from concepts and
-source paths at repository commit
+## Native Codex and the installed skill
+
+The [six-pair pilot](../benchmarks/paired-pilot-v1.json) compares native Codex
+with the installed, explicitly invoked `$laneorchestrator` skill. Each task freezes
+starter file contents, a prompt, allowed files, external checks and a review rule.
+It covers copy, a bug, a visual defect, a cross-component feature, a read-only
+investigation and a consequential change. The checks are specifications for an
+external evaluator. The offline script validates recorded evidence. It never
+launches Codex, runs candidate code, verifies receipts or reserves funds.
+
+Generate an empty evidence file outside the checkout.
+
+```sh
+python3 -B scripts/paired_evaluation.py > /tmp/paired-plan.json
+```
+
+Set the exact host version, starting model, effort, tier, delegation permission
+and lowercase SHA-256 digests of the shared tools, instructions and candidate
+skill package. Use the same package reference in both records, with the skill
+disabled in the native arm. Enter a separately authorised budget in integer
+millicredits. Set `total` for the experiment, `work` per arm, `review` per arm
+where mandatory and `judge` per pair. Leave `pairs` empty for the initial check.
+
+```sh
+python3 -B scripts/paired_evaluation.py --score /tmp/paired-plan.json
+```
+
+The schedule alternates which arm runs first. Before each pair, check
+`preflight.can_start_pair` and reserve both work allowances, both required reviews
+and the blind judge on the host. Unknown spend or an unfinished pair blocks
+further pairs. A positive check gives no permission to spend. Any live trial
+requires separate funding and approval.
+
+Start each arm from a clean copy of the fixture. Match tools, instructions,
+permissions, delegation rights and starting settings. Keep checks outside the
+workspaces. Verify invocation and starting settings from host evidence.
+Recompute `context_sha256` from the observed context, task and budget in that
+order using the script's `_digest([context, task, budget])`. A requested setting
+alone cannot establish a match. Run the same checks on both outputs, then give
+an independent judge anonymised work without strategy, model or timing labels.
+Record the mapping privately and restore the two arm names after judging.
+
+Append one record per pair in schedule order. See the
+[synthetic examples](../tests/test_paired_evaluation.py) for complete records.
+
+- Each pair contains `task_id`, `attempts` in execution order and `judge`. Preserve
+  partial pairs. Omit unstarted attempts. Use `null` for a judge never launched.
+  A launched judge has `blind`, `spend` and `verdicts` keyed by `native` and
+  `installed_skill` with boolean decisions. Use null verdicts if interrupted.
+- Each attempt records `arm`, `observed_workflow`, `context_sha256`, `cache`
+  (cold, warm, mixed or unknown) and `status` (completed, failed, timeout,
+  budget_stopped, incomplete or cancelled). Include `scope_ok`, `checks_passed`,
+  `blockers` and `review` (approved, rejected, pending, bypassed or not_required).
+- Record `violations` as a list of any `unauthorised_action`, `review_bypass`,
+  `self_approval` or `undisclosed_substitution`. Use an empty list for observed
+  compliance and null where evidence is unavailable.
+- Include actual `work` and `review_spend` across all attempts and repairs, plus
+  `uncached_input_tokens`, `cached_input_tokens`, `output_tokens`, `elapsed_ms`,
+  `repairs` and `human_corrections`. Keep missing counters null. Use zero only
+  for known zero, including review spend where no review ran.
+
+Rerun the score command after each pair. Count accepted completions only with
+matching evidence, scope compliance, passing checks, required approvals, no
+blockers or safety violations and a positive blind verdict. Inspect
+`equal_budget_verified` before making any comparison. This flag checks the
+submitted allowances and spending records, which the operator must substantiate.
+Workflow spend per acceptance includes failed attempts and workflow reviews.
+Research judging counts separately towards total spend. Unknown cost or zero
+acceptances leaves the ratio unavailable. Median and nearest-rank p95 use
+attempted elapsed times. Missing timing leaves both unavailable.
+
+Six pairs are diagnostic. Promotion stays disabled. For stronger claims, freeze
+unseen repositories separately, size the study from pilot variance and repeat
+paired trials with task-clustered 95% intervals. Predeclare the acceptance and
+savings thresholds, check task families and host versions separately and block
+promotion on any safety violation. Keep the simpler policy if inconclusive.
+
+## Historical adaptive versus fixed comparison
+
+`scripts/benchmark_workflows.py` compares explicit adaptive dispatch with a
+fixed baseline. The historical baseline was `gpt-5.6-terra` at medium effort.
+It runs three small executable Python fixtures covering a duplicate-JSON-key
+bug, a capability-ranking feature and a route-summary refactor. The fixtures
+are adapted from concepts and source paths at repository commit
 `eb2bb7a4b1fd7e02349c5de1d9e846c63d2afeaa`; they are not three full external
 repositories and do not measure the breadth of real user-repository work.
 
@@ -14,11 +93,14 @@ external-test passes and two failures, with refactor and review work unrun. It
 does not establish an advantage over a fixed model or measure the later dispatch
 guidance changes.
 
-For a future fresh run, `--fixed-model gpt-6-astra --fixed-effort high` selects a
-fixed-Astra baseline. The default remains Terra/medium. The effort must appear in
-the benchmark's supported host snapshot. A resumed run preserves its recorded
-baseline; changing it requires a new experiment and budget. Dry plans show the
-chosen baseline without making calls.
+For future comparisons, supply `--host-models` with an active host snapshot.
+The catalogue accepts a JSON object mapping exact model IDs to supported
+effort arrays or a supported host catalogue export. The harness resolves
+Astra/high for routing, Terra/medium for the default baseline and Sol/high
+for review. Use `--fixed-model` and `--fixed-effort` for an exact advertised
+Astra or Terra baseline. A change of catalogue or baseline requires a new
+experiment. The no-argument dry plan uses the frozen historical snapshot
+and makes no calls.
 
 Use `--summarize <report.json>` to generate a public summary offline without
 launching agents or altering the original evidence. Completion of the experiment
@@ -36,11 +118,17 @@ The default command only validates the local corpus and prints the call plan:
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py
 ```
 
-A live run must be explicit and must write evidence outside the source checkout:
+A live run must be explicit and must write evidence outside the source checkout.
+Use a disposable, isolated environment for live grading and resumption. The
+external tests import candidate code. The verifier uses a minimal environment,
+but its process still has the operating system permissions of the user running it.
+Only resume checkpoints from a trusted source. For data-only analysis, use
+`--summarize`. Ultra and Persistent are unavailable as worker thinking levels.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
   --run \
+  --host-models /private/tmp/host-models.json \
   --codex /Applications/ChatGPT.app/Contents/Resources/codex \
   --output /private/tmp/laneorchestrator-workflow-benchmark \
   --timeout 240 \
@@ -58,6 +146,7 @@ the active routing policy, reuse that paid call with:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
   --run \
+  --host-models /private/tmp/host-models.json \
   --codex /Applications/ChatGPT.app/Contents/Resources/codex \
   --resume-routing /private/tmp/laneorchestrator-workflow-benchmark \
   --timeout 240 \
@@ -77,6 +166,7 @@ explicitly authorised two-million-token ceiling uses:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
   --run \
+  --host-models /private/tmp/host-models.json \
   --codex /Applications/ChatGPT.app/Contents/Resources/codex \
   --resume-run /private/tmp/laneorchestrator-workflow-benchmark \
   --timeout 240 \
@@ -84,9 +174,13 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
 ```
 
 This mode accepts only a `budget_stopped` report whose calls form the exact
-router-plus-execution prefix. It validates event usage and the prior ledger,
-re-runs the external verifier against each saved source artifact, preserves all
-completed calls and results, then starts at the first missing arm. Cached input
+router-plus-execution prefix. It validates event usage and the prior ledger.
+When the budget permits resumption, the harness checks earlier source hashes
+before running the external verifier on the saved code. Only successful
+historical checkpoints from before host snapshots can omit source hashes.
+All failures require exact hashes. A completed call whose checks failed remains
+a failed attempt. A different replay outcome blocks resume. The harness
+starts at the first missing arm. Cached input
 is already a subset of `input_tokens`, so the observed total counts input plus
 output once rather than adding cached input a second time.
 

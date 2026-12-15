@@ -1,0 +1,350 @@
+"""Exercise the actual CLI envelope and local accounting without model calls."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from laneorchestrator.cli import main
+from tests.test_routing_v3 import MODELS, SESSION, PACKETS
+
+
+class CLIV3Tests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        env = patch.dict(os.environ, {"CODEX_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        self.models = self.save("models", MODELS)
+        self.session = self.save("session", SESSION)
+        self.packets = self.save("packets", PACKETS)
+        self.host = ["--host-models", self.models, "--session", self.session]
+        self.scope = ["orchestrate", "--v3", "--known-area", "--acceptance-criteria",
+                      "--risk-assessment", "normal", "--objective"]
+
+    def save(self, name, value):
+        path = self.home / (name + ".json")
+        path.write_text(json.dumps(value))
+        return str(path)
+
+    def cli(self, *args, status=0):
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            rc = main([*args, "--json"])
+        payload = json.loads(stream.getvalue())
+        self.assertEqual(rc, status, payload["errors"])
+        self.assertEqual(payload["schema_version"], 1)
+        return payload["data"]
+
+    def test_policy_and_backward_compatibility(self):
+        self.assertEqual(self.cli("orchestrate", "--objective", "question")["route_card"]["schema_version"], 2)
+        self.assertEqual(self.cli("policy")["schema_version"], 2)
+        payload = self.cli("policy", "--host-models", self.models)
+        self.assertEqual(payload["schema_version"], 3)
+        self.assertIn("persistent", payload["catalogue"]["gpt-6.3-astra"]["modes"])
+        self.assertFalse(payload["runtime_observed"])
+        self.assertEqual(self.cli(*self.scope, "Fix heading")["route_card"]["execution"]["path"], "direct")
+        self.cli("orchestrate", "--objective", "unknown", "--v3", "--legacy", status=2)
+        self.cli("usage", "status", "--task", "a", "--max-calls", "1", status=2)
+
+    def test_skill_without_flags_runs_v3_from_any_workspace(self):
+        skill = Path(__file__).resolve().parents[1] / "skills" / "laneorchestrator"
+        if os.name == "posix":
+            linked = self.home / "skill"
+            linked.symlink_to(skill, target_is_directory=True)
+            skill = linked
+        def run(*options, status=0):
+            result = subprocess.run(
+                [sys.executable, "-B", str(skill / "scripts" / "orchestrate.py"),
+                 "--objective", "Repair a payment retry", "--json", *options],
+                cwd=self.home, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, status, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(run()["data"]["route_card"]["execution"]["path"], "investigate")
+        facts = ["--known-area", "--acceptance-criteria", "--risk-assessment", "normal"]
+        self.assertEqual(run(*facts)["data"]["route_card"]["execution"]["path"], "blocked")
+        for flags in ([], ["--v3"]):
+            card = run(*facts, *self.host, *flags)["data"]["route_card"]
+            self.assertEqual(card["schema_version"], 3)
+            self.assertTrue(card["execution"]["reserve_before_edit"])
+            self.assertEqual(card["assignments"][0]["stage"], "review")
+        self.assertFalse(run("--legacy", status=2)["ok"])
+
+    def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
+        plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
+        self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")
+        card = self.save("card", dict(command="orchestrate", ok=True, data=plan, schema_version=1))
+        common = ["select", "--card", card, "--assignment", "api", *self.host, "--task", "sample"]
+        request = self.save("req", dict(launch_id="a", limits={"max_calls": 1}))
+        data = self.cli(*common, "--request", request)
+        self.assertEqual(data["spawn_settings"]["model"], "gpt-6.2-sol")
+        self.assertEqual(data["spawn_settings"]["reasoning_effort"], "medium")
+        self.assertEqual(data["spawn_settings"]["agent_type"], PACKETS[0]["agent"])
+        self.assertFalse(data["runtime_observed"])
+        retry = self.cli(*common, "--request", request, status=1)
+        self.assertNotIn("spawn_settings", retry)
+        self.assertIn("duplicate_launch", retry["stop_reasons"])
+        self.cli(*common, "--request", request, "--user-override", status=2)
+        self.save("session", dict(SESSION, session_id="other"))
+        self.cli(*common, "--request", request, status=2)
+        self.assertEqual(self.cli("usage", "status", "--task", "sample")["calls"], 1)
+
+    def test_review_needs_a_reserved_slot_and_verified_final_diff(self):
+        card = self.save("card", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
+        common = ["select", "--card", card, *self.host, "--task", "sample", "--assignment"]
+        def select(who, req, status=0):
+            return self.cli(*common, who, "--request", self.save("req", req), status=status)
+        late = select("review", dict(launch_id="late", diff_id="f"*64, verification_complete=True,
+                                     holds={"review": {"calls": 1}}), 1)
+        self.assertIn("review_not_reserved", late["stop_reasons"])
+        self.assertIn("owner_preflight_missing", late["stop_reasons"])
+        self.assertFalse(select("owner", {}, 1)["allowed"])
+        init = select("owner", {"holds": {"review": {"calls": 1}}, "limits": {"max_calls": 1}})
+        self.assertTrue(init["allowed"])
+        self.assertNotIn("spawn_settings", init)
+        select("review", dict(launch_id="r"), 2)
+        select("review", dict(launch_id="r", diff_id="f"*64, verification_complete=True))
+        self.cli("usage", "settle", "--task", "sample",
+                 "--request", self.save("settle", dict(launch_id="r", status="completed")))
+        proof = dict(diff_id="f"*64, checks_passed=True, scope_ok=True, blockers=False,
+                     review=dict(launch_id="r", verdict="pass", diff_id="f"*64, independent=True))
+        def outcome(evidence):
+            return self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                            "--request", self.save("proof", evidence))
+        self.assertEqual(outcome(proof)["outcome"], "accepted")
+        self.assertEqual(outcome(dict(proof, diff_id="b"*64))["outcome"], "awaiting_review")
+        self.assertEqual(outcome(dict(proof, checks_passed=False))["outcome"], "failed")
+        self.assertEqual(outcome(dict(proof, review=None))["outcome"], "awaiting_review")
+
+    def test_raw_cli_catalogues_are_reduced_before_output(self):
+        raw = {"models": [dict(visibility="list", slug="gpt-6.2-sol", base_instructions="sensitive"*10000,
+                               supported_reasoning_levels=[dict(effort="medium")])]}
+        path = self.save("raw", raw)
+        policy = self.cli("policy", "--host-models", path)
+        self.assertNotIn("sensitive", json.dumps(policy))
+        self.assertEqual(list(policy["catalogue"]), ["gpt-6.2-sol"])
+
+    def test_zero_budget_never_generates_settings(self):
+        card = self.save("c", self.cli(*self.scope, "Apply filters", *self.host,
+                                        "--assignments", self.packets)["route_card"])
+        result = self.cli("select", *self.host, "--task", "sample", "--assignment", "ui",
+                          "--card", card, "--request", self.save("request", dict(launch_id="new",
+                          limits={"max_tokens": 0}, estimate={"tokens": 30})), status=1)
+        self.assertIn("tokens_limit", result["stop_reasons"])
+        self.assertNotIn("spawn_settings", result)
+
+    def test_raw_provider_and_legacy_mode_conflicts_are_refused(self):
+        raw = {"modelProvider": "other", "models": [
+            dict(visibility="list", slug="gpt-6.3-astra", supported_reasoning_levels=[dict(effort="medium")])]}
+        self.save("session", dict(SESSION, provider="openai"))
+        self.cli(*self.scope, "Fix heading", "--session", self.session,
+                 "--host-models", self.save("raw", raw), status=2)
+        for mode in ("persistent", "ultra"):
+            choice = dict(model="gpt-6.3-astra", reasoning_effort=mode, reason="review")
+            self.cli("select", "--decision", self.save("decision", choice), "--task-kind", "review",
+                     "--host-models", self.models, status=2)
+
+    def test_one_host_launch_cannot_be_spent_again_on_retry(self):
+        self.save("session", dict(SESSION, launches=1))
+        card = self.save("c", self.cli(*self.scope, "Add filters", *self.host,
+                                       "--assignments", self.packets)["route_card"])
+        args = ["select", "--card", card, *self.host, "--assignment", "api", "--task", "sample", "--request"]
+        self.cli(*args, self.save("req", dict(launch_id="a")))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="a", status="failed")))
+        refused = self.cli(*args, self.save("req", dict(launch_id="b")), status=1)
+        self.assertIn("call_limit", refused["stop_reasons"])
+
+    def test_owner_needs_write_authority_but_no_launch_for_a_direct_edit(self):
+        for writable in (False, True):
+            self.save("session", {"task": "sample", **({"writable": True} if writable else {})})
+            card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+            data = self.cli("select", *self.host, "--task", "sample", "--assignment", "owner",
+                            "--card", card, "--request", self.save("req", {}), status=0 if writable else 2)
+            if writable:
+                self.assertEqual(data["calls"], 0)
+                self.assertTrue(data["allowed"])
+
+    def test_malformed_reviewer_is_a_validation_error(self):
+        self.save("session", dict(SESSION, reviewer=[]))
+        self.cli(*self.scope, "Fix payments", *self.host, status=2)
+
+    def test_owner_can_reopen_for_corrections_without_reviving_old_approval(self):
+        card = self.save("card", self.cli(*self.scope, "Fix payments", *self.host)["route_card"])
+        common = ["select", "--card", card, *self.host, "--task", "sample", "--assignment"]
+        def select(who, **req):
+            return self.cli(*common, who, "--request", self.save("req", req))
+        select("owner", holds={"review":{"calls":1}})
+        select("review", launch_id="r", diff_id="a"*64, verification_complete=True)
+        self.cli("usage", "settle", "--task", "sample",
+                 "--request", self.save("event", dict(launch_id="r", status="completed")))
+        reopened = select("owner", reopen_checks=True)
+        self.assertEqual(reopened["remaining_holds"]["review"]["calls"], 1)
+        self.assertEqual(reopened["calls"], 1)
+        select("review", launch_id="r2", diff_id="b"*64, verification_complete=True)
+
+    def test_acceptance_requires_matching_scope_and_verification(self):
+        self.save("packets", PACKETS[:1])
+        def card():
+            return self.cli(*self.scope, "Add filters", *self.host, "--assignments", self.packets)["route_card"]
+        first = card()
+        self.cli("select", "--card", self.save("card", first), *self.host, "--task", "sample",
+                 "--assignment", "api", "--request", self.save("req", dict(launch_id="a",
+                     holds={"verification":{"calls":1}})))
+        def finish(name):
+            self.cli("usage", "settle", "--task", "sample", "--request",
+                     self.save("event", dict(launch_id=name, status="completed")))
+        finish("a")
+        def outcome(c):
+            proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+            return self.cli("usage", "outcome", "--task", "sample", "--card", self.save("card", c),
+                            "--request", self.save("proof", proof))["outcome"]
+        self.assertEqual(outcome(first), "unfinished")
+        self.cli("usage", "reserve", "--task", "sample", "--request", self.save("req", dict(
+            launch_id="v", stage="verification", assignment="verify", requested=SESSION["active"])))
+        finish("v")
+        self.assertEqual(outcome(card()), "accepted")
+        self.save("packets", [dict(PACKETS[0], paths=["new.py"])])
+        self.assertEqual(outcome(card()), "unfinished")
+
+    def test_delegated_investigation_cannot_authorise_owner_edits(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[])
+        route = self.cli("orchestrate", "--v3", "--objective", "Repair payments",
+                         "--assignments", self.save("packets", [packet]), *self.host)["route_card"]
+        self.assertEqual(route["execution"]["path"], "delegate")
+        self.assertTrue(route["verification"]["future_review"])
+        common = ["select", "--task", "sample", "--card", self.save("card", route), *self.host]
+        self.cli(*common, "--assignment", "owner", "--request", self.save("req", {}), status=2)
+        result = self.cli(*common, "--assignment", packet["id"], "--request",
+                          self.save("req", {"launch_id": "read"}))
+        self.assertFalse(result["assignment"]["write"])
+
+    def test_denied_preflight_cannot_look_like_a_completed_direct_task(self):
+        card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+        args = ["select", "--card", card, *self.host, "--task", "sample", "--assignment", "owner"]
+        request = dict(limits={"hard_cap_required": True})
+        rejection = self.cli(*args, "--request", self.save("req", request), status=1)
+        self.assertIn("hard_cap_unconfirmed", rejection["stop_reasons"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        def outcome():
+            return self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                            "--request", self.save("proof", proof))["outcome"]
+        self.assertEqual(outcome(), "blocked")
+        self.cli(*args, "--request", self.save("req", dict(request, hard_cap_confirmed=True)))
+        self.assertEqual(outcome(), "accepted")
+
+    def test_investigation_cannot_pay_for_a_denied_owner_preflight(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[])
+        read = self.cli("orchestrate", "--v3", "--objective", "Trace the issue",
+                        "--assignments", self.save("packets", [packet]), *self.host)["route_card"]
+        args = ["select", *self.host, "--task", "sample", "--card"]
+        req = dict(launch_id="read", limits={"hard_cap_required": True}, hard_cap_confirmed=True)
+        self.cli(*args, self.save("card", read), "--assignment", "api", "--request", self.save("req", req))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="read", status="completed")))
+        def edit(objective):
+            return self.save("edit", self.cli(*self.scope, objective, *self.host)["route_card"])
+        def owner(card, request, status):
+            return self.cli(*args, card, "--assignment", "owner", "--request",
+                            self.save("req", request), status=status)
+        def assess(card):
+            proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+            return self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                            "--request", self.save("proof", proof))["outcome"]
+        card = edit("Fix the heading")
+        self.assertFalse(owner(card, {}, 1)["allowed"])
+        self.assertEqual(assess(card), "blocked")
+        owner(card, {"hard_cap_confirmed": True}, 0)
+        self.assertEqual(assess(card), "accepted")
+        self.assertEqual(assess(edit("Edit a different heading")), "blocked")
+        card = edit("Fix the heading")
+        owner(card, {}, 1)
+        self.assertEqual(assess(card), "blocked")
+        risk = edit("Repair payments")
+        policy = dict(hard_cap_confirmed=True, holds={"review": {"calls": 1}})
+        admitted = owner(risk, policy, 0)
+        self.assertEqual(admitted["calls"], 1)
+        self.assertEqual(assess(risk), "awaiting_review")
+
+    def test_new_owner_work_cannot_reuse_or_overlap_an_earlier_paid_check(self):
+        def select(card, who, req, status=0):
+            return self.cli("select", "--card", card, *self.host, "--task", "sample",
+                            "--assignment", who, "--request", self.save("req", req), status=status)
+        def check(name):
+            req = dict(launch_id=name, assignment="check", stage="verification", requested=SESSION["active"])
+            self.cli("usage", "reserve", "--task", "sample", "--request", self.save("check", req))
+        def settle(name):
+            self.cli("usage", "settle", "--task", "sample", "--request",
+                     self.save("event", dict(launch_id=name, status="completed")))
+        before = self.save("before", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
+        after = self.save("after", self.cli(*self.scope, "Fix payment refunds", *self.host)["route_card"])
+        holds = dict(verification=dict(calls=1), review=dict(calls=1))
+        select(before, "owner", dict(holds=holds))
+        check("v1")
+        self.assertIn("check_active", select(after, "owner", {}, 1)["stop_reasons"])
+        settle("v1")
+        self.assertIn("reopen_checks_required", select(after, "owner", {}, 1)["stop_reasons"])
+        reopened = select(after, "owner", dict(reopen_checks=True))
+        self.assertEqual(reopened["remaining_holds"], holds)
+        review = dict(launch_id="review", diff_id="a"*64, verification_complete=True)
+        self.assertIn("verification_outstanding", select(after, "review", review, 1)["stop_reasons"])
+        check("v2")
+        settle("v2")
+        self.assertTrue(select(after, "review", review)["allowed"])
+        self.assertIn("check_active", select(after, "owner", {}, 1)["stop_reasons"])
+
+    def test_owner_can_reopen_after_optional_verification_without_holds(self):
+        card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+        def owner(req, status=0):
+            return self.cli("select", "--card", card, *self.host, "--task", "sample",
+                            "--assignment", "owner", "--request", self.save("req", req), status=status)
+        owner({})
+        req = dict(launch_id="v1", assignment="check", stage="verification", requested=SESSION["active"])
+        self.cli("usage", "reserve", "--task", "sample", "--request", self.save("check", req))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="v1", status="completed")))
+        self.assertIn("reopen_checks_required", owner({}, 1)["stop_reasons"])
+        reopened = owner(dict(reopen_checks=True))
+        self.assertTrue(reopened["allowed"])
+        self.assertEqual(reopened["calls"], 1)
+        self.assertEqual(reopened["remaining_holds"], {})
+
+    def test_final_costs_at_cap_pass_but_overruns_block_acceptance(self):
+        for tokens, credits in [(50, 10), (111, 10), (50, 11)]:
+            with self.subTest(tokens=tokens, credits=credits):
+                task = "example-%s-%s" % (tokens, credits)
+                self.save("session", dict(SESSION, task=task))
+                card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
+                    "--assignments", self.save("packets", PACKETS[:1]))["route_card"])
+                req = dict(launch_id="a", limits=dict(max_tokens=50, max_microcredits=10),
+                           estimate=dict(tokens=20, microcredits=5))
+                self.cli("select", "--card", card, "--assignment", "api", *self.host,
+                         "--task", task, "--request", self.save("req", req))
+                event = dict(launch_id="a", status="completed", usage=dict(input_tokens=tokens-11,
+                             output_tokens=11, microcredits=credits))
+                self.cli("usage", "settle", "--task", task, "--request", self.save("event", event))
+                proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+                result = self.cli("usage", "outcome", "--task", task, "--card", card,
+                                  "--request", self.save("proof", proof))
+                over = (["tokens"] if tokens > 50 else []) + (["microcredits"] if credits > 10 else [])
+                self.assertEqual(result["outcome"], "blocked" if over else "accepted")
+                self.assertEqual(result["over_budget"], over)
+                self.assertEqual(result["observed"], dict(tokens=tokens, microcredits=credits))
+
+    def test_capped_usage_must_be_known_before_outcome(self):
+        card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
+                         "--assignments", self.save("packets", PACKETS[:1]))["route_card"])
+        self.cli("select", "--card", card, "--assignment", "api", *self.host, "--task", "sample",
+                 "--request", self.save("req", dict(launch_id="a", limits={"max_tokens":100}, estimate={"tokens":50})))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="a", status="completed")))
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        self.assertEqual(self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                         "--request", self.save("proof", proof))["outcome"], "blocked")
