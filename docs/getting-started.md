@@ -1,8 +1,6 @@
 # Getting started
 
-This guide installs the workflow from `main` and takes you through one task.
-Check the commit you cloned. The pinned `v0.3.0` workflow uses schema 2. The [v3 source preview](routing-v3.md) requires a checkout whose `orchestrate --help` lists `--v3`.
-Existing users should start with [upgrading](upgrading.md).
+This guide installs the v0.4.0 source and takes you through one task. The skill uses [routing v3](routing-v3.md) by default. If you already have a plugin installation, start with [upgrading](upgrading.md). The historical `v0.3.0` tag uses schema 2.
 
 ## 1. Check prerequisites
 
@@ -15,11 +13,23 @@ The active Codex host must expose the requested models and thinking levels. A pl
 
 ## 2. Install from a known directory
 
-From your source-projects directory:
+Start in a reviewed v0.4.0 checkout. To fetch the current source, clone `main` and confirm the version below.
 
 ```sh
 git clone --branch main https://github.com/KarthikRamesh9149/laneorchestrator.git
 cd laneorchestrator
+```
+
+Check the source version and commit before registering the marketplace. The skill in `skills/laneorchestrator/SKILL.md` should use `orchestrate --v3` for ordinary requests.
+
+```sh
+python3 -m laneorchestrator version --json
+git rev-parse HEAD
+```
+
+From the root of the checked source, run the installation.
+
+```sh
 codex plugin marketplace add .
 codex plugin add laneorchestrator@laneorchestrator
 python3 -m laneorchestrator setup
@@ -47,23 +57,22 @@ Open a small repository you can edit and send a request with a clear outcome. Fo
 
 > `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
 
-The skill should inspect the relevant code before deciding. A schema-2 workflow might produce this progress card.
+The owner should inspect the relevant code before deciding whether to delegate. If the form and API already share a clear contract, the plan could be as simple as this.
 
 ```text
-Task: Persist notification preferences through the existing settings API
-Agent: Full-stack specialist
-Model / thinking: Sol / high
-Reason: Familiar architecture; UI state, persistence and defaults interact
-Verify: Reload, failed-save handling and a fresh Astra review
+Use the existing settings API and keep the change with the current owner.
+Check defaults, reload, failed saves and isolation between users.
 ```
 
-In a checkout with the preview, try `$laneorchestrator --v3` followed by the same request. The current owner can work directly. Any proposed worker or reviewer inherits the active model and thinking level unless changes to each are authorised. Unversioned `orchestrate` continues to return a schema-2 card.
+Any worker or reviewer inherits the active model and thinking level unless you authorise changes to each setting. If inspection reveals a change to access controls, reserve an independent review before editing.
 
 A useful final handoff names changed files, checks actually run, review results when required, and unresolved limitations. A printed model name or successful selection validation alone is not completion. See the [full example](examples/normal-feature.md).
 
 ## Direct CLI versus installed skill
 
 In a project you want to change, use `$laneorchestrator`. The skill resolves its installed plugin root before invoking the module. Direct module commands must run inside this source checkout or a resolved installed plugin root; installing the plugin does not put a Python package in every workspace.
+
+The skill calls `orchestrate --v3` internally. If you call the CLI yourself, use [the v3 example](routing-v3.md#try-a-decision-without-spending-credits) for a schema-3 assignment card. Unversioned `orchestrate` continues to return a schema-2 scope card for existing integrations.
 
 For direct inspection from the source checkout:
 

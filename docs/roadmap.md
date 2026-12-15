@@ -2,7 +2,11 @@
 
 This is an engineering direction, not a delivery-date or model-performance promise.
 
-## v0.3.0 release line
+## v0.4.0 source
+
+Plain `$laneorchestrator` uses [routing v3](routing-v3.md) by default. The skill plans assignments, keeps the active model and thinking level unless changes are authorised, and reserves launches in a [task ledger](ledger.md). The [host adapter](host-adapter.md) is optional. Existing CLI integrations still receive schema 2 from unversioned `orchestrate`.
+
+## Historical v0.3.0 release line
 
 - Astra-led, task-specific model and thinking selection.
 - Model-neutral core and specialist profiles with reviewed migration.
@@ -11,10 +15,6 @@ This is an engineering direction, not a delivery-date or model-performance promi
 
 These Astra changes belong to the `v0.3.0` release line. Check the release assets
 and verification evidence when choosing a pinned installation. See [release channels](upgrading.md).
-
-## Source preview
-
-[V3 routing](routing-v3.md) adds opt-in assignment planning, a [task ledger](ledger.md) and an optional [host adapter](host-adapter.md). These features require a checkout containing the preview. They do not change the pinned `v0.3.0` snapshot.
 
 ## Next priorities
 

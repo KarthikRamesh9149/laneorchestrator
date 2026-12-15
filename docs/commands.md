@@ -24,9 +24,9 @@ It returns `SETUP_INTERACTIVE_REQUIRED`, the current readiness snapshot, and the
 
 Use `$laneorchestrator` in Codex for a task that should actually be implemented. The commands here inspect state, validate selections or manage local files. None is a replacement for the host’s agent execution.
 
-## V3 source preview
+## Routing v3
 
-Opt in with `$laneorchestrator --v3` in the preview skill or use these CLI commands from a checkout that lists `--v3` in `orchestrate --help`. The pinned `v0.3.0` workflow and unversioned `orchestrate` use schema 2.
+In the v0.4.0 source, plain `$laneorchestrator` uses routing v3 by default. The skill passes `--v3` to the CLI. For a direct integration, include that flag to get a schema-3 assignment card. Unversioned `orchestrate` still returns the schema-2 scope card used by the historical `v0.3.0` workflow.
 
 | Command fragment | Effect |
 | --- | --- |
@@ -66,7 +66,7 @@ Read [v3 routing](routing-v3.md) for input shapes and [the task ledger](ledger.m
 
 Native Windows supports read-only commands only in this release. Use WSL for configuration or profile mutation. See [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md).
 
-## Schema-2 adaptive selection
+## Schema-2 compatibility
 
 `policy --json` returns the configured selection preset and task preferences. `orchestrate --json` returns a schema-2 scope card with an explicit pending-decision status. `orchestrate --legacy` preserves the old schema-1 fixed-lane card.
 
@@ -88,7 +88,7 @@ This returns the older deterministic route payload, not an adaptive execution:
 python3 -m laneorchestrator route --json --objective "Fix a README typo" --known-area --acceptance-criteria --files 1 --risk-assessment low
 ```
 
-For the adaptive scope card, an integration can run:
+An integration that needs the schema-2 scope card can run the following command.
 
 ```sh
 python3 -m laneorchestrator orchestrate --objective "<task>" --json

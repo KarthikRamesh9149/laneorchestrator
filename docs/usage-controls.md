@@ -2,7 +2,7 @@
 
 ## Which interface to use
 
-The [v3 source preview](routing-v3.md) uses a [transactional task ledger](ledger.md). Use `select --card` for a planned assignment. It reserves the launch before returning settings. Keep the same task ID for retries, verification and review. Reconcile uncertain launches against host evidence before retrying.
+The v0.4.0 skill uses [routing v3](routing-v3.md) and a [transactional task ledger](ledger.md) by default. Use `select --card` for a planned assignment. It reserves the launch before returning settings. Keep the same task ID for retries, verification and review. Reconcile uncertain launches against host evidence before retrying.
 
 The optional [host adapter](host-adapter.md) translates events from a connection the caller supplies. Neither local interface imposes a hard provider spending ceiling or cancels a running call. A single call can exceed its estimate. Report missing counters as unknown.
 

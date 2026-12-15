@@ -4,7 +4,9 @@ Start with the symptom below. Run module commands from the source checkout, not 
 
 ## I installed it but do not see v3
 
-The pinned `v0.3.0` workflow predates the preview. Check `orchestrate --help` in the resolved installed plugin root for `--v3`. Use `$laneorchestrator --v3` or `orchestrate --v3` explicitly. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md) if the installed source is older. Open a new task after migration to reload the profiles.
+First check which interface you used. The v0.4.0 skill calls `orchestrate --v3` when you use `$laneorchestrator`. If you call `orchestrate` directly, include `--v3` for a schema-3 assignment card. Without the flag, the CLI returns schema 2 for compatibility.
+
+For an older installation, check `version --json` and the skill instructions in the resolved installed plugin root. The historical `v0.3.0` tag predates v3. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md), then open a new task to reload the skill and profiles.
 
 ## Python says no module named laneorchestrator
 
@@ -44,7 +46,7 @@ The lifecycle operation left the existing object untouched. Compare it with the 
 
 ## A route pauses
 
-In adaptive mode, inspect the active host catalog and loaded profile settings. Astra selects another supported model/effort pair only within the requested policy; no silent substitution is allowed. An old profile with fixed model settings needs [migration and a host reload](upgrading.md). Unknown scope requires investigation, and consequential work still needs independent review. Legacy route commands retain their original fallback rules.
+Inspect the active host catalogue and loaded profile settings. Check which changes to the model and thinking level are authorised. An old profile with fixed settings needs [migration and a host reload](upgrading.md). Unknown scope requires investigation, and consequential work still needs independent review. Legacy route commands retain their original fallback rules.
 
 ## Native Windows cannot apply a profile or configuration change
 

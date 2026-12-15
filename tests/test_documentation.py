@@ -139,7 +139,9 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(text, first)
         self.assertLess(first.index("docs/assets/laneorchestrator-product-demo.gif"), first.index("```mermaid"))
         self.assertIn("--ref v0.3.0", (ROOT / "docs/upgrading.md").read_text(encoding="utf-8"))
-        self.assertIn("v0.3.0 includes the Astra workflow", first)
+        self.assertIn("v0.4.0", first)
+        self.assertIn("uses [routing v3](docs/routing-v3.md) by default", first)
+        self.assertIn("$laneorchestrator Add notification preferences", first)
         self.assertIn("release assets and evidence", first)
         self.assertIn("git clone --branch main", first)
         self.assertIn("codex plugin marketplace add .", first)
@@ -154,7 +156,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(text, readme)
         self.assertNotIn("Every bundled profile uses the static", readme)
         for text in ("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Luna",
-                     "$laneorchestrator --v3", "docs/routing-v3.md", "docs/ledger.md"):
+                     "orchestrate --v3", "docs/routing-v3.md", "docs/ledger.md"):
             self.assertIn(text, readme)
         self.assertIn("Metadata can influence a shortlist", (ROOT / "docs/concepts.md").read_text(encoding="utf-8"))
 

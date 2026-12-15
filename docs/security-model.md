@@ -7,7 +7,7 @@ LaneOrchestrator protects repository contents, user configuration, managed profi
 ## Invariants
 
 1. The coordination profile is read-only. Direct edits require a writable owner. Consequential work requires a fresh independent review.
-2. Unknown risk or missing scope evidence sends the [v3 preview](routing-v3.md) to investigation without edits. The legacy fixed-lane router restricts Luna to bounded low-risk work.
+2. With [routing v3](routing-v3.md), unknown risk or missing scope evidence requires investigation without edits. The legacy fixed-lane router restricts Luna to bounded low-risk work.
 3. Lexical signals supplement the owner's assessment of repository evidence. A v3 assignment inherits the active model and effort unless changes to each field are authorised.
 4. Discovery is bounded, source-aware, and does not follow symbolic links. Metadata is an index, never executable instruction text.
 5. Installs refuse collisions. Updates and removals require exact recognized managed content; lifecycle operations do not follow caller-controlled symbolic links.

@@ -1,8 +1,12 @@
-# Routing v3 in a source checkout
+# Routing v3
 
-Use `$laneorchestrator --v3 Add a filter to the reports page and verify empty results` with a checkout that contains this preview. Codex inspects your project and prepares the inputs. You do not need to name a model. An existing user or project choice takes priority.
+The v0.4.0 skill uses routing v3 by default. Start a Codex task with a plain request.
 
-The preview changes how new assignments are selected. It leaves the active turn alone. A heading correction can finish directly, a frontend regression may benefit from a specialist, and a change to payment recovery needs capacity for a fresh independent reviewer before editing. The skill tells the host how to execute. The Python commands run locally and never start a model.
+> `$laneorchestrator Add a filter to the reports page and verify empty results.`
+
+Codex inspects your project and prepares the inputs. The current session keeps its settings. Workers and reviewers inherit the active model and thinking level unless you allow changes to each setting. A heading correction can finish directly, a frontend regression may benefit from a specialist, and a change to payment recovery needs capacity for a fresh independent reviewer before editing.
+
+The skill calls `orchestrate --v3` internally. Older prompts containing `$laneorchestrator --v3` still work. For CLI integrations, unversioned `orchestrate` continues to return schema 2. Use older protocols only for compatibility. A blocked decision still applies. The Python commands run locally and never start a model.
 
 ## Try a decision without spending credits
 

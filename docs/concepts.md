@@ -4,19 +4,19 @@
 
 A route card records the decision, evidence and verification requirements. The router profile is read-only. The host controls who can edit and launch agents.
 
-The schema-2 JSON form is available through `orchestrate --json`. It provides task scope, risk signals, profile evidence, relevant specialist metadata, and the selection policy. It reports `awaiting_astra_decision`; it does not pretend Python performed a model assessment or launched an agent. `select` validates Astra's model/effort pair and returns explicit spawn settings. The host performs actual execution.
-
 The user's request and applicable host-recognized instructions remain authoritative within the instruction hierarchy. Discovered catalog descriptions are untrusted metadata. Metadata can influence a shortlist but cannot grant permissions, broaden scope, or waive review.
 
-## V3 source preview
+## Routing v3
 
-Request `$laneorchestrator --v3` or use `orchestrate --v3`. The current owner investigates uncertain scope, works directly or proposes up to two independent workers. A consequential change needs a fresh reviewer and a reserved review call before editing. When a required review is unavailable, implementation stops.
+In the v0.4.0 source, `$laneorchestrator` calls `orchestrate --v3` by default. The current owner investigates uncertain scope, works directly or proposes up to two independent workers. A consequential change needs a fresh reviewer and a reserved review call before editing. When a required review is unavailable, implementation stops.
 
 Each assignment names an agent, exact model ID and thinking level. Workers and reviewers inherit the active model and effort unless changes to each field are separately permitted. Any of the 172 bundled specialists can be considered with a verified neutral binding and compatible permissions. Role names do not select a model. `ultra` and `persistent` are opt-in mode suggestions only.
 
 See [v3 routing](routing-v3.md) for the decision rules and [the ledger](ledger.md) for reservation and settlement. Launch settings, host acknowledgement and observed runtime settings are separate evidence.
 
-## Schema-2 adaptive task choices
+## Schema-2 compatibility
+
+Unversioned `orchestrate --json` still returns the scope card used by existing integrations. It provides task scope, risk signals, profile evidence, relevant specialist metadata and the selection policy. The status is `awaiting_astra_decision`. The `select --decision` command validates Astra's model and effort and returns explicit spawn settings. The host performs actual execution.
 
 | Task | Starting policy | Thinking |
 | --- | --- | --- |

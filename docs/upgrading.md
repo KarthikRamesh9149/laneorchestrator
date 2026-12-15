@@ -4,13 +4,23 @@
 
 | Source | What it contains | Update behavior |
 | --- | --- | --- |
-| Source checkout | Features at the exact commit, including the [v3 preview](routing-v3.md) when `orchestrate --help` lists `--v3` | Inspect the commit and CI before updating |
-| `v0.3.0` | Pinned Astra-led schema-2 workflow without the v3 preview | Check its assets, attestation and release evidence |
+| v0.4.0 source checkout | Plain `$laneorchestrator` uses [routing v3](routing-v3.md) by default | Inspect the commit and CI before updating |
+| Historical `v0.3.0` tag | Pinned Astra-led schema-2 workflow | Check its assets, attestation and release evidence |
 | `v0.2.4` | The previously published fixed-lane version | Immutable release; does not contain Astra support |
 
 Use the Git commit as well as the version when reporting a source issue. Merging
 source changes does not publish a release or create a tag. Check the repository's
 release page for available tagged releases and their evidence.
+
+To pin routing v3, first verify that [the release list](https://github.com/KarthikRamesh9149/laneorchestrator/releases)
+shows v0.4.0 with its checksums and attestations. Until then, use a reviewed
+v0.4.0 checkout and the [source quickstart](getting-started.md). For a fresh
+installation from a verified tag, run the following commands.
+
+```sh
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.4.0
+codex plugin add laneorchestrator@laneorchestrator
+```
 
 To install the historical `v0.3.0` snapshot, verify the release evidence first, then run the following commands.
 
@@ -19,7 +29,7 @@ codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-For the source workflow, follow the [source quickstart](getting-started.md). Verify that the installed skill and CLI come from the intended checkout. Request `$laneorchestrator --v3` or use `orchestrate --v3` to opt in. A source update alone leaves unversioned `orchestrate` on schema 2. Before returning to the pinned workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
+For v0.4.0, follow the [source quickstart](getting-started.md). Verify that the installed skill and CLI come from the intended checkout. Ordinary skill requests need no flag or preset change. Existing CLI callers still receive schema 2 from `orchestrate`. To adopt schema 3 in an integration, pass `--v3` and follow the [host integration guide](routing-v3.md#host-integration). Before returning to the pinned workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
 
 ## Switch an existing installation to a reviewed checkout
 
