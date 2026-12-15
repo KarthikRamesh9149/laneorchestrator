@@ -298,7 +298,12 @@ class ReleaseToolTests(unittest.TestCase):
                 info.size = 1024 * 1024
                 info.mode = 0o644
                 archive.addfile(info, io.BytesIO(b"\0" * info.size))
-        compressed = gzip.compress(payload.getvalue(), mtime=0)
+        # Match the builder's portable header. gzip.compress(mtime=0) can
+        # include a platform-specific OS byte on Python 3.11 and 3.12.
+        output = io.BytesIO()
+        with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0, compresslevel=9) as stream:
+            stream.write(payload.getvalue())
+        compressed = output.getvalue()
         with self.assertRaisesRegex(ReleaseVerificationError, "decompression"):
             _tar_members(compressed, "laneorchestrator-0.3.0")
 
