@@ -36,7 +36,7 @@ PROFILE_NAMES = (
     "laneorchestrator-terra-executor.toml",
     "laneorchestrator-sol-reviewer.toml",
 )
-TEMPLATE_VERSION = "0.3.0"
+TEMPLATE_VERSION = "0.4.0"
 MANAGED_MARKER = "# managed-by: laneorchestrator {0}\n".format(TEMPLATE_VERSION)
 DYNAMIC_MARKER = "# model-binding: per-task-v2\n"
 RECEIPT_NAME = "receipts.json"
@@ -49,13 +49,19 @@ RECEIPT_SCHEMA_VERSION = 1
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _ACTIONS = frozenset(("install", "adopt", "update", "uninstall"))
 _ACTIVE_OPERATIONS = frozenset(("install", "adopt", "update"))
-# Full file hashes from 9890a6b. The release and the routing preview share
-# version markers, so neither the marker nor a stripped body proves identity.
+# Exact released 0.3.0 and pre-release preview files share a version marker.
+# Only known full-file hashes qualify for automatic migration planning.
 _V030_PROFILE_HASHES = {
     "laneorchestrator-luna-executor.toml": "8e9eb6b42370eb4ae137d9df2e452789da7d3772823c8b6b5c4308ebbcacc5bb",
     "laneorchestrator-router.toml": "b99b6ad9cc1c5e9a0b1381ffdce1a858c102bbac1ad8f5d296738ce17c7841f3",
     "laneorchestrator-sol-reviewer.toml": "4076e035e35f8cb1affa125f603a1b6111b26cb12fa0e7b565c886b6f04646ca",
     "laneorchestrator-terra-executor.toml": "41538a08e561d20ac8dedaa1483ed9d7ee1141409c50aee8dd7f31466f297214",
+}
+_PREVIEW_PROFILE_HASHES = {
+    "laneorchestrator-luna-executor.toml": "9af9d915bcf9a4c1b6ef9650717a54e1b6df412dc6870d0fd3f6cea043202ae4",
+    "laneorchestrator-router.toml": "93c3b0e649b8fbc0bd395f1959fc6c934b2671d15997a34736991134d47c301b",
+    "laneorchestrator-sol-reviewer.toml": "1c2f99a5fb08740deaabb1f6381bc735c1dd60f2aef2548ec6458a273ac990e8",
+    "laneorchestrator-terra-executor.toml": "f98c85f66b5584cf34cc6c8e11f669af2149718d4b4f6083820d6de0bd4f8f73",
 }
 _LEGACY_PROFILE_HASHES = {
     "laneorchestrator-luna-executor.toml": frozenset((
@@ -100,7 +106,7 @@ _PROFILE_SPECS = {
 
 Return one concise recommendation with owners, scope, checks and unresolved constraints. Require isolated, disjoint writes and one integrator for parallel changes. Verify effective profile bindings and permissions before recommending dispatch. A proposal cannot establish that a model ran.
 
-For the opt-in v3 preview, budget for verification and reserve fresh independent review before consequential changes or whenever requested. Block implementation if required review cannot be secured. Local defaults are 8 launches per task, 2 concurrent children and 1 retry per assignment. Count retries and reviewers. A second retry must be configured, justified and funded. Never exceed two retries or a lower user or host limit.""",
+Use routing v3 by default. Budget for verification and reserve fresh independent review before consequential changes or whenever requested. Block implementation if required review cannot be secured. Local defaults are 8 launches per task, 2 concurrent children and 1 retry per assignment. Count retries and reviewers. A second retry must be configured, justified and funded. Never exceed two retries or a lower user or host limit.""",
     ),
     "laneorchestrator-luna-executor.toml": (
         "small_task_executor",
@@ -487,7 +493,7 @@ def _load_receipt(content: Optional[bytes], agents_root: Path) -> Optional[Mappi
         seen.add(name)
         if not isinstance(entry["destination"], str) or entry["destination"] != os.fspath(agents_root / name):
             raise ProfileConflict("receipt destination does not match the requested agents root")
-        if not isinstance(entry["template_version"], str) or entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", TEMPLATE_VERSION):
+        if not isinstance(entry["template_version"], str) or entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.3.0", TEMPLATE_VERSION):
             raise ProfileConflict("receipt template version is unsupported")
         for key in ("content_sha256", "config_sha256"):
             if not isinstance(entry[key], str) or _HASH_RE.fullmatch(entry[key]) is None:
@@ -658,7 +664,9 @@ def _identity_hash(metadata: os.stat_result) -> str:
 
 
 def _is_v030_profile(name: str, content: Optional[bytes]) -> bool:
-    return content is not None and _sha256(content) == _V030_PROFILE_HASHES.get(name)
+    return content is not None and _sha256(content) in (
+        _V030_PROFILE_HASHES.get(name), _PREVIEW_PROFILE_HASHES.get(name)
+    )
 
 
 def is_adoptable_profile(name: str, content: Optional[bytes]) -> bool:

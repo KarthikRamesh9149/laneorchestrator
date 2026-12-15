@@ -1,4 +1,4 @@
-# managed-by: laneorchestrator 0.3.0
+# managed-by: laneorchestrator 0.4.0
 name = "laneorchestrator-luna-executor"
 description = "Handle a small, low-risk assignment in one known area with explicit acceptance criteria."
 # model-binding: per-task-v2

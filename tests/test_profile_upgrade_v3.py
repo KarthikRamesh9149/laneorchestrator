@@ -1,4 +1,4 @@
-"""Routing preview profiles and exact upgrades from the released v0.3.0 files."""
+"""Default routing profiles and exact upgrades from the released v0.3.0 files."""
 
 from __future__ import annotations
 
@@ -52,6 +52,15 @@ class ProfileGuidanceTests(unittest.TestCase):
         self.assertIn("insufficient evidence", reviewer)
         self.assertIn("fingerprint", reviewer)
 
+    def test_intact_preview_profiles_can_upgrade_but_edits_are_refused(self) -> None:
+        for name in profiles.PROFILE_NAMES:
+            current = (ROOT / "agents" / name).read_bytes()
+            preview = current.replace(b"laneorchestrator 0.4.0", b"laneorchestrator 0.3.0", 1).replace(
+                b"Use routing v3 by default. Budget for verification",
+                b"For the opt-in v3 preview, budget for verification")
+            self.assertTrue(profiles.is_adoptable_profile(name, preview), name)
+            self.assertFalse(profiles.is_adoptable_profile(name, preview + b" "), name)
+
     def test_only_intact_release_bytes_are_eligible(self) -> None:
         for name, content in PREVIOUS.items():
             with self.subTest(name=name):
@@ -84,7 +93,8 @@ class ProfileUpgradeTests(unittest.TestCase):
     def seed(self, *, managed: bool) -> None:
         if managed:
             # Produce an authentic receipt using the existing lifecycle.
-            with mock.patch.object(profiles, "render_profiles", return_value=PREVIOUS):
+            with mock.patch.object(profiles, "render_profiles", return_value=PREVIOUS), \
+                    mock.patch.object(profiles, "TEMPLATE_VERSION", "0.3.0"):
                 self.lifecycle("install")
         else:
             for name, content in PREVIOUS.items():
@@ -96,6 +106,7 @@ class ProfileUpgradeTests(unittest.TestCase):
         for entry in receipt["profiles"]:
             name = entry["name"]
             self.assertEqual(entry["operation"], action)
+            self.assertEqual(entry["template_version"], "0.4.0")
             digest = hashlib.sha256(PREVIOUS[name]).hexdigest()
             self.assertEqual(entry["prior_backup_sha256"], digest)
             backup = self.state / "backups" / (name + "." + digest + ".bak")
@@ -122,6 +133,7 @@ class ProfileUpgradeTests(unittest.TestCase):
         result = run_interactive(ROOT, self.state, self.agents, _TTY("no\n"), output)
         self.assertTrue(result.data["cancelled"])
         self.assertIn("Update 4 control profiles", output.getvalue())
+        self.assertIn("routing v3 by default", output.getvalue())
         self.assertIn("backups", output.getvalue())
         self.assertFalse((self.state / "backups").exists())
         self.assertEqual({name: (self.agents / name).read_bytes() for name in PREVIOUS}, PREVIOUS)

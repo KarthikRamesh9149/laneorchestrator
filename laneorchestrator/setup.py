@@ -226,7 +226,7 @@ def render_preview(preview: SetupPreview, agents_root: Path) -> str:
             "Control profiles (4): {0}".format(", ".join(PROFILE_NAMES)),
             *upgrade,
             "Roles inherit the selected model and reasoning effort by default. Profiles grant no permissions.",
-            "Routing v3 is opt-in. Work directly unless delegation helps or independent review is required.",
+            "The skill uses routing v3 by default. Work directly unless delegation helps or independent review is required.",
             "Bundled specialists: {0} profiles ({1}*)".format(
                 PACK_AGENT_COUNT, PACK_PREFIX
             ),

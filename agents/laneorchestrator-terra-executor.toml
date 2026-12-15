@@ -1,4 +1,4 @@
-# managed-by: laneorchestrator 0.3.0
+# managed-by: laneorchestrator 0.4.0
 name = "laneorchestrator-terra-executor"
 description = "Implement and verify a bounded assignment with clear ownership."
 # model-binding: per-task-v2

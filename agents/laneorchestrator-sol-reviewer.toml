@@ -1,4 +1,4 @@
-# managed-by: laneorchestrator 0.3.0
+# managed-by: laneorchestrator 0.4.0
 name = "laneorchestrator-sol-reviewer"
 description = "Independently review a stable final change when the user requests it or the consequences require it."
 # model-binding: per-task-v2
