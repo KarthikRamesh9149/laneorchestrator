@@ -11,6 +11,7 @@ import stat
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
+from .catalogue import PRESETS
 from .models import (
     LOGICAL_ROLES,
     EffectiveConfig,
@@ -193,7 +194,7 @@ def validate_config_payload(payload: object) -> EffectiveConfig:
         if role in role_payloads:
             roles[role] = _role_config(role, role_payloads[role])
     preset = document.get("preset", "astra-adaptive")
-    if preset not in ("astra-adaptive", "all-astra", "manual") or not isinstance(preset, str):
+    if preset not in PRESETS or not isinstance(preset, str):
         raise ConfigError("invalid model selection preset")
     if schema_version == 1 and "preset" in document:
         raise ConfigError("preset requires configuration schema 2")
@@ -349,7 +350,7 @@ def _validate_updates(updates: Mapping[str, str]) -> Mapping[str, str]:
         if not isinstance(key, str) or not isinstance(value, str):
             raise ConfigError("configuration settings must be strings")
         if key == "preset":
-            if value not in ("astra-adaptive", "all-astra", "manual"):
+            if value not in PRESETS:
                 raise ConfigError("invalid model selection preset")
             validated[key] = value
             continue

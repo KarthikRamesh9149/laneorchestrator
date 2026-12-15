@@ -9,14 +9,16 @@ from __future__ import annotations
 
 from typing import Dict, Mapping, Sequence
 
+from .catalogue import PRESETS, family_of, validate_host_models
+
 from .models import is_valid_model_id, is_valid_reasoning_effort
 
 
+# The unversioned v2 policy payload stays stable for existing consumers.
 ASTRA = "gpt-6-astra"
 SMALL_MODELS = ("gpt-5.6-luna", "gpt-5.6-terra")
 ROUTINE_MODELS = ("gpt-5.6-sol", "gpt-5.6-terra")
 TASK_KINDS = ("investigation", "small", "routine", "demanding", "review")
-PRESETS = ("astra-adaptive", "all-astra", "manual")
 MAX_AUTOMATIC_RETRIES = 2
 
 
@@ -38,23 +40,6 @@ def policy() -> Dict[str, object]:
         "max_automatic_retries": MAX_AUTOMATIC_RETRIES,
         "runtime_observed": False,
     }
-
-
-def validate_host_models(models: object) -> Mapping[str, Sequence[str]]:
-    """Validate the shape of a host-supplied model/effort snapshot."""
-
-    if not isinstance(models, Mapping) or not 1 <= len(models) <= 128:
-        raise ValueError("host models must contain 1 to 128 model entries")
-    for model, efforts in models.items():
-        if not is_valid_model_id(model):
-            raise ValueError("host catalog contains an invalid model identifier")
-        if not isinstance(efforts, (list, tuple)) or not efforts or len(efforts) > 6:
-            raise ValueError("host model must declare its supported thinking levels")
-        if any(not is_valid_reasoning_effort(effort) for effort in efforts):
-            raise ValueError("host catalog contains an invalid thinking level")
-        if len(set(efforts)) != len(efforts):
-            raise ValueError("host catalog contains duplicate thinking levels")
-    return {model: tuple(efforts) for model, efforts in models.items()}
 
 
 def validate_selection(
@@ -87,12 +72,15 @@ def validate_selection(
         raise ValueError("selection requires a bounded explanation")
     if any(ord(char) < 32 or ord(char) == 127 for char in reason):
         raise ValueError("selection explanation contains a control character")
-    if not user_override and preset == "all-astra" and model != ASTRA:
+    family = family_of(model)
+    if preset == "selected":
+        raise ValueError("selected preset requires a v3 card with active model and effort")
+    if not user_override and preset == "all-astra" and family != "astra":
         raise ValueError("all-astra requires Astra for every selected agent")
     if not user_override and preset == "astra-adaptive":
-        if task_kind == "small" and (model not in SMALL_MODELS or effort != "high"):
+        if task_kind == "small" and (family not in ("luna", "terra") or effort != "high"):
             raise ValueError("small changes use Luna/high or Terra/high under the adaptive preset")
-        if task_kind == "routine" and model not in ROUTINE_MODELS:
+        if task_kind == "routine" and family not in ("sol", "terra"):
             raise ValueError("routine implementation uses Sol or Terra; Astra chooses thinking")
     return {"model": model, "reasoning_effort": effort, "reason": reason.strip()}
 
