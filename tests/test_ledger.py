@@ -1,0 +1,337 @@
+"""Local accounting only. No provider requests."""
+import concurrent.futures
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+
+from laneorchestrator.ledger import operate
+from laneorchestrator.usage import estimate_microcredits, forecast
+
+SETTINGS = {"model": "gpt-6.3-astra", "effort": "high"}
+USAGE = dict(input_tokens=50, cached_input_tokens=40, output_tokens=10, microcredits=8)
+LIMITS = dict(max_tokens=100, max_microcredits=20)
+
+
+def reserve(name="job", **options):
+    return dict(dict(launch_id=name, assignment=name, stage="worker", requested=SETTINGS,
+                     estimate=dict(tokens=70, microcredits=10)), **options)
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX private state")
+class LedgerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve() / "state"
+
+    def run_op(self, op, **data):
+        return operate(self.root, "task", op, data)
+
+    def launch(self, name="job", **options):
+        return self.run_op("reserve", **reserve(name, **options))
+
+    def test_one_atomic_winner_for_last_slot_even_on_first_use(self):
+        barrier = threading.Barrier(2)
+
+        def launch(name):
+            barrier.wait(timeout=10)
+            return self.launch(name, limits={"max_calls": 1})
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(launch, ("api", "ui")))
+        self.assertEqual(sorted(r["allowed"] for r in results), [False, True])
+        self.assertEqual(self.run_op("status")["calls"], 1)
+        self.assertTrue(operate(self.root, "task2", "reserve", reserve())["allowed"])
+
+    def test_initialise_review_without_a_worker(self):
+        policy = dict(holds={"review": dict(calls=1, tokens=20, microcredits=10)},
+                      limits=dict(LIMITS, max_calls=1), review_required=True)
+        self.assertFalse(self.run_op("init", review_required=True)["allowed"])
+        self.assertFalse(self.run_op("init", **dict(policy, limits={"max_calls": 0}))["allowed"])
+        initial = self.run_op("init", **policy)
+        self.assertEqual(initial["remaining_holds"], policy["holds"])
+        self.assertEqual(initial["calls"], 0)
+        self.assertTrue(self.run_op("init", **policy)["allowed"])
+        self.assertFalse(self.launch(review_required=True)["allowed"])
+        self.assertTrue(self.launch("review", stage="review")["allowed"])
+        self.assertFalse(self.run_op("init", **policy)["allowed"])
+
+    def test_review_gate_fails_closed_and_reopens_after_failed_check(self):
+        self.assertFalse(self.launch(review_required=True)["allowed"])
+        self.assertFalse(self.launch(review_required=True, holds={"review": {"calls": 0}})["allowed"])
+        self.assertTrue(self.launch(review_required=True, holds={"review": {"calls": 1}})["allowed"])
+        self.assertFalse(self.launch("review", stage="review")["allowed"])
+        self.run_op("settle", launch_id="job", status="completed")
+        self.launch("review", stage="review")
+        status = self.run_op("settle", launch_id="review", status="failed")
+        self.assertEqual(status["remaining_holds"], {"review": {"calls": 1}})
+        self.launch("again", stage="review", assignment="review")
+        self.run_op("settle", launch_id="again", status="completed")
+        self.assertEqual(self.run_op("status")["remaining_holds"], {})
+        self.assertEqual(self.launch("changed", review_required=True)["remaining_holds"],
+                         {"review": {"calls": 1}})
+
+    def test_partial_snapshots_do_not_imply_final_usage(self):
+        self.launch(limits=LIMITS)
+        self.run_op("reconcile", launch_id="job", status="running", usage=USAGE)
+        self.run_op("settle", launch_id="job", status="failed", usage=None)
+        self.assertIn("tokens_usage_unknown", self.launch("more")["stop_reasons"])
+        status = self.run_op("reconcile", launch_id="job", status="failed", usage=USAGE, mismatch=True)
+        self.assertEqual(status["observed"]["tokens"], 60)
+        self.assertTrue(status["launches"][0]["mismatch"])
+
+    def test_review_and_worker_cannot_both_win(self):
+        self.run_op("init", holds={"review": {"calls": 1}})
+        barrier = threading.Barrier(2)
+
+        def launch(stage):
+            barrier.wait(timeout=10)
+            return self.launch(stage, stage=stage, **({"diff_id": "f"*64} if stage == "review" else {}))
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(launch, ("review", "worker")))
+        self.assertEqual(sum(r["allowed"] for r in results), 1)
+        self.assertEqual(self.run_op("status")["active"], 1)
+        if results[0]["allowed"]:
+            self.assertEqual(results[0]["launches"][0]["diff_id"], "f"*64)
+
+    def test_hard_limit_needs_host_evidence_on_every_attempt(self):
+        self.assertFalse(self.launch(limits=dict(hard_cap_required=True))["allowed"])
+        self.assertTrue(self.launch(limits=dict(hard_cap_required=True), hard_cap_confirmed=True)["allowed"])
+        self.assertFalse(self.launch("other")["allowed"])
+
+    def test_coordinator_and_two_children_share_one_spend_limit(self):
+        self.launch("parent", stage="coordinator", limits={"max_tokens": 210})
+        self.assertTrue(self.launch(parent="parent")["allowed"])
+        self.assertTrue(self.launch("two", parent="parent")["allowed"])
+        self.assertFalse(self.launch("three", parent="parent")["allowed"])
+        self.run_op("settle", launch_id="two", status="completed", usage=USAGE)
+        self.assertIn("tokens_limit", self.launch("three", parent="parent")["stop_reasons"])
+
+    def test_verification_and_review_do_not_overlap(self):
+        self.launch("checks", stage="verification")
+        self.assertFalse(self.launch("review", stage="review")["allowed"])
+        self.run_op("settle", launch_id="checks", status="completed")
+        self.assertTrue(self.launch("review", stage="review", diff_id="a"*64)["allowed"])
+        self.assertFalse(self.launch("edits")["allowed"])
+
+    def test_finish_requires_explicit_success_and_resolved_accounting(self):
+        self.launch(limits=LIMITS)
+        for invalid in ({}, {"complete": 1}, {"complete": False}, {"complete": True, "retain": 1}):
+            with self.assertRaises(ValueError):
+                self.run_op("finish", **invalid)
+        self.assertFalse(self.run_op("finish", complete=True)["allowed"])
+        self.run_op("settle", launch_id="job", status="completed")
+        self.assertFalse(self.run_op("finish", complete=True)["allowed"])
+        self.run_op("reconcile", launch_id="job", status="completed", usage=USAGE)
+        self.assertTrue(self.run_op("finish", complete=True, retain=True)["retained"])
+        self.assertTrue(self.run_op("status")["closed"])
+        self.assertFalse(self.launch("other")["allowed"])
+        self.assertFalse(self.run_op("finish", complete=True)["retained"])
+        with self.assertRaises(ValueError):
+            self.run_op("status")
+        self.assertFalse(list((self.root / "ledgers").glob("*.sqlite3")))
+
+    def test_finish_never_discards_outstanding_review(self):
+        self.run_op("init", holds=dict(review=dict(calls=1), verification=dict(calls=0)))
+        self.assertFalse(self.run_op("finish", complete=True, verification_complete=True)["allowed"])
+        self.assertFalse(self.launch("review", stage="review")["allowed"])
+        self.assertTrue(self.launch("review", stage="review", verification_complete=True)["allowed"])
+        self.run_op("settle", launch_id="review", status="completed")
+        self.assertTrue(self.run_op("finish", complete=True)["allowed"])
+
+    def test_owner_verification_can_be_attested_at_completion(self):
+        self.run_op("init", holds=dict(verification=dict(calls=0)))
+        self.assertFalse(self.run_op("finish", complete=True)["allowed"])
+        self.assertTrue(self.run_op("finish", complete=True, verification_complete=True)["allowed"])
+
+    def test_review_requires_successful_delegated_verification_when_held(self):
+        self.run_op("init", holds=dict(review=dict(calls=1), verification=dict(calls=1)))
+        self.assertFalse(self.launch("review", stage="review", verification_complete=True)["allowed"])
+        self.launch("checks", stage="verification")
+        self.run_op("settle", launch_id="checks", status="failed")
+        self.assertFalse(self.launch("review", stage="review")["allowed"])
+        self.launch("again", assignment="checks", stage="verification")
+        self.run_op("settle", launch_id="again", status="completed")
+        self.assertTrue(self.launch("review", stage="review")["allowed"])
+
+    def test_calls_concurrency_and_duplicate_ids(self):
+        self.assertTrue(self.launch()["allowed"])
+        self.assertIn("duplicate_launch", self.launch()["stop_reasons"])
+        self.assertIn("assignment_active", self.launch("duplicate", assignment="job")["stop_reasons"])
+        self.assertTrue(self.launch("ui")["allowed"])
+        self.assertIn("concurrency_limit", self.launch("blocked")["stop_reasons"])
+        for idx in range(6):
+            self.run_op("settle", launch_id="job" if not idx else str(idx), status="failed")
+            self.assertTrue(self.launch(str(idx + 1))["allowed"])
+        self.assertIn("call_limit", self.launch("overflow")["stop_reasons"])
+
+    def test_retry_limits_and_explicit_second_justification(self):
+        self.launch()
+        self.run_op("settle", launch_id="job", status="failed")
+        self.assertTrue(self.launch("retry", assignment="job")["allowed"])
+        self.run_op("settle", launch_id="retry", status="failed")
+        self.assertIn("retry_limit", self.launch("retry2", assignment="job")["stop_reasons"])
+        for retries in (0, 2):
+            def call(op, **data):
+                return operate(self.root, "t" + str(retries), op, data)
+            call("reserve", **reserve(limits=dict(max_retries=retries)))
+            call("settle", launch_id="job", status="failed")
+            result = call("reserve", **reserve("r1", assignment="job"))
+            self.assertEqual(result["allowed"], bool(retries))
+            if retries:
+                call("settle", launch_id="r1", status="failed")
+                self.assertFalse(call("reserve", **reserve("r2", assignment="job"))["allowed"])
+                self.assertTrue(call("reserve", **reserve("r2", assignment="job",
+                                                          retry_reason="new_hypothesis"))["allowed"])
+
+    def test_preserve_checks_until_they_are_converted(self):
+        holds = dict(review=dict(calls=1, tokens=20, microcredits=5),
+                     verification=dict(calls=1, tokens=10, microcredits=5))
+        self.assertFalse(self.launch(holds=holds, limits=dict(LIMITS, max_calls=2))["allowed"])
+        result = self.launch(holds=holds, limits=dict(LIMITS, max_calls=3))
+        self.assertEqual(result["available"], dict(calls=0, tokens=0, microcredits=0))
+        self.run_op("settle", launch_id="job", status="completed", usage=USAGE)
+        self.assertFalse(self.launch("extra", estimate=dict(tokens=1, microcredits=1))["allowed"])
+        with self.assertRaises(ValueError):
+            self.launch("extra", limits={"max_calls": 8}, holds={})
+        check = self.launch("check", stage="verification", estimate=dict(tokens=10, microcredits=5))
+        self.assertTrue(check["allowed"])
+        self.assertEqual(check["remaining_holds"], {"review": holds["review"]})
+        self.run_op("settle", launch_id="check", status="completed",
+                    usage=dict(input_tokens=10, output_tokens=0, microcredits=5))
+        review = self.launch("review", stage="review", estimate=dict(tokens=25, microcredits=7))
+        self.assertTrue(review["allowed"])
+        self.assertEqual(review["remaining_holds"], {})
+        self.assertEqual(review["available"], dict(calls=0, tokens=5, microcredits=0))
+
+    def test_credit_and_token_limits_require_complete_estimates(self):
+        for dimension in ("tokens", "microcredits"):
+            for bad in (None, 0, 101):
+                estimate = dict(tokens=10, microcredits=5)
+                estimate[dimension] = bad
+                self.assertFalse(self.launch(limits=LIMITS, estimate=estimate)["allowed"])
+        self.assertFalse(self.launch(limits=LIMITS, holds={"review": {"calls": 1}})["allowed"])
+        self.assertFalse(self.launch(limits={"max_calls": 0})["allowed"])
+        self.assertFalse(self.launch(limits={"max_tokens": 0})["allowed"])
+        self.assertFalse(self.launch(limits={"max_concurrent": 0})["allowed"])
+        self.assertFalse(self.launch(limits={"deadline_ms": int(time.time()*1000)+1000},
+                                     critical_path_ms=5000)["allowed"])
+
+    def test_snapshot_is_monotonic_no_double_counting_cache_or_reasoning(self):
+        self.launch(limits=LIMITS)
+        snapshot = dict(launch_id="job", status="running",
+                        usage=dict(USAGE, reasoning_tokens=5, tool_ms=10))
+        first = self.run_op("reconcile", **snapshot)
+        self.assertEqual(first["observed"], dict(tokens=60, microcredits=8))
+        self.assertEqual(first["reserved"], dict(tokens=10, microcredits=2))
+        self.assertEqual(self.run_op("reconcile", **snapshot)["launches"], first["launches"])
+        self.assertFalse(self.launch("more", estimate=dict(tokens=31, microcredits=1))["allowed"])
+        with self.assertRaises(ValueError):
+            self.run_op("reconcile", launch_id="job", status="running", usage=dict(USAGE, input_tokens=49))
+        snapshot["usage"]["output_tokens"] = 65
+        snapshot["status"] = "completed"
+        last = self.run_op("settle", **snapshot)
+        self.assertEqual(last["observed"], dict(tokens=115, microcredits=8))
+        self.assertEqual(last["totals"]["tool_ms"], 10)
+        self.assertEqual(self.run_op("settle", **snapshot)["launches"], last["launches"])
+        self.assertFalse(self.launch("more")["allowed"])
+        with self.assertRaises(ValueError):
+            self.run_op("settle", launch_id="job", status="failed")
+
+    def test_restart_unresolved_ack_and_missing_final_counters(self):
+        self.launch(limits=LIMITS)
+        self.assertEqual(self.run_op("status")["reserved"]["tokens"], 70)
+        self.run_op("reconcile", launch_id="job", status="unresolved")
+        self.assertFalse(self.launch("more", estimate=dict(tokens=1, microcredits=1))["allowed"])
+        self.run_op("settle", launch_id="job", status="cancelled", usage=None)
+        self.assertFalse(self.launch("more", estimate=dict(tokens=1, microcredits=1))["allowed"])
+        status = self.run_op("reconcile", launch_id="job", status="cancelled", usage=USAGE)
+        self.assertEqual(status["calls"], 1)
+        self.assertEqual(status["observed"]["tokens"], 60)
+        self.assertTrue(self.launch("more", estimate=dict(tokens=40, microcredits=12))["allowed"])
+
+    def test_aggregate_and_ambiguous_counters_never_fabricate_coverage(self):
+        self.launch("parent", stage="coordinator", limits={"max_tokens": 1000})
+        self.launch(parent="parent")
+        self.run_op("settle", launch_id="job", status="completed",
+                    usage=dict(USAGE, reasoning_tokens=5, reasoning_included=None))
+        result = self.run_op("settle", launch_id="parent", status="completed",
+                             aggregate=True, usage=USAGE)
+        self.assertEqual(result["observed"]["tokens"], 60)
+        self.assertEqual(result["unknown"]["tokens"], 2)
+        self.assertFalse(self.launch("more")["allowed"])
+
+    def test_rerouting_keeps_requested_accepted_and_observed_distinct(self):
+        self.launch(agent="python-pro", card_id="a"*64, host_fingerprint="b"*64)
+        other = dict(model="other", effort=None)
+        result = self.run_op("reconcile", launch_id="job", status="running",
+                             accepted=SETTINGS, observed=other)
+        launch = result["launches"][0]
+        self.assertEqual(launch["requested"], SETTINGS)
+        self.assertEqual(launch["accepted"], SETTINGS)
+        self.assertEqual(launch["observed"], other)
+        self.assertTrue(launch["mismatch"])
+        self.run_op("settle", launch_id="job", status="completed", observed=SETTINGS)
+        self.assertIn("settings_mismatch", self.launch("dependent")["stop_reasons"])
+
+    def test_invalid_fields_and_recursion_fail_closed(self):
+        for data in [dict(limits={"max_concurrent": 3}), dict(limits={"max_calls": 9}),
+                     dict(limits={"max_retries": 3}), dict(estimate={"tokens": True}),
+                     dict(message="sensitive"), dict(assignment="/tmp/foo"), dict(stage="other"),
+                     dict(review_required="true"), dict(diff_id="b"*64),
+                     dict(card_id="untrusted"), dict(parent="missing")]:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.launch(**data)
+        self.launch()
+        with self.assertRaises(ValueError):
+            self.launch("child", parent="job")
+        for usage in (dict(USAGE, cached_input_tokens=100), dict(USAGE, output_tokens=-1),
+                      dict(USAGE, secret="invalid"), dict(USAGE, reasoning_tokens=11)):
+            with self.assertRaises(ValueError):
+                self.run_op("settle", launch_id="job", status="completed", usage=usage)
+        self.assertEqual(self.run_op("status")["active"], 1)
+
+    def test_private_permissions_and_redirects(self):
+        with self.assertRaises(ValueError):
+            operate(self.root, "../task", "reserve", reserve())
+        self.launch()
+        directory = self.root / "ledgers"
+        path, = directory.glob("*.sqlite3")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+        other = self.root / "other"
+        other.write_text("untouched")
+        path.with_name(path.name + "-journal").symlink_to(other)
+        with self.assertRaises(ValueError):
+            self.run_op("status")
+        path.with_name(path.name + "-journal").unlink()
+        path.unlink()
+        path.symlink_to(other)
+        with self.assertRaises(ValueError):
+            self.run_op("status")
+        self.assertEqual(other.read_text(), "untouched")
+
+
+class ForecastTests(unittest.TestCase):
+    def test_forecast_requires_comparability_failures_and_coverage(self):
+        group = dict(task_type="code", scope="small", role="python", model="m",
+                     effort="high", host_version="1", service_tier="standard", context_size="short")
+        rows = [dict(id=str(i), group=group, status="failed" if i % 2 else "completed",
+                     tokens=i, microcredits=i*10) for i in range(1, 21)]
+        other = dict(rows[0], id="other", group=dict(group, effort="low"))
+        self.assertIsNone(forecast(group, rows[:-1]+[other])["estimate"]["tokens"])
+        self.assertEqual(forecast(group, rows+[other])["estimate"], dict(tokens=18, microcredits=180))
+        rows[0]["tokens"] = None
+        self.assertIsNone(forecast(group, rows)["estimate"]["tokens"])
+
+    def test_credit_estimate_uses_total_input_and_output_once(self):
+        rates = dict(fresh="50", cached="2.5", output="250")
+        counts = dict(input_tokens=50000, cached_input_tokens=40000,
+                      output_tokens=2000, reasoning_tokens=100)
+        self.assertEqual(estimate_microcredits(counts, rates), 1100000)
+        self.assertIsNone(estimate_microcredits(dict(counts, reasoning_included=None), rates))
+        self.assertEqual(estimate_microcredits(dict(counts, reasoning_included=False), rates), 1125000)

@@ -1,0 +1,402 @@
+"""Transactional, local admission for host-controlled launches. See docs/ledger.md."""
+from contextlib import closing, contextmanager, ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import time
+
+from .config import ensure_private_directory
+from .models import is_valid_model_id
+from .security import (close_private_lock, create_private_file_at_locked,
+                       open_parent_directory_nofollow, open_private_lock_at,
+                       validate_destination_at)
+from .usage import COUNTERS, IDENTIFIER, _integer, counted_output, validate_counters
+
+
+LIMITS = dict(max_calls=8, max_concurrent=2, max_retries=1, max_tokens=None,
+              max_microcredits=None, deadline_ms=None, hard_cap_required=False)
+COSTS = ("tokens", "microcredits")
+CHECKS = ("verification", "review")
+ACTIVE = ("reserved", "running", "unresolved")
+FINAL = ("completed", "failed", "cancelled")
+
+
+def _now():
+    return time.time_ns() // 1_000_000
+
+
+def _fields(value, required=(), optional=()):
+    if (not isinstance(value, dict) or set(required) - set(value)
+            or set(value) - set(required) - set(optional)):
+        raise ValueError("missing or unsupported ledger fields")
+
+
+def _identifier(value):
+    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value) or value in (".", ".."):
+        raise ValueError("expected a short opaque identifier")
+    return value
+
+
+def _settings(value, requested=False):
+    _fields(value, ("model",), ("effort",))
+    if not is_valid_model_id(value["model"]):
+        raise ValueError("invalid model identifier")
+    if requested or value.get("effort") is not None:
+        _identifier(value.get("effort"))
+
+
+def _validate_reserve(data, init):
+    common = ("limits", "holds", "critical_path_ms", "review_required", "hard_cap_confirmed")
+    if init:
+        _fields(data, optional=common)
+    else:
+        _validate_launch(data, common)
+    for flag in ("review_required", "hard_cap_confirmed"):
+        if type(data.get(flag, False)) is not bool:
+            raise ValueError("ledger flags must be boolean")
+    if "critical_path_ms" in data:
+        _integer(data["critical_path_ms"], "critical_path_ms")
+    _fields(data.get("limits", {}), optional=LIMITS)
+    maximum = dict(max_calls=8, max_concurrent=2, max_retries=2, deadline_ms=10**15)
+    for key, value in data.get("limits", {}).items():
+        if LIMITS[key] is None and value is None:
+            continue
+        if key == "hard_cap_required":
+            if type(value) is not bool:
+                raise ValueError("hard_cap_required must be boolean")
+        else:
+            _integer(value, key, maximum.get(key, 10**12))
+    _fields(data.get("holds", {}), optional=CHECKS)
+    for stage, cost in [(None, data.get("estimate", {})), *data.get("holds", {}).items()]:
+        _fields(cost, ("calls",) if stage else (), COSTS)
+        if stage:
+            _integer(cost["calls"], "calls", 1)
+        for key in COSTS:
+            if cost.get(key) is not None:
+                _integer(cost[key], key)
+
+
+def _validate_launch(data, common):
+    _fields(data, ("launch_id", "assignment", "stage", "requested"),
+            ("parent", "agent", "estimate", "retry_reason", "card_id", "host_fingerprint",
+             "diff_id", "verification_complete", *common))
+    if data["stage"] not in ("coordinator", "worker", *CHECKS):
+        raise ValueError("invalid launch stage")
+    for key in ("launch_id", "assignment", "parent", "agent", "retry_reason"):
+        if key in data:
+            _identifier(data[key])
+    _settings(data["requested"], requested=True)
+    if type(data.get("verification_complete", False)) is not bool:
+        raise ValueError("verification_complete must be boolean")
+    if ("diff_id" in data or "verification_complete" in data) and data["stage"] != "review":
+        raise ValueError("review-only fields on another stage")
+    for name in ("card_id", "host_fingerprint", "diff_id"):
+        if name in data and (not isinstance(data[name], str) or not re.fullmatch("[0-9a-f]{64}", data[name])):
+            raise ValueError("expected a lowercase SHA-256 digest")
+
+
+def _validate_event(data, operation):
+    _fields(data, ("launch_id", "status"), ("usage", "accepted", "observed", "aggregate", "mismatch"))
+    _identifier(data["launch_id"])
+    if data["status"] not in (FINAL if operation == "settle" else (*FINAL, "running", "unresolved")):
+        raise ValueError("invalid event status")
+    for name in ("accepted", "observed"):
+        if data.get(name) is not None:
+            _settings(data[name])
+    if data.get("usage") is not None:
+        validate_counters(data["usage"])
+    if any(type(data.get(flag, False)) is not bool for flag in ("aggregate", "mismatch")):
+        raise ValueError("aggregate and mismatch must be boolean")
+
+
+@contextmanager
+def _database(root, task, create):
+    """Keep the private directory lock through both SQLite open and commit."""
+    folder = ensure_private_directory(ensure_private_directory(root) / "ledgers")
+    name = hashlib.sha256(task.encode("ascii")).hexdigest() + ".sqlite3"
+    with ExitStack() as resources:
+        parent = open_parent_directory_nofollow(folder)
+        resources.callback(os.close, parent)
+        resources.callback(close_private_lock, open_private_lock_at(parent))
+        info = validate_destination_at(parent, name)
+        new = info is None
+        if new:
+            if not create:
+                raise ValueError("unknown task ledger")
+            create_private_file_at_locked(parent, name, b"")
+            info = validate_destination_at(parent, name)
+        sidecars = ("-journal", "-wal", "-shm")
+        for suffix in ("", *sidecars):
+            entry = validate_destination_at(parent, name + suffix)
+            if entry is not None and (stat.S_IMODE(entry.st_mode) != 0o600 or entry.st_size > 1024*1024):
+                raise ValueError("unsafe ledger permissions or size")
+
+        def check_identity():
+            fd = open_parent_directory_nofollow(folder)
+            try:
+                current = validate_destination_at(fd, name)
+                if (not os.path.samestat(os.fstat(parent), os.fstat(fd)) or current is None
+                        or not os.path.samestat(info, current)):
+                    raise ValueError("ledger changed during operation")
+            finally:
+                os.close(fd)
+
+        check_identity()
+        uri = (folder / name).as_uri() + "?mode=rw"
+        db = resources.enter_context(closing(sqlite3.connect(uri, uri=True, isolation_level=None)))
+        check_identity()
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("BEGIN IMMEDIATE")
+        if new:
+            db.execute("CREATE TABLE policy (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)")
+            db.execute("CREATE TABLE launches (id TEXT PRIMARY KEY, record TEXT NOT NULL)")
+            db.commit()
+            db.execute("BEGIN IMMEDIATE")
+        cleanup = {}
+        yield db, cleanup
+        check_identity()
+        db.commit()
+        # A committed close survives interruption between the transaction and
+        # unlink. The private lock remains held through both operations.
+        if cleanup.get("remove"):
+            db.close()
+            check_identity()
+            if any(validate_destination_at(parent, name + s) is not None for s in sidecars):
+                raise ValueError("ledger sidecar still present after close")
+            os.unlink(name, dir_fd=parent)
+            os.fsync(parent)
+
+
+def _snapshot(launches, limits, holds):
+    """Project a complete bounded task ledger from at most eight snapshots."""
+    remaining = dict(holds)
+    totals = dict.fromkeys(COUNTERS, 0)
+    coverage = dict.fromkeys(COUNTERS, 0)
+    observed, reserved, unknown = (dict.fromkeys(COSTS, 0) for _ in range(3))
+    active = 0
+    for row in launches:
+        pending = row["status"] in ACTIVE
+        active += int(pending)
+        if row["stage"] == "worker":
+            remaining = dict(holds)
+        elif row["stage"] in CHECKS and row["stage"] in holds:
+            remaining[row["stage"]] = holds[row["stage"]]
+        if row.get("verification_complete") and remaining.get("verification", {}).get("calls") == 0:
+            remaining.pop("verification")
+        if pending or row["status"] == "completed":
+            remaining.pop(row["stage"], None)
+        usage = {} if row["aggregate"] else row["usage"] or {}
+        for key in COUNTERS:
+            totals[key] += usage.get(key) or 0
+            coverage[key] += int(usage.get(key) is not None and row["final_usage"])
+        output, complete = counted_output(usage)
+        amounts = dict(tokens=(usage.get("input_tokens") or 0) + output,
+                       microcredits=usage.get("microcredits") or 0)
+        known = dict(tokens=complete and usage.get("input_tokens") is not None,
+                     microcredits=usage.get("microcredits") is not None)
+        for key in COSTS:
+            observed[key] += amounts[key]
+            if pending:
+                reserved[key] += max(0, (row["estimate"].get(key) or 0) - amounts[key])
+            elif not known[key] or not row["final_usage"]:
+                unknown[key] += 1
+
+    available = {"calls": limits["max_calls"] - len(launches) - sum(h["calls"] for h in remaining.values())}
+    for key in COSTS:
+        cap = limits["max_" + key]
+        held = sum(h.get(key) or 0 for h in remaining.values())
+        available[key] = None if cap is None or unknown[key] else cap - observed[key] - reserved[key] - held
+    end = _now() if active else max((r["finished_ms"] for r in launches), default=0)
+    start = min((r["reserved_ms"] for r in launches), default=0)
+    return dict(calls=len(launches), active=active, limits=limits, remaining_holds=remaining,
+                observed=observed, reserved=reserved, available=available, unknown=unknown,
+                totals=totals, counter_coverage=coverage, elapsed_ms=max(0, end - start), launches=launches)
+
+
+def _launch_reasons(data, launches, limits):
+    reasons = []
+    stage, assignment = data["stage"], data["assignment"]
+    previous = [r for r in launches if r["assignment"] == assignment]
+    if any(r["launch_id"] == data["launch_id"] for r in launches):
+        reasons.append("duplicate_launch")
+    if any(r["status"] in ACTIVE for r in previous):
+        reasons.append("assignment_active")
+    if any(r["stage"] != stage for r in previous):
+        raise ValueError("assignment stage changed")
+    if "parent" in data and (stage == "coordinator" or not any(
+            row["launch_id"] == data["parent"] and row["stage"] == "coordinator"
+            and row["status"] in ACTIVE for row in launches)):
+        raise ValueError("parent must be an active coordinator")
+    if len(previous) > limits["max_retries"]:
+        reasons.append("retry_limit")
+    elif len(previous) >= 2 and not data.get("retry_reason"):
+        reasons.append("retry_justification_required")
+    running = [r["stage"] for r in launches if r["status"] in ACTIVE]
+    if any(s in CHECKS for s in running) or (stage in CHECKS and "worker" in running):
+        reasons.append("check_active")
+    if not limits["max_concurrent"] or (stage == "coordinator" and "coordinator" in running) or (
+            stage != "coordinator" and sum(s != "coordinator" for s in running) >= limits["max_concurrent"]):
+        reasons.append("concurrency_limit")
+    return reasons
+
+
+def _admit(data, launches, limits, holds):
+    now = _now()
+    reasons = []
+    row = None
+    if "launch_id" in data:
+        reasons = _launch_reasons(data, launches, limits)
+        row = {k: v for k, v in data.items() if k not in ("limits", "holds")}
+        row.setdefault("estimate", {})
+        row.update(status="reserved", accepted=None, observed=None, mismatch=False, usage=None,
+                   final_usage=False, aggregate=False, reserved_ms=now, updated_ms=now)
+    if any(r["status"] == "unresolved" for r in launches):
+        reasons.append("unresolved_launch")
+    if any(r["mismatch"] for r in launches):
+        reasons.append("settings_mismatch")
+    if limits["hard_cap_required"] and not data.get("hard_cap_confirmed"):
+        reasons.append("hard_cap_unconfirmed")
+    if limits["deadline_ms"] is not None and (not data.get("critical_path_ms")
+                                              or now + data["critical_path_ms"] > limits["deadline_ms"]):
+        reasons.append("deadline")
+    projected = _snapshot(launches + ([row] if row else []), limits, holds)
+    remaining = projected["remaining_holds"]
+    if data.get("stage") == "review" and "verification" in remaining:
+        reasons.append("verification_outstanding")
+    if data.get("review_required") and data.get("stage") != "review" and (
+            remaining.get("review", {}).get("calls") != 1 or not limits["max_concurrent"]):
+        reasons.append("review_capacity_required")
+    if projected["available"]["calls"] < 0:
+        reasons.append("call_limit")
+    for key in COSTS:
+        if limits["max_" + key] is None:
+            continue
+        if (row and not row["estimate"].get(key)) or any(
+                h.get(key) is None or (h["calls"] and not h[key]) for h in remaining.values()):
+            reasons.append(key + "_estimate_required")
+        if projected["unknown"][key]:
+            reasons.append(key + "_usage_unknown")
+        elif projected["available"][key] < 0:
+            reasons.append(key + "_limit")
+    return row, reasons
+
+
+def _event(row, data, operation):
+    """Snapshots are cumulative per launch. Replays do not increment any counter."""
+    terminal = row["status"] in FINAL
+    if terminal and row["status"] != data["status"]:
+        raise ValueError("cannot change terminal launch status")
+    result = dict(row, status=data["status"])
+    if data.get("mismatch"):
+        result["mismatch"] = True
+    for key in ("accepted", "observed"):
+        if data.get(key) is not None:
+            result[key] = data[key]
+            if any(value is not None and row["requested"][name] != value
+                   for name, value in data[key].items()):
+                result["mismatch"] = True
+                result.setdefault("mismatch_evidence", data[key])
+    usage = data.get("usage")
+    if usage is not None:
+        aggregate = data.get("aggregate", False)
+        old = row["usage"] or {}
+        if old and not row["aggregate"]:
+            if aggregate or any(old.get(k) is not None and
+                                (usage.get(k) is None or usage[k] < old[k]) for k in COUNTERS):
+                raise ValueError("usage snapshot regressed")
+            if old.get("reasoning_included", True) != usage.get("reasoning_included", True) and (
+                    old.get("reasoning_tokens") is not None and old.get("reasoning_included", True) is not None):
+                raise ValueError("reasoning counter semantics changed")
+        result.update(usage=usage, aggregate=aggregate, final_usage=data["status"] in FINAL)
+    if result != row:
+        if terminal and operation != "reconcile":
+            raise ValueError("use reconcile for additional terminal evidence")
+        result["updated_ms"] = _now()
+        if data["status"] in FINAL:
+            result.setdefault("finished_ms", result["updated_ms"])
+        elif data["status"] == "running":
+            result.setdefault("started_ms", result["updated_ms"])
+    return result
+
+
+def _finish_reasons(snapshot, request):
+    reasons = []
+    if snapshot["active"]:
+        reasons.append("active_launch")
+    if any(row["mismatch"] for row in snapshot["launches"]):
+        reasons.append("settings_mismatch")
+    for key in COSTS:
+        if snapshot["limits"]["max_" + key] is not None and snapshot["unknown"][key]:
+            reasons.append(key + "_usage_unknown")
+    for stage, hold in snapshot["remaining_holds"].items():
+        if stage != "verification" or hold["calls"] or not request.get("verification_complete"):
+            reasons.append(stage + "_outstanding")
+    return reasons
+
+
+def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
+    """Check and persist a reservation or apply host evidence, in one transaction."""
+    _identifier(task)
+    admission = operation in ("init", "reserve")
+    if admission:
+        _validate_reserve(request, operation == "init")
+    elif operation in ("settle", "reconcile"):
+        _validate_event(request, operation)
+    elif operation == "status":
+        _fields(request)
+    elif operation == "finish":
+        _fields(request, ("complete",), ("retain", "verification_complete"))
+        if request["complete"] is not True or any(type(value) is not bool for value in request.values()):
+            raise ValueError("finish requires explicit completion and boolean flags")
+    else:
+        raise ValueError("unsupported ledger operation")
+    reasons = []
+    try:
+        with _database(state_root, task, admission) as (db, cleanup):
+            policy = db.execute("SELECT settings FROM policy WHERE id=1").fetchone()
+            saved = json.loads(policy[0]) if policy else {}
+            closed = saved.get("closed", False)
+            limits = dict(LIMITS, **request["limits"]) if "limits" in request else saved.get("limits", LIMITS)
+            holds = request.get("holds", saved.get("holds", {}))
+            if policy and (saved["limits"] != limits or saved["holds"] != holds):
+                raise ValueError("task limits and holds are fixed by the first reservation")
+            launches = [json.loads(record) for record, in db.execute("SELECT record FROM launches ORDER BY rowid")]
+            if closed and operation not in ("status", "finish"):
+                reasons.append("task_closed")
+            elif admission:
+                row, reasons = _admit(request, launches, limits, holds)
+                if not reasons:
+                    if not policy:
+                        settings = json.dumps(dict(limits=limits, holds=holds))
+                        db.execute("INSERT INTO policy VALUES (1, ?)", (settings,))
+                    if row is not None:
+                        db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
+                        launches.append(row)
+            elif operation == "finish":
+                if not policy:
+                    raise ValueError("task has no admitted policy")
+                reasons = _finish_reasons(_snapshot(launches, limits, holds), request)
+                if not reasons:
+                    closed = True
+                    if request.get("verification_complete") and holds.get("verification", {}).get("calls") == 0:
+                        holds.pop("verification")
+                    saved.update(closed=True)
+                    cleanup["remove"] = not request.get("retain", False)
+                    db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
+            elif operation != "status":
+                index = next((i for i, row in enumerate(launches) if row["launch_id"] == request["launch_id"]), None)
+                if index is None:
+                    raise ValueError("unknown launch")
+                row = _event(launches[index], request, operation)
+                if row != launches[index]:
+                    db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
+                    launches[index] = row
+            return dict(allowed=not reasons, stop_reasons=reasons, closed=closed,
+                        retained=not cleanup.get("remove"), **_snapshot(launches, limits, holds))
+    except (OSError, sqlite3.Error) as error:
+        raise ValueError("could not safely access the task ledger") from error

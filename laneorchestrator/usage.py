@@ -1,9 +1,10 @@
 """Bounded host-supplied usage accounting and admission checks.
 
-The host owns the ledger and must serialize check/reserve/launch. This module
-does not observe account usage, reserve server tokens, or cancel running work.
+The original snapshot checker remains read-only. For local transactional
+admission see ledger. Neither path controls in-flight provider consumption.
 """
 from collections import Counter
+from decimal import Decimal, ROUND_CEILING, localcontext
 import re
 
 IDENTIFIER = re.compile(r'^[A-Za-z0-9_.-]{1,80}$')
@@ -87,3 +88,82 @@ def assess_usage(ledger, packet, max_calls=8, max_retries=2, max_tokens=None):
                 limits=dict(max_calls=max_calls, max_retries=max_retries, max_tokens=max_tokens),
                 enforcement='host_must_check_and_reserve_before_every_launch',
                 token_limit_kind='stop_after_observed_usage_not_server_hard_cap')
+
+
+COUNTERS = ("input_tokens", "cached_input_tokens", "output_tokens",
+            "reasoning_tokens", "microcredits", "tool_ms")
+GROUP_FIELDS = {"task_type", "scope", "role", "model", "effort",
+                "host_version", "service_tier", "context_size"}
+
+
+def validate_counters(usage):
+    """Validate a single launch's snapshot. An absent counter stays unknown."""
+    if not isinstance(usage, dict) or set(usage) - {*COUNTERS, "reasoning_included"}:
+        raise ValueError("invalid usage fields")
+    for name in COUNTERS:
+        if usage.get(name) is not None:
+            _integer(usage[name], name)
+    included = usage.get("reasoning_included", True)
+    if included is not None and type(included) is not bool:
+        raise ValueError("reasoning_included must be boolean or null")
+    if (usage.get("cached_input_tokens") or 0) > (usage.get("input_tokens") or 0):
+        raise ValueError("cached input exceeds input")
+    if included and (usage.get("reasoning_tokens") or 0) > (usage.get("output_tokens") or 0):
+        raise ValueError("included reasoning exceeds output")
+
+
+def counted_output(usage):
+    """Count only disjoint counters, plus a flag for ambiguous totals."""
+    output = usage.get("output_tokens")
+    included = usage.get("reasoning_included", True)
+    reasoning = usage.get("reasoning_tokens")
+    complete = output is not None and included is not None and (included or reasoning is not None)
+    return (output or 0) + ((reasoning or 0) if included is False else 0), complete
+
+
+def estimate_microcredits(usage, rates):
+    """Round up credits per million multiplied by tokens, in microcredits."""
+    validate_counters(usage)
+    if not isinstance(rates, dict) or set(rates) != {"fresh", "cached", "output"}:
+        raise ValueError("supply the applicable credits per million for all token categories")
+    prices = {}
+    for key, rate in rates.items():
+        if type(rate) not in (str, int) or not re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?", str(rate)):
+            raise ValueError("rates must be bounded nonnegative decimal strings or integers")
+        prices[key] = Decimal(rate)
+    total, cached = usage.get("input_tokens"), usage.get("cached_input_tokens")
+    output, complete = counted_output(usage)
+    if total is None or cached is None or not complete:
+        return None
+    with localcontext() as context:
+        context.prec = 40
+        cost = (total - cached)*prices["fresh"] + cached*prices["cached"] + output*prices["output"]
+        return int(cost.to_integral_value(rounding=ROUND_CEILING))
+
+
+def forecast(group, observations):
+    """Nearest-rank p90 for an exact group, only with complete coverage."""
+    if (not isinstance(group, dict) or set(group) != GROUP_FIELDS
+            or not all(isinstance(v, str) and IDENTIFIER.fullmatch(v) for v in group.values())
+            or not isinstance(observations, list) or len(observations) > 10000):
+        raise ValueError("invalid comparison group or observations")
+    seen = set()
+    values = {"tokens": [], "microcredits": []}
+    for row in observations:
+        if (not isinstance(row, dict) or set(row) != {"id", "group", "status", *values}
+                or not isinstance(row["id"], str) or not IDENTIFIER.fullmatch(row["id"])
+                or row["status"] not in ("completed", "failed")):
+            raise ValueError("invalid observation")
+        if row["group"] != group:
+            continue
+        if row["id"] in seen:
+            raise ValueError("duplicate observation")
+        seen.add(row["id"])
+        for key, data in values.items():
+            if row[key] is not None:
+                data.append(_integer(row[key], key))
+    count = len(seen)
+    rank = (9 * count + 9) // 10
+    estimates = {key: sorted(data)[rank-1] if len(data) == count and count >= 20 else None
+                 for key, data in values.items()}
+    return dict(observations=count, coverage={k: len(v) for k, v in values.items()}, estimate=estimates)
