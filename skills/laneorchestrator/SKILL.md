@@ -23,7 +23,7 @@ Use routing v3 by default for plain `$laneorchestrator`, implicit activation and
 Run [scripts/orchestrate.py](scripts/orchestrate.py) with Python 3, `--objective`, the inspected facts and `--json`. The script selects `orchestrate --v3` automatically. Supply `--read-only-task` for assessment only. Supply `--require-independent-review` when the consequences or user instructions require it. Use the [v3 workflow](../../docs/routing-v3.md) for session inputs, assignments and review. Check that the returned card has schema 3.
 
 - **Direct** means keep the current owner and selected settings. Confirm write authority. A required review needs a successful owner preflight before edits.
-- **Investigate** means gather evidence without edits. **Blocked** means stop the affected work and explain the missing requirement. Never retry through an older contract to get around a refusal.
+- **Investigate** means gather evidence without edits. Keep `investigation_only` work read-only even when delegated. **Blocked** means stop the affected work and explain the missing requirement. Never retry through an older contract to get around a refusal.
 - **Delegate or parallel** means follow [dispatch.md](references/dispatch.md). Use card-bound `select` and the [transactional ledger](../../docs/ledger.md) before every controlled launch. A plan grants no permission. Never dispatch a denied request.
 
 Use older CLI contracts only for explicitly requested compatibility work. They cannot relax user locks, spending limits or required checks.

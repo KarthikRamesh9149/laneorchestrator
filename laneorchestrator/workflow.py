@@ -252,6 +252,7 @@ def plan(facts, session, models, packets, config, *, now=None):
                 locks={k: not session.get("adapt_" + k) or config.preset == "selected"
                        for k in ("model", "effort")},
                 execution=dict(path=path, active=active, status="not_dispatched",
+                               investigation_only=investigate,
                                reserve_before_edit=bool(reviewer), reasons=notes, runtime_observed=False),
                 owner_assignments=owners, assignments=workers + ([reviewer] if reviewer else []),
                 verification=dict(checks=checks, independent_review_required=review and not investigate,

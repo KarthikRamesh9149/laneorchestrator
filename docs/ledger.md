@@ -149,6 +149,13 @@ settings and local receipt timestamps in milliseconds. `elapsed_ms` measures
 wall time from the first reservation. A completed launch alone does not establish
 that the work passed acceptance or independent review.
 
+`usage outcome` requires an admitted policy. A refused first preflight leaves
+`policy_admitted` false and cannot count as an accepted task. If an in-flight
+call exceeds a token or microcredit limit, the outcome is `blocked` and
+`over_budget` names each exceeded limit. Actual usage is retained. Missing
+counters appear under `unknown`. An investigation can conclude with findings
+only, even if a specialist took the assignment.
+
 ## Estimate before dispatch
 
 Python hosts can use `laneorchestrator.usage.forecast(group, observations)`.

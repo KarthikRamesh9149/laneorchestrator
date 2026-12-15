@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .adaptive import spawn_settings
-from .ledger import operate
+from .ledger import COSTS, operate
 from .workflow import digest, revalidate
 
 _DIFF = re.compile(r"[0-9a-f]{64}")
@@ -39,7 +39,7 @@ def admit(root, task, card, assignment, request, session, models, config):
     needs_review = card["verification"]["independent_review_required"]
     request = dict(request, launch_limit=session.get("launches", 0))
     if assignment == "owner":
-        if session.get("writable") is not True or card["facts"]["read_only"]:
+        if session.get("writable") is not True or card["execution"]["investigation_only"]:
             raise ValueError("owner edits require confirmed write authority")
         result = operate(root, task, "init", dict(request, review_required=needs_review))
         return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
@@ -84,9 +84,10 @@ def outcome(root, task, payload, proof):
             and isinstance(a.get("id"), str) for a in assignments)
             or not isinstance(card.get("execution"), dict) or not isinstance(card.get("verification"), dict)):
         raise ValueError("invalid card")
+    investigate = card["execution"].get("investigation_only")
     needed = card["verification"].get("independent_review_required")
-    if type(needed) is not bool:
-        raise ValueError("review obligations are missing")
+    if type(needed) is not bool or type(investigate) is not bool:
+        raise ValueError("missing scope or review obligations, refresh the route card")
     needed = needed or any(r.get("review_required") for r in launches) or "review" in report["remaining_holds"]
     latest = {row["assignment"]: row for row in launches}
     def matches(assignment):
@@ -106,9 +107,11 @@ def outcome(root, task, payload, proof):
             verdict = review["verdict"]
             if verdict not in ("pass", "block", "insufficient"):
                 raise ValueError("unknown review verdict")
-    capped_gap = any(report["limits"]["max_" + k] is not None and report["unknown"][k]
-                     for k in ("tokens", "microcredits"))
-    if (report["active"] or capped_gap or any(r["mismatch"] for r in launches)
+    capped = {k: report["limits"]["max_" + k] for k in COSTS if report["limits"]["max_" + k] is not None}
+    capped_gap = any(report["unknown"][k] for k in capped)
+    over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
+    if (not report["policy_admitted"] or report["active"] or capped_gap or over_budget
+            or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):
         state = "blocked"
     elif proof["blockers"] or not proof["checks_passed"] or not proof["scope_ok"] or verdict == "block":
@@ -123,6 +126,8 @@ def outcome(root, task, payload, proof):
     else:
         state = "accepted"
     return dict(outcome=state, review=verdict, evidence="host_supplied", diff_id=proof["diff_id"],
+                policy_admitted=report["policy_admitted"], over_budget=over_budget,
+                investigation_only=investigate,
                 runtime_unconfirmed=sum(not r["observed"] or not r["observed"].get("effort") for r in launches),
                 **{k: report[k] for k in ("calls", "observed", "unknown", "counter_coverage",
                                           "limits", "elapsed_ms", "available")})

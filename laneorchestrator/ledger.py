@@ -434,6 +434,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
             snapshot = _snapshot(launches, limits, holds)
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
+                        policy_admitted=bool(policy) or (admission and not reasons),
                         retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:
         raise ValueError("could not safely access the task ledger") from error

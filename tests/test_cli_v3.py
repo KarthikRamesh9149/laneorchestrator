@@ -213,6 +213,54 @@ class CLIV3Tests(unittest.TestCase):
         self.save("packets", [dict(PACKETS[0], paths=["new.py"])])
         self.assertEqual(outcome(card()), "unfinished")
 
+    def test_delegated_investigation_cannot_authorise_owner_edits(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[])
+        route = self.cli("orchestrate", "--v3", "--objective", "Repair payments",
+                         "--assignments", self.save("packets", [packet]), *self.host)["route_card"]
+        self.assertEqual(route["execution"]["path"], "delegate")
+        self.assertTrue(route["verification"]["future_review"])
+        common = ["select", "--task", "sample", "--card", self.save("card", route), *self.host]
+        self.cli(*common, "--assignment", "owner", "--request", self.save("req", {}), status=2)
+        result = self.cli(*common, "--assignment", packet["id"], "--request",
+                          self.save("req", {"launch_id": "read"}))
+        self.assertFalse(result["assignment"]["write"])
+
+    def test_denied_preflight_cannot_look_like_a_completed_direct_task(self):
+        card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+        args = ["select", "--card", card, *self.host, "--task", "sample", "--assignment", "owner"]
+        request = dict(limits={"hard_cap_required": True})
+        rejection = self.cli(*args, "--request", self.save("req", request), status=1)
+        self.assertIn("hard_cap_unconfirmed", rejection["stop_reasons"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        def outcome():
+            return self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                            "--request", self.save("proof", proof))["outcome"]
+        self.assertEqual(outcome(), "blocked")
+        self.cli(*args, "--request", self.save("req", dict(request, hard_cap_confirmed=True)))
+        self.assertEqual(outcome(), "accepted")
+
+    def test_final_costs_at_cap_pass_but_overruns_block_acceptance(self):
+        for tokens, credits in [(50, 10), (111, 10), (50, 11)]:
+            with self.subTest(tokens=tokens, credits=credits):
+                task = "example-%s-%s" % (tokens, credits)
+                self.save("session", dict(SESSION, task=task))
+                card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
+                    "--assignments", self.save("packets", PACKETS[:1]))["route_card"])
+                req = dict(launch_id="a", limits=dict(max_tokens=50, max_microcredits=10),
+                           estimate=dict(tokens=20, microcredits=5))
+                self.cli("select", "--card", card, "--assignment", "api", *self.host,
+                         "--task", task, "--request", self.save("req", req))
+                event = dict(launch_id="a", status="completed", usage=dict(input_tokens=tokens-11,
+                             output_tokens=11, microcredits=credits))
+                self.cli("usage", "settle", "--task", task, "--request", self.save("event", event))
+                proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+                result = self.cli("usage", "outcome", "--task", task, "--card", card,
+                                  "--request", self.save("proof", proof))
+                over = (["tokens"] if tokens > 50 else []) + (["microcredits"] if credits > 10 else [])
+                self.assertEqual(result["outcome"], "blocked" if over else "accepted")
+                self.assertEqual(result["over_budget"], over)
+                self.assertEqual(result["observed"], dict(tokens=tokens, microcredits=credits))
+
     def test_capped_usage_must_be_known_before_outcome(self):
         card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
                          "--assignments", self.save("packets", PACKETS[:1]))["route_card"])
