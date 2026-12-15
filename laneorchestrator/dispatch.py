@@ -21,17 +21,26 @@ def checked_card(payload, task):
     return payload
 
 
+def _assignment_digest(card, row):
+    # Time, spare slots and unrelated catalogue entries can change on a refresh.
+    # The scope, required checks, intended role and actual pair must still match.
+    return digest([card["task"], card["facts"], card["verification"], row])
+
+
 def admit(root, task, card, assignment, request, session, models, config):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
     card = revalidate(checked_card(card, task), session, models, config)
     if not isinstance(request, dict) or set(request) & {
-        "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required"
+        "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required", "assignment_digest", "launch_limit"
     }:
         raise ValueError("reservation cannot override a routing decision")
     if card["execution"]["path"] in ("blocked", "investigate"):
         raise ValueError("this route does not permit implementation or dispatch")
     needs_review = card["verification"]["independent_review_required"]
+    request = dict(request, launch_limit=session.get("launches", 0))
     if assignment == "owner":
+        if session.get("writable") is not True or card["facts"]["read_only"]:
+            raise ValueError("owner edits require confirmed write authority")
         result = operate(root, task, "init", dict(request, review_required=needs_review))
         return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
     row = next((a for a in card["assignments"] if a["id"] == assignment), None)
@@ -40,12 +49,11 @@ def admit(root, task, card, assignment, request, session, models, config):
     if row["stage"] == "review":
         if not request.get("diff_id") or request.get("verification_complete") is not True:
             raise ValueError("review requires verification of the final diff and its SHA-256")
-        prior = operate(root, task, "status", {})
-        if prior["remaining_holds"].get("review", {}).get("calls") != 1:
-            raise ValueError("review must have been reserved before implementation")
+
     settings = row["settings"]
     payload = dict(request, assignment=assignment, agent=row["agent"], stage=row["stage"],
                    requested=settings, card_id=card["card_id"], host_fingerprint=card["host_fingerprint"],
+                   assignment_digest=_assignment_digest(card, row),
                    review_required=needs_review)
     result = operate(root, task, "reserve", payload)
     if not result["allowed"]:
@@ -71,31 +79,44 @@ def outcome(root, task, payload, proof):
     if review is not None and (not isinstance(review, dict) or
                                set(review) != {"launch_id", "verdict", "diff_id", "independent"}):
         raise ValueError("invalid independent review evidence")
-    if not isinstance(card.get("execution"), dict) or not isinstance(card.get("verification"), dict):
+    assignments = card.get("assignments")
+    if (not isinstance(assignments, list) or not all(isinstance(a, dict) and a.get("stage") in ("worker", "review")
+            and isinstance(a.get("id"), str) for a in assignments)
+            or not isinstance(card.get("execution"), dict) or not isinstance(card.get("verification"), dict)):
         raise ValueError("invalid card")
     needed = card["verification"].get("independent_review_required")
     if type(needed) is not bool:
         raise ValueError("review obligations are missing")
     needed = needed or any(r.get("review_required") for r in launches) or "review" in report["remaining_holds"]
     latest = {row["assignment"]: row for row in launches}
+    def matches(assignment):
+        record = latest.get(assignment["id"])
+        return (record is not None and not record.get("invalidated")
+                and record["stage"] == assignment["stage"]
+                and record.get("assignment_digest") == _assignment_digest(card, assignment))
+
     verdict = "not_required"
     if needed:
         verdict = "missing"
         row = latest.get("review")
         if (review and row and row["stage"] == "review" and row["status"] == "completed"
-                and row.get("verification_complete") and row.get("card_id") == card["card_id"]
+                and row.get("verification_complete") and any(a["stage"] == "review" and matches(a) for a in assignments)
                 and review["launch_id"] == row["launch_id"] and review["independent"] is True
                 and row.get("diff_id") == proof["diff_id"] == review["diff_id"]):
             verdict = review["verdict"]
             if verdict not in ("pass", "block", "insufficient"):
                 raise ValueError("unknown review verdict")
-    if report["active"] or any(r["mismatch"] for r in launches) or card["execution"].get("path") == "blocked":
+    capped_gap = any(report["limits"]["max_" + k] is not None and report["unknown"][k]
+                     for k in ("tokens", "microcredits"))
+    if (report["active"] or capped_gap or any(r["mismatch"] for r in launches)
+            or card["execution"].get("path") == "blocked"):
         state = "blocked"
     elif proof["blockers"] or not proof["checks_passed"] or not proof["scope_ok"] or verdict == "block":
         state = "failed"
     elif any(r["status"] != "completed" for r in latest.values() if r["stage"] != "review"):
         state = "failed"
-    elif any(a["stage"] == "worker" and a["id"] not in latest for a in card["assignments"]):
+    elif (report["remaining_holds"].get("verification", {}).get("calls") or
+          any(a["stage"] == "worker" and not matches(a) for a in assignments)):
         state = "unfinished"
     elif needed and (verdict != "pass" or "review" in report["remaining_holds"]):
         state = "awaiting_review"

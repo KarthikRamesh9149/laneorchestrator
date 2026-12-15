@@ -12,7 +12,8 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
                           START, recommendation, role_intents)
 from .catalogue import MODES, validate_host_models
 from .models import is_valid_model_id, is_valid_reasoning_effort
-from .routing import RouteFacts, adaptive_risk_signals, has_editorial_target, validate_route_facts
+from .routing import (RouteFacts, adaptive_risk_signals, contains_term, has_editorial_target,
+                      normalize, validate_route_facts)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
                  "read_only_enforced", "adapt_model", "adapt_effort", "long_running", "parallel_mode")
@@ -38,6 +39,8 @@ def _session(session):
     for key in ("task", "session_id", "provider", "client"):
         if key in session:
             _identifier(session[key])
+    if "reviewer" in session and not is_valid_model_id(session["reviewer"]):
+        raise ValueError("invalid reviewer identifier")
     if any(type(session.get(key, False)) is not bool for key in SESSION_FLAGS):
         raise ValueError("host flags must be boolean")
     for key in ("launches", "depth"):
@@ -72,7 +75,7 @@ def _packet(packet):
         raise ValueError("invalid assignment shape")
     _identifier(packet["id"])
     work = packet["work"]
-    if (not isinstance(work, str) or work not in START or work in REVIEWS or packet["id"] == "review"
+    if (not isinstance(work, str) or work not in START or work in REVIEWS or packet["id"] in ("owner", "review")
             or not isinstance(packet.get("agent", ""), str)):
         raise ValueError("invalid worker type, role or reserved review id")
     _text(packet["reason"])
@@ -172,6 +175,10 @@ def plan(facts, session, models, packets, config, *, now=None):
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
     signals = adaptive_risk_signals(facts.objective)
+    normalized = normalize(unicodedata.normalize("NFKC", facts.objective))
+    signals.extend(t for t in ("access rules", "access rule", "privacy controls", "privacy settings",
+                               "account balance", "account balances", "personal information")
+                   if contains_term(normalized, t))
     investigate = facts.read_only or facts.risk == "unknown" or not facts.known_area or not facts.acceptance_criteria
     editorial = (not investigate and facts.change_scope == "editorial" and facts.risk == "low"
                  and has_editorial_target(facts.objective))
@@ -180,7 +187,7 @@ def plan(facts, session, models, packets, config, *, now=None):
     review = critical or facts.require_review
     checks = (["evidence", "no edits"] if investigate else ["diff"] if editorial else
               ["scope", "representative case", "failure case"])
-    if len(packets) > 1 or facts.files > 1 and not investigate and not editorial:
+    if (len(packets) > 1 or facts.files > 1) and not investigate and not editorial:
         checks.append("integration")
     if critical and not investigate:
         checks.extend(["invariants", "recovery"])
@@ -205,6 +212,15 @@ def plan(facts, session, models, packets, config, *, now=None):
         except ValueError as error:
             path = "blocked"
             notes.append(str(error))
+    if (investigate and len(packets) == 1 and packets[0]["work"] in READS
+            and not packets[0].get("paths") and capacity):
+        try:
+            workers.append(_worker(packets[0], session, models, config, critical))
+            path = "delegate"
+        except ValueError as error:
+            if packets[0].get("override") is not None:
+                raise
+            notes.append(str(error))
     if path == "direct" and len(packets) > 1 and (
             not session.get("independent") or not _disjoint(packets)
             or any(p.get("paths") for p in packets) and not session.get("isolated_writes")):
@@ -223,6 +239,8 @@ def plan(facts, session, models, packets, config, *, now=None):
                 notes.append(str(error))
                 owners.append(packet["id"])
         path = ("parallel" if len(workers) == 2 else "delegate" if workers else "direct")
+    if workers:
+        notes.extend(w["benefit"] for w in workers)
     if not notes and not workers:
         notes.append("Inspect scope without edits" if investigate else "Current owner has sufficient context")
     mode = _mode(session, models, config) if not workers and path == "direct" else None

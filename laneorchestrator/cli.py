@@ -545,6 +545,11 @@ def _host_inputs(args):
     models = normalise_catalogue(raw)
     if any(k in raw and k not in models for k in ("data", "models", "result")):
         from .host import parse_catalogue
+        result = raw.get("result", raw)
+        for entry in [result] + result.get("data", result.get("models", [])):
+            if "modelProvider" in entry:
+                if session.setdefault("provider", entry["modelProvider"]) != entry["modelProvider"]:
+                    raise ValueError("model catalogue provider conflicts with current session")
         images = set(parse_catalogue(raw, required_inputs=("text", "image")))
         supplied = session.get("image_models", list(images))
         if not isinstance(supplied, list) or not all(isinstance(m, str) for m in supplied):
@@ -596,6 +601,9 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
         raise ValueError("selected preset requires a v3 session")
     selection = validate_selection(decision, models, task_kind=args.task_kind,
                                    preset=args.preset or config.preset, user_override=args.user_override)
+    from .catalogue import MODES
+    if selection["reasoning_effort"] in MODES:
+        raise ValueError("native orchestration modes cannot be used for worker dispatch")
     return command_result("select", data={
         "schema_version": 2,
         "selection": selection,

@@ -133,3 +133,19 @@ class RouteTests(unittest.TestCase):
             route(packets=[dict(PACKETS[0], override=dict(model="missing"))])
         self.assertFalse(route(packets=PACKETS[1:], session=dict(SESSION, image_models=[]))["assignments"])
         self.assertFalse(route(packets=[dict(PACKETS[0], agent="laneorchestrator-voltagent-debugger")])["assignments"])
+
+    def test_reserved_worker_id_and_sensitive_scope(self):
+        with self.assertRaises(ValueError):
+            route(packets=[dict(PACKETS[0], id="owner")])
+        for text in ("Change privacy controls", "Change user access rules", "Alter stored account balances"):
+            result = route(RouteFacts(text, True, True, 1, "normal"))
+            self.assertTrue(result["verification"]["independent_review_required"], text)
+
+    def test_diagnosis_can_use_one_read_only_specialist_but_never_a_writer(self):
+        diagnosis = RouteFacts("Diagnose intermittent crash", True, True, 1, "normal", read_only=True)
+        request = dict(id="trace", work="diagnosis", agent=BACK, reason="Isolate traces", checks=["Trace"])
+        result = route(diagnosis, [request])
+        self.assertEqual(result["execution"]["path"], "delegate")
+        self.assertFalse(result["assignments"][0]["write"])
+        self.assertFalse(route(diagnosis, PACKETS)["assignments"])
+        self.assertFalse(route(diagnosis, [dict(request, work="code")])["assignments"])

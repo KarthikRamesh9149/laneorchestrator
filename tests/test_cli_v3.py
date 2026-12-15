@@ -76,6 +76,9 @@ class CLIV3Tests(unittest.TestCase):
         common = ["select", "--card", card, *self.host, "--task", "sample", "--assignment"]
         def select(who, req, status=0):
             return self.cli(*common, who, "--request", self.save("req", req), status=status)
+        late = select("review", dict(launch_id="late", diff_id="f"*64, verification_complete=True,
+                                     holds={"review": {"calls": 1}}), 1)
+        self.assertIn("review_not_reserved", late["stop_reasons"])
         self.assertFalse(select("owner", {}, 1)["allowed"])
         init = select("owner", {"holds": {"review": {"calls": 1}}, "limits": {"max_calls": 1}})
         self.assertTrue(init["allowed"])
@@ -110,3 +113,88 @@ class CLIV3Tests(unittest.TestCase):
                           limits={"max_tokens": 0}, estimate={"tokens": 30})), status=1)
         self.assertIn("tokens_limit", result["stop_reasons"])
         self.assertNotIn("spawn_settings", result)
+
+    def test_raw_provider_and_legacy_mode_conflicts_are_refused(self):
+        raw = {"modelProvider": "other", "models": [
+            dict(visibility="list", slug="gpt-6.3-astra", supported_reasoning_levels=[dict(effort="medium")])]}
+        self.save("session", dict(SESSION, provider="openai"))
+        self.cli(*self.scope, "Fix heading", "--session", self.session,
+                 "--host-models", self.save("raw", raw), status=2)
+        for mode in ("persistent", "ultra"):
+            choice = dict(model="gpt-6.3-astra", reasoning_effort=mode, reason="review")
+            self.cli("select", "--decision", self.save("decision", choice), "--task-kind", "review",
+                     "--host-models", self.models, status=2)
+
+    def test_one_host_launch_cannot_be_spent_again_on_retry(self):
+        self.save("session", dict(SESSION, launches=1))
+        card = self.save("c", self.cli(*self.scope, "Add filters", *self.host,
+                                       "--assignments", self.packets)["route_card"])
+        args = ["select", "--card", card, *self.host, "--assignment", "api", "--task", "sample", "--request"]
+        self.cli(*args, self.save("req", dict(launch_id="a")))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="a", status="failed")))
+        refused = self.cli(*args, self.save("req", dict(launch_id="b")), status=1)
+        self.assertIn("call_limit", refused["stop_reasons"])
+
+    def test_owner_needs_write_authority_but_no_launch_for_a_direct_edit(self):
+        for writable in (False, True):
+            self.save("session", {"task": "sample", **({"writable": True} if writable else {})})
+            card = self.save("card", self.cli(*self.scope, "Fix heading", *self.host)["route_card"])
+            data = self.cli("select", *self.host, "--task", "sample", "--assignment", "owner",
+                            "--card", card, "--request", self.save("req", {}), status=0 if writable else 2)
+            if writable:
+                self.assertEqual(data["calls"], 0)
+                self.assertTrue(data["allowed"])
+
+    def test_malformed_reviewer_is_a_validation_error(self):
+        self.save("session", dict(SESSION, reviewer=[]))
+        self.cli(*self.scope, "Fix payments", *self.host, status=2)
+
+    def test_owner_can_reopen_for_corrections_without_reviving_old_approval(self):
+        card = self.save("card", self.cli(*self.scope, "Fix payments", *self.host)["route_card"])
+        common = ["select", "--card", card, *self.host, "--task", "sample", "--assignment"]
+        def select(who, **req):
+            return self.cli(*common, who, "--request", self.save("req", req))
+        select("owner", holds={"review":{"calls":1}})
+        select("review", launch_id="r", diff_id="a"*64, verification_complete=True)
+        self.cli("usage", "settle", "--task", "sample",
+                 "--request", self.save("event", dict(launch_id="r", status="completed")))
+        reopened = select("owner", reopen_checks=True)
+        self.assertEqual(reopened["remaining_holds"]["review"]["calls"], 1)
+        self.assertEqual(reopened["calls"], 1)
+        select("review", launch_id="r2", diff_id="b"*64, verification_complete=True)
+
+    def test_acceptance_requires_matching_scope_and_verification(self):
+        self.save("packets", PACKETS[:1])
+        def card():
+            return self.cli(*self.scope, "Add filters", *self.host, "--assignments", self.packets)["route_card"]
+        first = card()
+        self.cli("select", "--card", self.save("card", first), *self.host, "--task", "sample",
+                 "--assignment", "api", "--request", self.save("req", dict(launch_id="a",
+                     holds={"verification":{"calls":1}})))
+        def finish(name):
+            self.cli("usage", "settle", "--task", "sample", "--request",
+                     self.save("event", dict(launch_id=name, status="completed")))
+        finish("a")
+        def outcome(c):
+            proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+            return self.cli("usage", "outcome", "--task", "sample", "--card", self.save("card", c),
+                            "--request", self.save("proof", proof))["outcome"]
+        self.assertEqual(outcome(first), "unfinished")
+        self.cli("usage", "reserve", "--task", "sample", "--request", self.save("req", dict(
+            launch_id="v", stage="verification", assignment="verify", requested=SESSION["active"])))
+        finish("v")
+        self.assertEqual(outcome(card()), "accepted")
+        self.save("packets", [dict(PACKETS[0], paths=["new.py"])])
+        self.assertEqual(outcome(card()), "unfinished")
+
+    def test_capped_usage_must_be_known_before_outcome(self):
+        card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
+                         "--assignments", self.save("packets", PACKETS[:1]))["route_card"])
+        self.cli("select", "--card", card, "--assignment", "api", *self.host, "--task", "sample",
+                 "--request", self.save("req", dict(launch_id="a", limits={"max_tokens":100}, estimate={"tokens":50})))
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="a", status="completed")))
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        self.assertEqual(self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                         "--request", self.save("proof", proof))["outcome"], "blocked")

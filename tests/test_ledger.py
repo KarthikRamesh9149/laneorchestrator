@@ -62,7 +62,8 @@ class LedgerTests(unittest.TestCase):
     def test_review_gate_fails_closed_and_reopens_after_failed_check(self):
         self.assertFalse(self.launch(review_required=True)["allowed"])
         self.assertFalse(self.launch(review_required=True, holds={"review": {"calls": 0}})["allowed"])
-        self.assertTrue(self.launch(review_required=True, holds={"review": {"calls": 1}})["allowed"])
+        self.assertTrue(self.launch(review_required=True, holds={"review": {"calls": 1}},
+                                    limits={"max_retries": 2})["allowed"])
         self.assertFalse(self.launch("review", stage="review")["allowed"])
         self.run_op("settle", launch_id="job", status="completed")
         self.launch("review", stage="review")
@@ -73,6 +74,24 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(self.run_op("status")["remaining_holds"], {})
         self.assertEqual(self.launch("changed", review_required=True)["remaining_holds"],
                          {"review": {"calls": 1}})
+        self.run_op("settle", launch_id="changed", status="completed")
+        self.assertTrue(self.launch("final", stage="review", assignment="review",
+                                    retry_reason="changed_diff", review_required=True)["allowed"])
+
+    def test_reopening_needs_a_remaining_attempt_for_review(self):
+        self.run_op("init", holds={"review": {"calls": 1}}, limits={"max_retries": 0}, review_required=True)
+        self.assertTrue(self.launch("review", stage="review", review_required=True)["allowed"])
+        self.run_op("settle", launch_id="review", status="completed")
+        result = self.run_op("init", reopen_checks=True, review_required=True)
+        self.assertIn("review_retry_limit", result["stop_reasons"])
+        self.assertFalse(result["launches"][0].get("invalidated"))
+        self.assertIn("review_retry_limit", self.launch("rework", review_required=True)["stop_reasons"])
+
+    def test_refresh_cannot_raise_the_recorded_host_launch_ceiling(self):
+        self.assertTrue(self.launch("first", launch_limit=1)["allowed"])
+        self.run_op("settle", launch_id="first", status="completed")
+        for options in ({"launch_limit": 2}, {}):
+            self.assertIn("call_limit", self.launch("second", **options)["stop_reasons"])
 
     def test_partial_snapshots_do_not_imply_final_usage(self):
         self.launch(limits=LIMITS)

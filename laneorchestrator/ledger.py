@@ -50,14 +50,18 @@ def _settings(value, requested=False):
 
 
 def _validate_reserve(data, init):
-    common = ("limits", "holds", "critical_path_ms", "review_required", "hard_cap_confirmed")
+    common = ("limits", "holds", "critical_path_ms", "review_required", "hard_cap_confirmed", "launch_limit")
     if init:
-        _fields(data, optional=common)
+        _fields(data, optional=(*common, "reopen_checks"))
+        if type(data.get("reopen_checks", False)) is not bool:
+            raise ValueError("reopen_checks must be boolean")
     else:
         _validate_launch(data, common)
     for flag in ("review_required", "hard_cap_confirmed"):
         if type(data.get(flag, False)) is not bool:
             raise ValueError("ledger flags must be boolean")
+    if "launch_limit" in data:
+        _integer(data["launch_limit"], "launch_limit", 1000)
     if "critical_path_ms" in data:
         _integer(data["critical_path_ms"], "critical_path_ms")
     _fields(data.get("limits", {}), optional=LIMITS)
@@ -83,7 +87,7 @@ def _validate_reserve(data, init):
 def _validate_launch(data, common):
     _fields(data, ("launch_id", "assignment", "stage", "requested"),
             ("parent", "agent", "estimate", "retry_reason", "card_id", "host_fingerprint",
-             "diff_id", "verification_complete", *common))
+             "diff_id", "verification_complete", "assignment_digest", *common))
     if data["stage"] not in ("coordinator", "worker", *CHECKS):
         raise ValueError("invalid launch stage")
     for key in ("launch_id", "assignment", "parent", "agent", "retry_reason"):
@@ -94,7 +98,7 @@ def _validate_launch(data, common):
         raise ValueError("verification_complete must be boolean")
     if ("diff_id" in data or "verification_complete" in data) and data["stage"] != "review":
         raise ValueError("review-only fields on another stage")
-    for name in ("card_id", "host_fingerprint", "diff_id"):
+    for name in ("card_id", "host_fingerprint", "diff_id", "assignment_digest"):
         if name in data and (not isinstance(data[name], str) or not re.fullmatch("[0-9a-f]{64}", data[name])):
             raise ValueError("expected a lowercase SHA-256 digest")
 
@@ -186,10 +190,11 @@ def _snapshot(launches, limits, holds):
             remaining = dict(holds)
         elif row["stage"] in CHECKS and row["stage"] in holds:
             remaining[row["stage"]] = holds[row["stage"]]
-        if row.get("verification_complete") and remaining.get("verification", {}).get("calls") == 0:
-            remaining.pop("verification")
-        if pending or row["status"] == "completed":
-            remaining.pop(row["stage"], None)
+        if not row.get("invalidated"):
+            if row.get("verification_complete") and remaining.get("verification", {}).get("calls") == 0:
+                remaining.pop("verification")
+            if pending or row["status"] == "completed":
+                remaining.pop(row["stage"], None)
         usage = {} if row["aggregate"] else row["usage"] or {}
         for key in COUNTERS:
             totals[key] += usage.get(key) or 0
@@ -271,8 +276,16 @@ def _admit(data, launches, limits, holds):
     if data.get("review_required") and data.get("stage") != "review" and (
             remaining.get("review", {}).get("calls") != 1 or not limits["max_concurrent"]):
         reasons.append("review_capacity_required")
-    if projected["available"]["calls"] < 0:
+    if data.get("review_required") and data.get("stage") != "review" and sum(
+            r["assignment"] == "review" for r in launches) > limits["max_retries"]:
+        reasons.append("review_retry_limit")
+    ceiling = min(limits["max_calls"], data.get("launch_limit", limits["max_calls"]))
+    if projected["available"]["calls"] < limits["max_calls"] - ceiling:
         reasons.append("call_limit")
+    if data.get("stage") == "review" and data.get("review_required"):
+        prior = _snapshot(launches, limits, holds)["remaining_holds"]
+        if prior.get("review", {}).get("calls") != 1:
+            reasons.append("review_not_reserved")
     for key in COSTS:
         if limits["max_" + key] is None:
             continue
@@ -365,15 +378,37 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
             holds = request.get("holds", saved.get("holds", {}))
             if policy and (saved["limits"] != limits or saved["holds"] != holds):
                 raise ValueError("task limits and holds are fixed by the first reservation")
+            # A refreshed card or an unbound verification call cannot widen a
+            # previously admitted host ceiling. Preserve the original policy.
+            ceiling = saved.get("launch_limit", limits["max_calls"])
             launches = [json.loads(record) for record, in db.execute("SELECT record FROM launches ORDER BY rowid")]
             if closed and operation not in ("status", "finish"):
                 reasons.append("task_closed")
             elif admission:
-                row, reasons = _admit(request, launches, limits, holds)
+                # A completed reviewer can request corrections. Invalidate its
+                # approval and restore holds without resetting spend or retries.
+                reopening = request.get("reopen_checks", False)
+                proposed = launches
+                if reopening:
+                    if not policy or not holds or any(r["status"] in ACTIVE for r in launches):
+                        raise ValueError("reopening checks requires an idle task with existing holds")
+                    proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
+                proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
+                row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                if (not policy and request.get("stage") == "review" and request.get("review_required")
+                        and "review_not_reserved" not in reasons):
+                    reasons.append("review_not_reserved")
                 if not reasons:
-                    if not policy:
-                        settings = json.dumps(dict(limits=limits, holds=holds))
-                        db.execute("INSERT INTO policy VALUES (1, ?)", (settings,))
+                    if reopening:
+                        for check in proposed:
+                            if check.get("invalidated"):
+                                db.execute("UPDATE launches SET record=? WHERE id=?",
+                                           (json.dumps(check), check["launch_id"]))
+                        launches = proposed
+                    if not policy or proposed_limit < ceiling:
+                        ceiling = proposed_limit
+                        settings = json.dumps(dict(limits=limits, holds=holds, launch_limit=ceiling))
+                        db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (settings,))
                     if row is not None:
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
@@ -396,7 +431,9 @@ def operate(state_root: Path, task: str, operation: str, request: dict) -> dict:
                 if row != launches[index]:
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
-            return dict(allowed=not reasons, stop_reasons=reasons, closed=closed,
-                        retained=not cleanup.get("remove"), **_snapshot(launches, limits, holds))
+            snapshot = _snapshot(launches, limits, holds)
+            snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
+            return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
+                        retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:
         raise ValueError("could not safely access the task ledger") from error
