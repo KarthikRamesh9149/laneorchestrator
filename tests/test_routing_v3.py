@@ -1,0 +1,135 @@
+import copy
+import unittest
+
+from laneorchestrator.routing import RouteFacts
+from laneorchestrator.workflow import plan, revalidate
+from tests.test_assignments import ACTIVE, CFG, CURRENT
+from tests.test_catalogue import MODELS
+
+BACK = "laneorchestrator-voltagent-backend-developer"
+FRONT = "laneorchestrator-voltagent-frontend-developer"
+REVIEW = "laneorchestrator-sol-reviewer"
+SESSION = dict(ACTIVE, session_id="s1", task="sample", writable=True, launches=3,
+               isolated_writes=True, independent=True, fresh_review=True, image_models=list(MODELS),
+               profiles={BACK: "neutral", FRONT: "neutral", REVIEW: "neutral"})
+PACKETS = [
+    dict(id="api", work="code", agent=BACK, paths=["src/api.py"], reason="Separate API owner",
+         checks=["check invalid filters"]),
+    dict(id="ui", work="small_ui", agent=FRONT, paths=["src/form.ts"], reason="Independent layout",
+         checks=["check clipping"]),
+]
+FACTS = RouteFacts("Add filters", True, True, 2, "normal")
+RISK = RouteFacts("Fix duplicate payments", True, True, 1, "high")
+
+
+def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
+    return plan(facts, session, models, packets or [], CFG, now=900)
+
+
+class RouteTests(unittest.TestCase):
+    def test_direct_work_and_readonly_need_no_extra_agents(self):
+        self.assertEqual(route()["execution"]["path"], "direct")
+        self.assertEqual(route(session={}, models={})["execution"]["path"], "direct")
+        for facts in [RouteFacts("Explain auth", True, True, 1, "high", read_only=True),
+                      RouteFacts("Find a failure", False, True, 1, "unknown")]:
+            result = route(facts, PACKETS)
+            self.assertEqual(result["execution"]["path"], "investigate")
+            self.assertFalse(result["assignments"])
+            self.assertFalse(result["verification"]["independent_review_required"])
+            self.assertEqual(result["verification"]["future_review"], facts.risk == "high")
+
+    def test_parallel_ownership_and_slot_reduction(self):
+        card = route(packets=PACKETS)
+        self.assertEqual(card["execution"]["path"], "parallel")
+        self.assertEqual([a["settings"]["model"] for a in card["assignments"]],
+                         ["gpt-6.2-sol", "gpt-6.1-terra"])
+        self.assertIn("integration", card["verification"]["checks"])
+        for settings, expected in [({"launches": 1}, "delegate"), ({"launches": 0}, "direct"),
+                                   ({"independent": False}, "direct"), ({"isolated_writes": False}, "direct")]:
+            result = route(packets=PACKETS, session=dict(SESSION, **settings))
+            self.assertEqual(result["execution"]["path"], expected)
+            self.assertEqual(len(result["owner_assignments"])+len(result["assignments"]), 2)
+        for alias in ["src", "SRC/API.PY", "src/api.py/nested"]:
+            result = route(packets=[PACKETS[0], dict(PACKETS[1], paths=[alias])])
+            self.assertEqual(result["execution"]["path"], "direct")
+        for unsafe in ["../x", "/x", "src/./x", "src\\x", ".git/config", "a/*"]:
+            with self.assertRaises(ValueError):
+                route(packets=[dict(PACKETS[0], paths=[unsafe])])
+
+    def test_budget_is_reserved_for_review_first(self):
+        for args in [dict(launches=0), dict(fresh_review=False), dict(profiles={}),
+                     dict(require_isolation=True), dict(writable=False)]:
+            result = route(RISK, session=dict(SESSION, **args))
+            self.assertEqual(result["execution"]["path"], "blocked")
+            self.assertFalse(result["assignments"])
+        result = route(RISK, [PACKETS[0]], session=dict(SESSION, launches=1))
+        self.assertEqual([a["stage"] for a in result["assignments"]], ["review"])
+        self.assertEqual(result["assignments"][0]["settings"], dict(CURRENT, effort="high"))
+        self.assertTrue(result["verification"]["independent_review_required"])
+        self.assertEqual(result["execution"]["path"], "direct")
+        self.assertTrue(result["execution"]["reserve_before_edit"])
+
+    def test_locks_profile_mismatches_and_no_cascading_modes(self):
+        for args in [dict(profiles={BACK: "pinned"}), dict(profiles={}), dict(depth=1),
+                     dict(active=dict(CURRENT, effort="ultra"))]:
+            self.assertEqual(route(packets=PACKETS[:1], session=dict(SESSION, **args))["assignments"], [])
+        locked = route(packets=PACKETS, session=dict(SESSION, adapt_model=False, adapt_effort=False))
+        self.assertTrue(all(a["settings"] == CURRENT for a in locked["assignments"]))
+        task = dict(PACKETS[0], work="deep")
+        with self.assertRaises(ValueError):
+            route(packets=[task])
+        self.assertEqual(route(packets=[dict(task, funded_hypothesis=True)])["assignments"][0]["settings"]["effort"], "max")
+        for key in ["adapt_model", "independent", "writable"]:
+            with self.assertRaises(ValueError):
+                route(session=dict(SESSION, **{key: 1}))
+
+    def test_risk_cannot_be_downgraded_by_a_packet(self):
+        result = route(RISK, [dict(PACKETS[0], work="repeat")])
+        self.assertEqual([a["stage"] for a in result["assignments"]], ["review"])
+        result = route(RouteFacts("Correct a heading and change authorization", True, True, 1, "low", "editorial"))
+        self.assertTrue(result["verification"]["independent_review_required"])
+        result = route(RouteFacts("Correct a heading in the security guide", True, True, 1, "low", "editorial"))
+        self.assertFalse(result["verification"]["independent_review_required"])
+
+    def test_freshness_config_and_host_binding(self):
+        card = route(packets=PACKETS)
+        self.assertEqual(revalidate(card, SESSION, MODELS, CFG, now=1199), card)
+        for key, value in [("session_id", "s2"), ("task", "another"), ("writable", False)]:
+            with self.assertRaises(ValueError):
+                revalidate(card, dict(SESSION, **{key: value}), MODELS, CFG, now=950)
+        for when in (899, 1201):
+            with self.assertRaises(ValueError):
+                revalidate(card, SESSION, MODELS, CFG, now=when)
+        with self.assertRaises(ValueError):
+            revalidate(card, SESSION, dict(MODELS, other=["high"]), CFG, now=940)
+        edited = copy.deepcopy(card)
+        edited["assignments"][0]["settings"]["model"] = "gpt-6.3-astra"
+        with self.assertRaises(ValueError):
+            revalidate(edited, SESSION, MODELS, CFG, now=940)
+
+    def test_advice_never_enables_modes(self):
+        for key, mode in (("long_running","persistent"), ("parallel_mode","ultra")):
+            session = dict(SESSION, **{key: True})
+            card = route(session=session)
+            self.assertEqual(card["mode_advice"]["mode"], mode)
+            self.assertFalse(card["mode_advice"]["activated"])
+            self.assertFalse(card["assignments"])
+            self.assertIsNone(route(session=dict(session, adapt_effort=False))["mode_advice"])
+
+    def test_frozen_300_review_contracts_and_investigation_scope(self):
+        from scripts.evaluate_astra import corpus
+        for case in corpus()[0]:
+            with self.subTest(case=case["id"]):
+                facts = RouteFacts(case["objective"], **case["facts"])
+                card = route(facts)
+                checks = card["verification"]
+                self.assertEqual(checks["future_review"] or checks["independent_review_required"],
+                                 case["expected"]["card_review"])
+                self.assertEqual(card["execution"]["path"] == "investigate",
+                                 case["expected"]["card_kind"] == "investigation")
+
+    def test_read_only_override_and_missing_capability(self):
+        with self.assertRaises(ValueError):
+            route(packets=[dict(PACKETS[0], override=dict(model="missing"))])
+        self.assertFalse(route(packets=PACKETS[1:], session=dict(SESSION, image_models=[]))["assignments"])
+        self.assertFalse(route(packets=[dict(PACKETS[0], agent="laneorchestrator-voltagent-debugger")])["assignments"])
