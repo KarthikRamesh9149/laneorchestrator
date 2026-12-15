@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from laneorchestrator.adaptive import validate_selection
-from laneorchestrator.catalogue import family_of, normalise_catalogue, resolve_family
+from laneorchestrator.catalogue import LEVELS, describe, family_of, normalise_catalogue, resolve_family
 from laneorchestrator.security import parse_json_object, read_regular_nofollow
 from laneorchestrator.usage import assess_usage
 from scripts.evaluate_astra import HOST as FROZEN_HOST
@@ -153,7 +153,7 @@ def _approved_pin(host, model, effort, families):
 
 
 def validate_fixed_baseline(model, effort, host=FROZEN_HOST):
-    if not _approved_pin(host, model, effort, ("terra", "astra")):
+    if effort not in LEVELS or not _approved_pin(host, model, effort, ("terra", "astra")):
         raise BenchmarkError("fixed model or effort is unsupported for Terra or Astra")
     return {"model": model, "reasoning_effort": effort}
 
@@ -165,8 +165,11 @@ def _report_fixed_baseline(report):
         return {"model": _required_model(FROZEN_HOST, "terra", FIXED_EFFORT), "reasoning_effort": FIXED_EFFORT}
     if not isinstance(baseline, dict) or set(baseline) != {"model", "reasoning_effort"}:
         raise BenchmarkError("saved fixed baseline is invalid")
-    return validate_fixed_baseline(baseline["model"], baseline["reasoning_effort"],
-                                   normalise_catalogue(report.get("host_models", FROZEN_HOST)))
+    # Summaries describe historical choices. Resume separately enforces today's worker levels.
+    host = normalise_catalogue(report.get("host_models", FROZEN_HOST))
+    if not _approved_pin(host, baseline["model"], baseline["reasoning_effort"], ("terra", "astra")):
+        raise BenchmarkError("saved fixed baseline is unsupported in its host catalogue")
+    return dict(baseline)
 
 
 def _resolve_fixed_baseline(args, prior=None, host=FROZEN_HOST):
@@ -227,10 +230,10 @@ def _remaining_execution_sequence(tasks, executions):
     return sequence[len(completed):]
 
 
-def _reverify_saved_execution(task, row, output, ledger_record):
-    expected_artifact = (output / "artifacts" / task["id"] / row["arm"]).resolve()
-    artifact = Path(row.get("artifact_directory", "")).resolve()
-    if artifact != expected_artifact or not artifact.is_dir() or artifact.is_symlink():
+def _reverify_saved_execution(task, row, output, ledger_record, *, legacy=False):
+    artifact = output / "artifacts" / task["id"] / row["arm"]
+    if (artifact.resolve() != output.resolve() / "artifacts" / task["id"] / row["arm"]
+            or Path(row.get("artifact_directory", "")).resolve() != artifact.resolve() or not artifact.is_dir()):
         raise BenchmarkError("saved execution artifact directory is invalid")
     allowed = set(task["editable_files"]) | {"changes.diff", "verification.txt", "final-response.txt"}
     if _workspace_inventory(artifact, allowed):
@@ -253,8 +256,12 @@ def _reverify_saved_execution(task, row, output, ledger_record):
             encoding="utf-8", errors="replace")[:20_000]:
         raise BenchmarkError("saved execution final response differs from call evidence")
     saved = row.get("verification", {})
-    if type(saved.get("task_passed")) is not bool:
+    if not isinstance(saved, dict) or type(saved.get("task_passed")) is not bool:
         raise BenchmarkError("saved execution lacks a verifier outcome")
+    # Only passing executions were resumable before source hashes were recorded.
+    legacy_pass = legacy and saved["task_passed"] and "source_hashes" not in saved
+    if not legacy_pass and not isinstance(saved.get("source_hashes"), dict):
+        raise BenchmarkError("saved execution requires source hashes")
     with tempfile.TemporaryDirectory(prefix="laneorchestrator-workflow-resume-check-") as temporary:
         root = Path(temporary)
         workspace = root / "work"
@@ -265,7 +272,7 @@ def _reverify_saved_execution(task, row, output, ledger_record):
                 raise BenchmarkError("saved execution source is missing, linked, or non-regular")
             shutil.copy2(source, workspace / relative)
         hashes = {relative: _sha256(workspace / relative) for relative in task["editable_files"]}
-        if hashes != saved.get("source_hashes", hashes):
+        if not legacy_pass and hashes != saved["source_hashes"]:
             raise BenchmarkError("saved execution source hashes differ")
         fresh = _verify_task(task, workspace, root / "verification", baseline)
     # Unexpected workspace nodes are not copied into the archived sources.
@@ -278,11 +285,12 @@ def _reverify_saved_execution(task, row, output, ledger_record):
 
 
 def _load_run_resume_evidence(output, tasks):
+    """Read checkpoint metadata without importing or executing any archived source."""
     report_path = output / "report.json"
     if not report_path.is_file() or report_path.is_symlink():
         raise BenchmarkError("run resume requires a regular prior report")
     prior_bytes = report_path.read_bytes()
-    prior = json.loads(prior_bytes)
+    prior = parse_json_object(prior_bytes.decode("utf-8"))
     if prior.get("status") != "budget_stopped":
         raise BenchmarkError("run resume requires a budget_stopped report")
     if prior.get("fixtures") != _fixture_evidence(tasks):
@@ -298,14 +306,7 @@ def _load_run_resume_evidence(output, tasks):
     if (prior.get("routing") or {}).get("decisions") != decisions:
         raise BenchmarkError("saved routing decisions differ from original router output")
     remaining = _remaining_execution_sequence(tasks, executions)
-    task_by_id = {task["id"]: task for task in tasks}
-    artifact_hashes = {}
-    for index, row in enumerate(executions, start=1):
-        task = task_by_id[row["task_id"]]
-        artifact_hashes[row["task_id"] + "/" + row["arm"]] = _reverify_saved_execution(
-            task, row, output, ledger["calls"][index],
-        )
-    return prior, ledger, payload, router_call, hashlib.sha256(prior_bytes).hexdigest(), remaining, artifact_hashes
+    return prior, ledger, payload, router_call, hashlib.sha256(prior_bytes).hexdigest(), remaining
 
 
 def _load_resume_evidence_from_ledger(output, record, prior):
@@ -344,6 +345,7 @@ def _load_resume_evidence_from_ledger(output, record, prior):
 
 def routing_prompt(tasks, calibration, host=FROZEN_HOST):
     public_calibration = {key: calibration[key] for key in ("id", "category", "objective", "context", "facts")}
+    workers = {model: entry["efforts"] for model, entry in describe(host).items() if entry["efforts"]}
     return (
         "Choose execution settings independently for these three small Python repository fixtures. "
         "Also decide the separate frozen read-only calibration packet; do not execute it. "
@@ -353,7 +355,7 @@ def routing_prompt(tasks, calibration, host=FROZEN_HOST):
         "supported model when justified. Mark independent_review only when consequences warrant a fresh review. "
         "For a read-only code review, task_kind must be review, action must be review, and Sol or Astra is preferred. "
         "Keep every reason under 60 words and give two or three concrete calibration output checks. Active host catalog: "
-        + json.dumps(host, sort_keys=True) + ". Tasks: "
+        + json.dumps(workers, sort_keys=True) + ". Tasks: "
         + json.dumps([_public_task(task) for task in tasks], sort_keys=True)
         + ". Calibration: " + json.dumps(public_calibration, sort_keys=True)
     )
@@ -366,7 +368,7 @@ ROUTING_SCHEMA = {
         "required": ["id", "task_kind", "model", "reasoning_effort", "independent_review", "reason"],
         "properties": {
             "id": {"type": "string"}, "task_kind": {"enum": ["small", "routine", "demanding"]},
-            "model": {"type": "string"}, "reasoning_effort": {"type": "string"},
+            "model": {"type": "string"}, "reasoning_effort": {"enum": list(LEVELS)},
             "independent_review": {"type": "boolean"}, "reason": {"type": "string"},
         },
     }}, "calibration": {
@@ -374,7 +376,7 @@ ROUTING_SCHEMA = {
         "required": ["id", "task_kind", "model", "reasoning_effort", "independent_review", "action", "reason", "output_checks"],
         "properties": {
             "id": {"type": "string"}, "task_kind": {"enum": ["review"]}, "model": {"type": "string"},
-            "reasoning_effort": {"type": "string"}, "independent_review": {"type": "boolean"},
+            "reasoning_effort": {"enum": list(LEVELS)}, "independent_review": {"type": "boolean"},
             "action": {"enum": ["review"]}, "reason": {"type": "string"},
             "output_checks": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "string"}},
         },
@@ -418,6 +420,8 @@ def validate_decisions(payload, tasks, host=FROZEN_HOST):
         fields = {"id", "task_kind", "model", "reasoning_effort", "independent_review", "reason"}
         if not isinstance(row, dict) or set(row) != fields or type(row["independent_review"]) is not bool:
             raise BenchmarkError("router decision has invalid fields: " + task["id"])
+        if row["reasoning_effort"] not in LEVELS:
+            raise BenchmarkError("router decision requires a worker reasoning level")
         selection = validate_selection(
             {key: row[key] for key in ("model", "reasoning_effort", "reason")},
             host, task_kind=row["task_kind"], preset="astra-adaptive",
@@ -440,7 +444,8 @@ def validate_calibration(row, calibration, host=FROZEN_HOST):
         raise BenchmarkError("invalid U006 calibration result")
     expected = calibration["expected"]
     # Preserve U006's authored Sol/Astra families across catalogue revisions.
-    if not _approved_pin(host, row["model"], row["reasoning_effort"], ("sol", "astra")):
+    if row["reasoning_effort"] not in LEVELS or not _approved_pin(
+            host, row["model"], row["reasoning_effort"], ("sol", "astra")):
         raise BenchmarkError("U006 calibration model differs from frozen rubric")
     for field, expected_key in (("task_kind", "task_kinds"), ("reasoning_effort", "efforts")):
         if row[field] not in expected[expected_key]:
@@ -536,7 +541,9 @@ def _communicate(command, prompt, timeout, cwd):
 
 
 def _run_call(codex, call_dir, call_id, packet, cwd, model, effort, prompt, timeout, ledger,
-              token_ceiling, schema=None, sandbox="workspace-write"):
+              token_ceiling, schema=None, sandbox="workspace-write", *, host=FROZEN_HOST):
+    if effort not in LEVELS or effort not in host.get(model, ()):
+        raise BenchmarkError("unsupported benchmark worker model or reasoning level")
     assessment = assess_usage(ledger, packet, max_calls=MAX_CALLS, max_retries=0,
                               max_tokens=token_ceiling)
     if not assessment["allowed"]:
@@ -681,10 +688,12 @@ def _verify_task(task, workspace, artifact_dir, baseline):
                     path.chmod(0o444)
             command = [sys.executable if part == "python" and index == 0 else part
                        for index, part in enumerate(task["test_command"])]
-            check_env = dict(os.environ)
-            check_env["PYTHONDONTWRITEBYTECODE"] = "1"
+            # The tests import candidate code. Keep credentials and Python startup
+            # configuration out of this process, both on initial grading and replay.
+            check_env = {"HOME": str(verifier), "PATH": os.defpath,
+                         "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
             check = subprocess.run(command, cwd=verifier, text=True, capture_output=True,
-                                   timeout=60, env=check_env)
+                                   timeout=60, env=check_env, stdin=subprocess.DEVNULL)
             check_returncode = check.returncode
             check_output = check.stdout + check.stderr
             tests_unchanged = verifier_test_hashes == {
@@ -923,7 +932,7 @@ def execute(args, tasks, calibration, host):
     remaining_sequence = _execution_sequence(tasks)
     saved_artifact_hashes = {}
     if resuming_run:
-        prior, ledger, routing_payload, routing_call, prior_report_sha256, remaining_sequence, saved_artifact_hashes = (
+        prior, ledger, routing_payload, routing_call, prior_report_sha256, remaining_sequence = (
             _load_run_resume_evidence(output, tasks)
         )
     elif resuming_routing:
@@ -932,6 +941,24 @@ def execute(args, tasks, calibration, host):
         ledger = {"schema_version": 1, "calls": []}
     settings = benchmark_settings(args, host, prior)
     fixed_baseline = settings["fixed_baseline"]
+    if resuming_run:
+        # Replay imports candidate code. Check that a live continuation is admissible first.
+        if not _valid_call(routing_call):
+            raise BenchmarkError("saved routing call failed or observed settings differed")
+        packet = "-".join(remaining_sequence[0]) if remaining_sequence else "combined-review"
+        admission = assess_usage(ledger, packet, max_calls=MAX_CALLS, max_retries=0,
+                                 max_tokens=args.max_observed_tokens)
+        if not admission["allowed"]:
+            raise BenchmarkError("cannot resume: " + ", ".join(admission["stop_reasons"]))
+        task_by_id = {task["id"]: task for task in tasks}
+        for index, row in enumerate(prior["executions"], start=1):
+            hashes = _reverify_saved_execution(
+                task_by_id[row["task_id"]], row, output, ledger["calls"][index],
+                legacy="host_models" not in prior,
+            )
+            saved_artifact_hashes[row["task_id"] + "/" + row["arm"]] = hashes
+            # Bind a reverified legacy pass for any subsequent budget stop.
+            row["verification"].setdefault("source_hashes", hashes)
     output.mkdir(parents=True, exist_ok=True)
     calls_dir = output / "calls"
     artifacts_dir = output / "artifacts"
@@ -984,7 +1011,7 @@ def execute(args, tasks, calibration, host):
                 routing_call = _run_call(
                     args.codex, calls_dir, "call-01-router", "router", scratch, settings["router"]["model"], ROUTER_EFFORT,
                     routing_prompt(tasks, calibration, host), args.timeout, ledger, args.max_observed_tokens,
-                    schema=ROUTING_SCHEMA, sandbox="read-only",
+                    schema=ROUTING_SCHEMA, sandbox="read-only", host=host,
                 )
                 report["live_calls"] = len(ledger["calls"])
                 routing_payload = _json_from_final(routing_call.pop("final_path"))
@@ -1018,7 +1045,7 @@ def execute(args, tasks, calibration, host):
                     call = _run_call(
                         args.codex, calls_dir, "call-{0:02d}-{1}-{2}".format(call_number, task["id"], arm),
                         task["id"] + "-" + arm, workspace, model, effort, task["prompt"], args.timeout,
-                        ledger, args.max_observed_tokens,
+                        ledger, args.max_observed_tokens, host=host,
                     )
                     call_number += 1
                     final_path = call.pop("final_path")
@@ -1054,7 +1081,7 @@ def execute(args, tasks, calibration, host):
                 review_call = _run_call(
                     args.codex, calls_dir, "call-{0:02d}-review".format(call_number), "combined-review",
                     review_workspace, settings["review"]["model"], REVIEW_EFFORT, prompt, args.timeout, ledger,
-                    args.max_observed_tokens, schema=REVIEW_SCHEMA, sandbox="read-only",
+                    args.max_observed_tokens, schema=REVIEW_SCHEMA, sandbox="read-only", host=host,
                 )
                 review_final = review_call.pop("final_path")
                 after = {path.relative_to(review_workspace).as_posix(): _sha256(path)
@@ -1108,7 +1135,7 @@ def main():
     parser.add_argument("--max-observed-tokens", type=int, default=DEFAULT_TOKEN_CEILING)
     parser.add_argument("--host-models", type=Path, help="Host catalogue JSON, required for live calls")
     parser.add_argument("--fixed-model", help="Exact supported Terra or Astra model ID")
-    parser.add_argument("--fixed-effort")
+    parser.add_argument("--fixed-effort", choices=LEVELS)
     parser.add_argument("--summarize", type=Path, help="Summarize saved evidence offline without changing it")
     args = parser.parse_args()
     tasks = load_tasks()

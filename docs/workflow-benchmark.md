@@ -118,7 +118,12 @@ The default command only validates the local corpus and prints the call plan:
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py
 ```
 
-A live run must be explicit and must write evidence outside the source checkout:
+A live run must be explicit and must write evidence outside the source checkout.
+Use a disposable, isolated environment for live grading and resumption. The
+external tests import candidate code. The verifier uses a minimal environment,
+but its process still has the operating system permissions of the user running it.
+Only resume checkpoints from a trusted source. For data-only analysis, use
+`--summarize`. Ultra and Persistent are unavailable as worker thinking levels.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
@@ -169,9 +174,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark_workflows.py \
 ```
 
 This mode accepts only a `budget_stopped` report whose calls form the exact
-router-plus-execution prefix. It validates event usage and the prior ledger,
-re-runs the external verifier against each saved source artifact and checks
-source hashes where available. A completed call whose checks failed remains
+router-plus-execution prefix. It validates event usage and the prior ledger.
+When the budget permits resumption, the harness checks earlier source hashes
+before running the external verifier on the saved code. Only successful
+historical checkpoints from before host snapshots can omit source hashes.
+All failures require exact hashes. A completed call whose checks failed remains
 a failed attempt. A different replay outcome blocks resume. The harness
 starts at the first missing arm. Cached input
 is already a subset of `input_tokens`, so the observed total counts input plus

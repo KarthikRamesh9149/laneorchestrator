@@ -11,10 +11,53 @@ import time
 import unittest
 from unittest import mock
 
+from laneorchestrator.catalogue import LEVELS
 from scripts import benchmark_workflows as workflow
 
 
 class WorkflowFixtureTests(unittest.TestCase):
+    def test_worker_options_exclude_coordinator_modes_even_when_advertised(self):
+        host = {"gpt-6.3-astra": ["high", "ultra", "persistent"],
+                "gpt-6.1-terra": ["medium"], "gpt-6.2-sol": ["high"],
+                "gpt-6-astra": ["ultra", "persistent"]}
+        prompt = workflow.routing_prompt(self.tasks, self.calibration, host)
+        choices = json.loads(prompt.split("Active host catalog: ")[1].split(". Tasks: ")[0])
+        self.assertEqual(choices, {"gpt-6.3-astra": ["high"], "gpt-6.1-terra": ["medium"],
+                                   "gpt-6.2-sol": ["high"]})
+        schema = workflow.ROUTING_SCHEMA["properties"]
+        for block in (schema["decisions"]["items"], schema["calibration"]):
+            self.assertEqual(block["properties"]["reasoning_effort"]["enum"], list(LEVELS))
+        for effort in ("ultra", "persistent", "max"):
+            with self.subTest(effort=effort):
+                model = "gpt-6.3-astra"
+                args = argparse.Namespace(fixed_model=model, fixed_effort=effort)
+                with self.assertRaises(workflow.BenchmarkError):
+                    workflow.benchmark_settings(args, host)
+                payload = {"decisions": [
+                    dict(id=task["id"], task_kind="demanding", model=model, reasoning_effort=effort,
+                         independent_review=True, reason="Requires judgement.") for task in self.tasks
+                ], "calibration": {}}
+                with self.assertRaises(ValueError):
+                    workflow.validate_decisions(payload, self.tasks, host)
+                ledger = {"schema_version": 1, "calls": []}
+                with mock.patch.object(workflow, "_communicate") as dispatch, \
+                        self.assertRaises(workflow.BenchmarkError):
+                    workflow._run_call(None, None, "call", "packet", None, model, effort,
+                                       "prompt", 30, ledger, 250_000, host=host)
+                dispatch.assert_not_called()
+                self.assertEqual(ledger["calls"], [])
+
+    def test_historical_modes_are_reportable_but_not_resumable(self):
+        args = argparse.Namespace(fixed_model=None, fixed_effort=None)
+        for mode in ("ultra", "persistent"):
+            with self.subTest(mode=mode):
+                host = {"gpt-6-astra": ["high", mode], "gpt-5.6-sol": ["high"]}
+                baseline = {"model": "gpt-6-astra", "reasoning_effort": mode}
+                report = {"host_models": host, "fixed_baseline": baseline}
+                self.assertEqual(workflow.summarize_report(self.tasks, report)["fixed_baseline"], baseline)
+                with self.assertRaises(workflow.BenchmarkError):
+                    workflow.benchmark_settings(args, host, report)
+
     def test_current_catalogue_resolves_all_settings_and_keeps_explicit_pin(self):
         host = {"gpt-6.3-astra": ["high"], "gpt-6-astra": ["high"],
                 "gpt-6.1-terra": ["medium"], "gpt-6.2-sol": ["high"]}
@@ -161,6 +204,9 @@ class WorkflowFixtureTests(unittest.TestCase):
         task = next(task for task in self.tasks if task["category"] == "bug")
         original_hashes = dict(task["test_hashes"])
         fixed = '''import json
+import os
+if "BENCHMARK_PRIVATE_SENTINEL" in os.environ:
+    raise AssertionError("verifier inherited private environment")
 class DuplicateJSONKeyError(ValueError):
     pass
 def _unique(pairs):
@@ -181,7 +227,8 @@ def parse_json_object(data):
             workspace, artifact = root / "work", root / "artifact"
             baseline = workflow._prepare_workspace(task, workspace)
             (workspace / "json_guard.py").write_text(fixed, encoding="utf-8")
-            result = workflow._verify_task(task, workspace, artifact, baseline)
+            with mock.patch.dict("os.environ", {"BENCHMARK_PRIVATE_SENTINEL": "sentinel"}):
+                result = workflow._verify_task(task, workspace, artifact, baseline)
             self.assertTrue(result["task_passed"])
             self.assertTrue(result["external_tests_unchanged"])
             self.assertTrue((artifact / "changes.diff").read_text(encoding="utf-8"))
@@ -294,9 +341,56 @@ class WorkflowExecutionSafetyTests(unittest.TestCase):
             self.assertEqual(hashes, baseline)
             self.assertEqual(row, prior)
             self.assertEqual(workflow._remaining_execution_sequence([task], [row]), [(task["id"], "fixed")])
+            for bad_hashes in (None, {}, {**hashes, "extra.py": "0" * 64}):
+                unbound = copy.deepcopy(row)
+                if bad_hashes is None:
+                    del unbound["verification"]["source_hashes"]
+                else:
+                    unbound["verification"]["source_hashes"] = bad_hashes
+                with self.subTest(hashes=bad_hashes), mock.patch.object(workflow, "_verify_task") as verifier, \
+                        self.assertRaisesRegex(workflow.BenchmarkError, "source hashes"):
+                    workflow._reverify_saved_execution(task, unbound, root, record, legacy=True)
+                verifier.assert_not_called()
             (artifact / task["editable_files"][0]).write_text("changed = True\n", encoding="utf-8")
-            with self.assertRaises(workflow.BenchmarkError):
+            with mock.patch.object(workflow, "_verify_task") as verifier, \
+                    self.assertRaisesRegex(workflow.BenchmarkError, "source hashes"):
                 workflow._reverify_saved_execution(task, row, root, record)
+            verifier.assert_not_called()
+
+    def test_archived_success_remains_readable_offline_without_replay(self):
+        checkpoint = workflow.ROOT / "reports" / "astra-030-workflow-checkpoint.json"
+        with mock.patch.object(workflow, "_verify_task") as verify, \
+                mock.patch.object(workflow, "_run_call") as dispatch:
+            summary = workflow.summarize_report(workflow.load_tasks(), json.loads(checkpoint.read_text()))
+        self.assertEqual(summary["counts"]["adaptive"]["external_test_passes"], 1)
+        self.assertEqual(summary["fixed_baseline"], {"model": "gpt-5.6-terra", "reasoning_effort": "medium"})
+        verify.assert_not_called()
+        dispatch.assert_not_called()
+
+    def test_exhausted_checkpoint_stops_before_importing_archived_sources(self):
+        checkpoint = workflow.ROOT / "reports" / "astra-030-workflow-checkpoint.json"
+        report = json.loads(checkpoint.read_text())
+        router = report["routing"]
+        payload = {"calibration": router["calibration"]["decision"], "decisions": [
+            {key: value for key, value in row.items() if key != "authored_rubric"}
+            for row in router["decisions"]]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "report.json").write_bytes(checkpoint.read_bytes())
+            calls = root / "calls"
+            calls.mkdir()
+            (calls / "call-01-router-final.json").write_text(json.dumps(payload))
+            event = {"type": "turn.completed", "usage": router["call"]["usage"]}
+            (calls / "call-01-router-events.jsonl").write_text(json.dumps(event))
+            args = argparse.Namespace(output=root, resume_run=root, resume_routing=None,
+                                      fixed_model=None, fixed_effort=None, max_observed_tokens=250_000)
+            with mock.patch.object(workflow, "_reverify_saved_execution") as replay, \
+                    mock.patch.object(workflow, "_run_call") as dispatch, \
+                    self.assertRaisesRegex(workflow.BenchmarkError, "observed_token_limit_reached"):
+                workflow.execute(args, workflow.load_tasks(), workflow.load_calibration(), workflow.FROZEN_HOST)
+            replay.assert_not_called()
+            dispatch.assert_not_called()
+            self.assertEqual((root / "report.json").read_bytes(), checkpoint.read_bytes())
 
     def test_unknown_usage_in_any_turn_survives_later_complete_events(self):
         events = [{"type": "turn.completed"}, {"type": "turn.completed", "usage": {
