@@ -884,7 +884,7 @@ def _inspect_profiles_readonly(
             receipt_invalid = True
     if receipt_invalid:
         for name in PROFILE_NAMES:
-            if statuses.get(name) not in ("missing", "bad_mode", "unsafe"):
+            if statuses.get(name) not in ("bad_mode", "unsafe"):
                 statuses[name] = "invalid_receipt"
         return statuses, None
 
@@ -1080,13 +1080,23 @@ def _receipt_summary(receipt: Optional[Mapping[str, object]]) -> Optional[Mappin
     }
 
 
-def run_status(state_root: Path, agents_root: Path) -> CommandResult:
+def run_status(state_root: Path, agents_root: Path, *, essential: bool = False) -> CommandResult:
     """Return a shorter read-only summary without creating state or locks."""
 
     config, _config_status = _load_config_readonly(state_root)
     config_diagnostic, path_diagnostic = check_config_and_paths(state_root, agents_root)
     statuses, receipt = _inspect_profiles_readonly(config, state_root, agents_root)
     profile_diagnostic = _installed_profiles_diagnostic(statuses)
+    optional_absent = (
+        essential and set(statuses) == set(PROFILE_NAMES) and set(statuses.values()) == {"missing"}
+        and (receipt is None or all(p["operation"] == "uninstall" for p in receipt["profiles"]))
+    )
+    if optional_absent:
+        profile_diagnostic = Diagnostic(
+            "INSTALLED_PROFILES", Level.PASS,
+            "Optional control profiles are absent. Direct work uses the active session.",
+            {"profiles": dict(statuses)},
+        )
     if config is None:
         effective_roles: Mapping[str, object] = {}
         config_source = "invalid"
@@ -1115,6 +1125,11 @@ def run_status(state_root: Path, agents_root: Path) -> CommandResult:
         },
         "latest_receipt": _receipt_summary(receipt),
     }
+    if essential:
+        data["scope"] = "essential"
+        if optional_absent:
+            data["effective_roles"] = {}
+            data["fallback_policy"] = {}
     return command_result(
         "status",
         data=data,

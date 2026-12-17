@@ -13,6 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
+    def test_status_for_first_run_reports_no_active_roles(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            status = self.run_module_with_home(Path(home).resolve(), "status", "--essential", "--json")
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertEqual(json.loads(status.stdout)["data"]["effective_roles"], {})
+            self.assertEqual(list(Path(home).iterdir()), [])
+
     def run_module(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-m", "laneorchestrator", *args],

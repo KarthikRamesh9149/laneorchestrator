@@ -12,6 +12,40 @@ from tests.test_doctor import PROFILE_NAMES, _profile_fixture, _tree_snapshot
 
 
 class StatusContractTests(unittest.TestCase):
+    def test_essential_status_skips_only_absent_optional_controls(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            state, agents = root / "state", root / "agents"
+            result = run_status(state, agents, essential=True)
+            self.assertTrue(result.ok)
+            self.assertFalse(state.exists() or agents.exists())
+            self.assertEqual(result.data["effective_roles"], {})
+            self.assertEqual(result.data["scope"], "essential")
+            self.assertEqual(result.diagnostics[-1].level, Level.PASS)
+            state.mkdir(mode=0o700)
+            receipt = state / "receipts.json"
+            receipt.write_bytes(b"broken")
+            receipt.chmod(0o600)
+            self.assertFalse(run_status(state, agents, essential=True).ok)
+            receipt.unlink()
+            agents.mkdir(mode=0o700)
+            (agents / PROFILE_NAMES[0]).write_bytes(b"custom")
+            self.assertFalse(run_status(state, agents, essential=True).ok)
+
+    def test_essential_status_distinguishes_active_receipt_from_uninstalled(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            _repo, state, agents, _env = _profile_fixture(Path(temp))
+            self.assertTrue(run_status(state, agents, essential=True).ok)
+            for name in PROFILE_NAMES:
+                (agents / name).unlink()
+            self.assertFalse(run_status(state, agents, essential=True).ok)
+            receipt = state / "receipts.json"
+            payload = json.loads(receipt.read_bytes())
+            for profile in payload["profiles"]:
+                profile["operation"] = "uninstall"
+            receipt.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertTrue(run_status(state, agents, essential=True).ok)
+
     def test_status_reports_the_required_read_only_summary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

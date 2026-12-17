@@ -18,7 +18,7 @@ Run each command with the same interpreter and environment. Pass the actual scri
 ```sh
 python3 -IB "<skill>/scripts/onboard.py" version --json
 python3 -IB "<skill>/scripts/onboard.py" doctor --essential --json
-python3 -IB "<skill>/scripts/onboard.py" status --json
+python3 -IB "<skill>/scripts/onboard.py" status --essential --json
 python3 -IB "<skill>/scripts/onboard.py" activate status --project "<absolute-project>" --json
 ```
 

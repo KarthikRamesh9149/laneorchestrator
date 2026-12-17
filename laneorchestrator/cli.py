@@ -105,7 +105,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     _subparser(commands, "doctor").add_argument(
         "--essential", action="store_true", help="Check direct local use without probing the CLI or global agents")
-    _subparser(commands, "status")
+    _subparser(commands, "status").add_argument(
+        "--essential", action="store_true", help="Allow an intentionally empty set of optional control profiles")
     _subparser(commands, "version")
     _subparser(commands, "setup")
     add_activation_arguments(_subparser(commands, "activate"), _subparser, _Parser)
@@ -246,7 +247,7 @@ def handle_doctor(args: argparse.Namespace) -> CommandResult:
 
 def handle_status(args: argparse.Namespace) -> CommandResult:
     _home, state, agents = _runtime_paths()
-    return run_status(state, agents)
+    return run_status(state, agents, essential=args.essential)
 
 
 def handle_setup(args: argparse.Namespace) -> CommandResult:

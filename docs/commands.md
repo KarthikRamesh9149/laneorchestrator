@@ -9,7 +9,7 @@ python3 -m laneorchestrator version --json
 python3 -m laneorchestrator doctor --essential --json
 ```
 
-The Essential check covers the interpreter, platform, bundled files, paths, configuration and discovery. It skips the CLI version probe and global agent checks. Use `status --json` and `activate status --json` to inspect existing controls and specialists separately.
+The Essential check covers the interpreter, platform, bundled files, paths, configuration and discovery. It skips the CLI version probe and global agent checks. Use `status --essential --json` and `activate status --json` to inspect existing controls and specialists separately.
 
 ## Optional specialist activation
 
@@ -67,7 +67,7 @@ A worker or reviewer reservation returns `reserved_for_dispatch` on success. The
 | --- | --- |
 | `version --json` | Report package, manifest and envelope versions. |
 | `doctor --json` | Include the original CLI and global control readiness checks. |
-| `status --json` | Inspect effective configuration, control profiles and receipts. |
+| `status [--essential] --json` | Inspect configuration, controls and receipts. The default checks full control readiness. Essential accepts a clean installation with no controls. |
 | `voltagent inventory --json`, `voltagent status --json` | Inspect the pinned bundle or its installation state. |
 | `catalog --query TEXT [--cwd PATH] [--context TEXT] [--skills-root PATH] [--agents-root PATH] [--no-default-roots] [--top-skills N] [--top-agents N] [--unscoped-high-risk]` | Return bounded capability suggestions. |
 | `benchmark --json` | Evaluate the committed routing and capability corpora from a source checkout. |

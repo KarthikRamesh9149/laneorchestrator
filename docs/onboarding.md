@@ -15,7 +15,7 @@ The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](
 | `version --json` | Compare the package and installed manifest versions. |
 | `doctor --essential --json` | Inspect Python, platform, package and state without probing the CLI or requiring global profiles. |
 | `doctor --json` | For legacy control installations, also check the Codex CLI and installed control profiles. |
-| `status --json` | Check existing controls, configuration and receipts. Missing optional controls alone need no installation. |
+| `status --essential --json` | Check configuration and existing controls. A fresh install or recorded uninstall can have no control profiles. Investigate broken receipts, partial installs and unsafe paths before activation. |
 | `activate status --project "<absolute-project>" --json` | Inspect the proposed destination, current, legacy and conflicting IDs, available groups and recommended IDs. |
 | `policy --host-models "<trusted-catalogue-file>" --json` | Check only capabilities supplied by the host. Leave unknown settings unverified if no catalogue is available. |
 
