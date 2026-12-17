@@ -6,11 +6,13 @@ The managed profiles omit `model` and `model_reasoning_effort`. Codex applies th
 
 Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
 
+Use a separate assignment when it has a specific benefit, such as checking a failure independently or sharing work across disjoint components. If a scoped implementation is already understood and verifiable, keep it with the owner. Do not start a worker just to change the model. Preserve requested delegation and mandatory review.
+
 The coordinator alone dispatches. Preserve any stricter user or host limit.
 Default to eight controlled launches, two concurrent children and one corrective
 attempt per assignment. A second retry needs explicit configuration, available
 budget and a new hypothesis. Use isolated workspaces and disjoint paths for
-parallel writers. Sequence work when an interface or ownership changes. Give a
+parallel writers. A profile name or disjoint file list cannot provide isolation. When workers share a writable sandbox, use sequential edits. For independent investigation, require host-enforced read-only access when requested and let the owner integrate. Authenticate the writer using reliable host evidence. An absent file-change event cannot prove that no shell edit took place. Sequence work when an interface or ownership changes. Give a
 worker the smallest sufficient packet, aiming for 600 words and a 200-word
 result. Preserve all binding instructions, checks and unresolved issues.
 

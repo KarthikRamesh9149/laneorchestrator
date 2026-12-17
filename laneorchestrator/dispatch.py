@@ -13,9 +13,9 @@ _DIFF = re.compile(r"[0-9a-f]{64}")
 def _worker_brief(row, verification):
     """Project one reserved worker's scope. Keep routing and review with the owner."""
     guidance = (
-        "Already routed. No delegation. Reuse supplied context. "
-        "Check boundary and failure cases. Where tools are permitted, batch missing reads. "
-        "Edit, inspect and verify in sequence. Expand for required checks. Return blockers on changed risk or scope."
+        "Already routed. No delegation. Reuse context and batch missing reads if permitted. "
+        "Preserve existing contracts. Check boundary values and failures. Edit and verify in sequence. "
+        "Return blockers on changed risk, scope or missing required checks."
         if row["write"] else
         "Already routed. Read only. Do not reroute or delegate. Batch scoped reads. "
         "Report evidence and gaps. Return blockers on new risks or scope changes."
