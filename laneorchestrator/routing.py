@@ -115,13 +115,18 @@ def high_risk_signals(objective: str) -> List[str]:
     return sorted(term for term in HIGH_RISK_TERMS | HIGH_RISK_PHRASES if contains_term(normalized, term))
 
 
+def _visible_text(objective: str) -> str:
+    """Preserve case until code identifier boundaries have been inspected."""
+    return ''.join(char for char in unicodedata.normalize('NFKC', objective)
+                   if unicodedata.category(char) != 'Cf')
+
+
 def _adaptive_text(objective: str) -> str:
     """Normalize the same visible text for both risk and scope backstops."""
     # Detect compatibility-width text, invisible format characters and common
     # Latin/Cyrillic lookalikes without treating every non-English task as risky.
     # This is a lexical backstop, not a substitute for Astra's semantic review.
-    visible = ''.join(char for char in unicodedata.normalize('NFKC', objective).casefold()
-                      if unicodedata.category(char) != 'Cf')
+    visible = _visible_text(objective).casefold()
     visible = visible.translate(str.maketrans({
         'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y',
         'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'ԁ': 'd',
@@ -144,20 +149,111 @@ _RESTORE_NUMERIC_SIGN = re.compile(
 )
 
 
+_WORKFLOW_SIGNALS = frozenset({
+    "access rules", "access rule", "privacy controls", "privacy settings", "account balance",
+    "account balances", "personal information", "stream recovery", "checkpoint recovery",
+    "failover", "data loss", "data corruption", "irreversible", "truncate", "drop table",
+    "drop column", "drop index", "wipe", "erase records", "erase data", "remove records",
+    "access tokens", "refresh token", "refresh tokens", "passkey", "passkeys", "role checks",
+    "grant access", "allow all", "deny to allow", "cross account", "cross workspace",
+    "another workspace", "other users data", "another user s data", "multi tenant",
+    "single sign on", "signing keys", "api keys", "private keys", "passwords", "sessions",
+    "payout", "payouts", "chargeback", "double charge", "duplicate charges", "charge twice",
+    "bank account", "card details", "transfer funds", "exactly once", "idempotent",
+    "race conditions", "backfills", "migrations", "rollbacks", "webhooks",
+})
+_IDENTIFIER_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+# A session that constrains model choice is a host setting. Checking a prior
+# routing decision after authority is lost does not change any permissions.
+# Keep both exceptions narrow and preserve all other signals in the request.
+_HOST_SESSION = re.compile(
+    r"\b(?:under|within|in|using) (?:(?:a|the|my|this) )?(?:(?:active|current|codex|host) )?"
+    r"session with (?:(?:an?|the) )?(?:(?:explicit|existing|fixed) )?"
+    r"(?:reasoning effort|thinking level|model|effort) (?:lock|denial|restriction|constraint)$"
+)
+_ACCESS_CONTEXT = re.compile(
+    r"\b(?:access|accounts?|admins?|cookie|guests?|identit(?:y|ies)|privileges?|roles?|tokens?|users?)\b"
+)
+_RECHECK_CARD = re.compile(
+    r"(?:please )?(?:reopen|recheck|revalidate|reassess|inspect|verify|replay) "
+    r"(?:(?:a|the|my|this) )?(?:(?:previous|existing|saved|stale) )?"
+    r"(?:task|routing|route|worker|dispatch) (?:card|decision|reservation) "
+    r"(?:after|when|once) (?:the )?(?:user|host|owner|operator) (?:has )?"
+    r"(?:revoked|withdrew|denied|removed) (?:write|edit|dispatch) permission"
+)
+
+
 def workflow_risk_signals(objective: str) -> List[str]:
-    """Exempt only one arithmetic sign operation in the rounding clause."""
+    """Inspect prose and common code identifiers, preserving v1 and v2 policy."""
     visible = _adaptive_text(objective)
-    signals = high_risk_signals(visible)
+    split = _adaptive_text(_IDENTIFIER_BOUNDARY.sub(" ", _visible_text(objective)))
+    signals = set(high_risk_signals(visible))
+    if split != visible:
+        signals.update(high_risk_signals(split))
     normalized = normalize(visible)
-    for phrase in ("stream recovery", "checkpoint recovery"):
-        if contains_term(normalized, phrase):
-            signals.append(phrase)
+    identifiers = normalize(split)
+    for text in {normalized, identifiers}:
+        signals.update(term for term in _WORKFLOW_SIGNALS if contains_term(text, term))
+    if visible.isascii():
+        if ("session" in signals and normalized.split().count("session") == 1
+                and identifiers.split().count("session") == 1 and _HOST_SESSION.search(normalized)
+                and not _ACCESS_CONTEXT.search(identifiers)):
+            signals.remove("session")
+        if "permission" in signals and _RECHECK_CARD.fullmatch(normalized):
+            signals.remove("permission")
     # A second restore, a file extension or a different clause is ambiguous.
     # Never remove a signal by globally replacing text in the objective.
     if ("restore" in signals and normalized.split().count("restore") == 1
+            and identifiers.split().count("restore") == 1
             and _RESTORE_NUMERIC_SIGN.search(visible)):
         signals.remove("restore")
     return sorted(signals)
+
+
+def workflow_editorial_target(objective: str) -> bool:
+    """Limit risk-topic discounts to a single inspected wording task.
+
+    A heading plus a second change, or instructions in a script we cannot
+    recognise, are insufficient evidence to lower the review requirement.
+    """
+    visible = _adaptive_text(objective)
+    if not visible.isascii() or any(c in visible for c in ";&+|/\n"):
+        return False
+    words = normalize(visible).split()
+    actions = {"fix", "correct", "rename", "update", "add"}
+    targets = {"typo", "spelling", "heading", "caption", "sentence", "wording", "comment",
+               "description", "reference", "glossary", "punctuation"}
+    if ("and" in words or sum(w in actions for w in words) != 1
+            or not set(words) & targets):
+        return False
+    if has_editorial_target(visible):
+        return True
+    # Additional named topics require both an exact text target and a document.
+    # Never erase a sensitive word and reassess a different clause.
+    topics = {"payment", "payments", "login", "deployment", "auth", "billing", "refund", "refunds"}
+    documents = {"documentation", "guide", "readme", "glossary", "docs"}
+    return (bool(set(words) & documents)
+            and set(words) <= topics | targets | documents | {
+                "correct", "fix", "rename", "update", "a", "an", "one", "the", "in", "of", "for",
+                "about", "please", "misspelled", "misleading", "stale", "md",
+            })
+
+
+def workflow_scope_uncertain(objective: str) -> bool:
+    """Obvious missing targets and explicit read-only constraints trump write hints."""
+    visible = _adaptive_text(objective)
+    words = normalize(visible).removeprefix("please ")
+    if words in {"fix it", "fix this", "fix everything", "make it better", "do it", "do the thing",
+                 "improve things", "handle it", "fix stuff", "make it work", "do whatever is needed",
+                 "review only"}:
+        return True
+    # An imperative at a clause boundary is different from a quoted UI label
+    # or an object such as "edit the plan only".
+    return bool(re.search(
+        r"(?:^|[.!?,;:\n]|\b(?:but|and)\b)\s*(?:please\s+)?(?:no edits|do not edit|don['’]t edit|"
+        r"do not change any files|without editing|do not modify files|read[ -]only investigation|"
+        r"investigate only|plan only|do not implement|don['’]t implement)\b", visible))
 
 
 def has_editorial_target(objective: str) -> bool:

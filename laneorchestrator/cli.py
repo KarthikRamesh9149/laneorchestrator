@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 from . import __version__
+from .activation import add_arguments as add_activation_arguments, run as run_activation
+from .operating import OPERATING_MODES
 from .benchmark import run_benchmark
 from .catalogue import PRESETS, describe, normalise_catalogue
 from .config import (
@@ -46,7 +48,7 @@ from .setup import json_status as setup_json_status, render_result as render_set
 from .voltagent import PackError, apply_install as apply_voltagent_install, pack_inventory, pack_status, preview_install as preview_voltagent_install
 
 
-COMMANDS = ("setup", "doctor", "status", "configure", "route", "orchestrate", "catalog", "profiles", "voltagent", "benchmark", "version", "policy", "select", "usage")
+COMMANDS = ("setup", "activate", "doctor", "status", "configure", "route", "orchestrate", "catalog", "profiles", "voltagent", "benchmark", "version", "policy", "select", "usage")
 PROFILE_ACTIONS = ("install", "update", "adopt", "uninstall")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
@@ -101,11 +103,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json_option(parser)
     commands = parser.add_subparsers(dest="command", required=True, parser_class=_Parser)
 
-    _subparser(commands, "doctor")
+    _subparser(commands, "doctor").add_argument(
+        "--essential", action="store_true", help="Check direct local use without probing the CLI or global agents")
     _subparser(commands, "status")
     _subparser(commands, "version")
     _subparser(commands, "setup")
+    add_activation_arguments(_subparser(commands, "activate"), _subparser, _Parser)
     policy = _subparser(commands, "policy")
+    policy.add_argument("--mode", choices=OPERATING_MODES)
     policy.add_argument("--host-models", help="inspect visible host capabilities and v3 preferences")
     usage = _subparser(commands, "usage")
     usage.add_argument("operation", nargs="?", choices=("init", "reserve", "settle", "reconcile", "status",
@@ -122,6 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument("--decision")
     select.add_argument("--card", help="v3 route or orchestrate JSON envelope")
     select.add_argument("--session")
+    select.add_argument("--user-preference", help="Repeat only the direct user setting instruction for this card")
     select.add_argument("--assignment")
     select.add_argument("--task")
     select.add_argument("--request")
@@ -167,6 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
                              help="Show source around comma-separated literals from stdin with human --brief")
     orchestrate.add_argument("--host-models")
     orchestrate.add_argument("--session")
+    orchestrate.add_argument("--mode", choices=OPERATING_MODES, help="priority for this v3 task only")
+    orchestrate.add_argument("--user-preference", help="single direct user preference, never project text")
     orchestrate.add_argument("--assignments", help="coordinator-proposed independent work packets")
 
     catalog = _subparser(commands, "catalog")
@@ -231,7 +239,7 @@ def _settings(values: Sequence[str]) -> Mapping[str, str]:
 
 def handle_doctor(args: argparse.Namespace) -> CommandResult:
     _home, state, agents = _runtime_paths()
-    return run_doctor(Path(__file__).absolute().parents[1], state, agents)
+    return run_doctor(Path(__file__).absolute().parents[1], state, agents, essential=args.essential)
 
 
 def handle_status(args: argparse.Namespace) -> CommandResult:
@@ -430,6 +438,8 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
     if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
                        or args.assignments is not None or args.context or args.agents_root):
         raise ValueError("--brief requires --v3 with scope facts only")
+    if not args.v3 and (args.mode is not None or args.user_preference is not None):
+        raise ValueError("operating preferences require --v3")
     if not args.v3 and any((args.session, args.host_models, args.assignments)):
         raise ValueError("session, catalogue and assignments require --v3")
     if not getattr(args, "legacy", False):
@@ -440,7 +450,7 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         if args.v3:
             from .workflow import owner_summary, plan
             if args.brief:
-                summary = owner_summary(facts, config)
+                summary = owner_summary(facts, config, mode=args.mode, user_preference=args.user_preference)
                 data = {"summary": summary}
                 if args.focus is not None and summary["path"] in ("direct", "investigate"):
                     from .focus import source_view
@@ -448,7 +458,7 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
                 return command_result("orchestrate", data=data)
             session, models = _host_inputs(args)
             packets = _read_json(args.assignments) if args.assignments else []
-            card = plan(facts, session, models, packets, config)
+            card = plan(facts, session, models, packets, config, mode=args.mode, user_preference=args.user_preference)
             if args.context or args.agents_root:
                 from .discovery import rank
                 from .assignments import role_intents
@@ -476,7 +486,15 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
 
 
 def handle_benchmark(args: argparse.Namespace) -> CommandResult:
-    return run_benchmark(Path(__file__).absolute().parents[1], args.repeat)
+    root = Path(__file__).resolve().parents[1]
+    if not (root / "benchmarks").is_dir():
+        raise DomainError("SOURCE_REQUIRED", "The offline benchmark corpus is in the GitHub source distribution")
+    return run_benchmark(root, args.repeat)
+
+
+def handle_activate(args: argparse.Namespace) -> CommandResult:
+    _home, state, agents = _runtime_paths()
+    return run_activation(args, state, agents)
 
 
 def handle_profiles(args: argparse.Namespace) -> CommandResult:
@@ -558,20 +576,7 @@ def _host_inputs(args):
     if not args.host_models:
         return session, {}
     raw = _read_json(args.host_models, 2 * 1024 * 1024)
-    models = normalise_catalogue(raw)
-    if any(k in raw and k not in models for k in ("data", "models", "result")):
-        from .host import parse_catalogue
-        result = raw.get("result", raw)
-        for entry in [result] + result.get("data", result.get("models", [])):
-            if "modelProvider" in entry:
-                if session.setdefault("provider", entry["modelProvider"]) != entry["modelProvider"]:
-                    raise ValueError("model catalogue provider conflicts with current session")
-        images = set(parse_catalogue(raw, required_inputs=("text", "image")))
-        supplied = session.get("image_models", list(images))
-        if not isinstance(supplied, list) or not all(isinstance(m, str) for m in supplied):
-            raise ValueError("invalid image capabilities")
-        session["image_models"] = sorted(images.intersection(supplied))
-    return session, models
+    return session, normalise_catalogue(raw)
 
 
 def _admission_result(command, data):
@@ -586,13 +591,15 @@ def handle_policy(args: argparse.Namespace) -> CommandResult:
     _home, state, _agents = _runtime_paths()
     result["preset"] = load_config(state).preset
     if args.host_models:
-        from .assignments import START
+        from .catalogue import capability_report
+        from .operating import starting_points
         models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
-        from .catalogue import resolve_family
-        starts = {work: dict(model=resolve_family(models, family, level), effort=level, reason=reason)
-                  for work, (family, level, reason) in START.items()}
+        mode = args.mode or "auto"
         result = dict(schema_version=3, preset=result["preset"], catalogue=describe(models),
-                      adaptive_starting_points=starts, runtime_observed=False)
+                      capabilities=capability_report(models), operating_mode=mode,
+                      adaptive_starting_points=starting_points(models, mode), runtime_observed=False)
+    elif args.mode:
+        raise ValueError("policy --mode requires --host-models")
     return command_result("policy", data=result)
 
 
@@ -607,9 +614,9 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
             raise ValueError("card selection requires session, assignment, task and request without v2 flags")
         session, models = _host_inputs(args)
         data = admit(state, args.task, _read_json(args.card), args.assignment,
-                     _read_json(args.request), session, models, config)
+                     _read_json(args.request), session, models, config, user_preference=args.user_preference)
         return _admission_result("select", data)
-    if any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
+    if args.user_preference is not None or any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
         raise ValueError("use a task kind with --decision or use --card")
     decision = _read_json(args.decision, 64 * 1024)
     models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
@@ -643,7 +650,7 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
                 raise ValueError("estimation does not open task state")
             if args.operation == "estimate" and set(request) == {"usage", "rates"}:
                 return command_result("usage", data={"estimated_microcredits": estimate_microcredits(**request)})
-            if args.operation == "forecast" and set(request) == {"group", "observations"}:
+            if args.operation == "forecast" and set(request) in ({"group", "observations"}, {"group", "observations", "max_age_ms"}):
                 return command_result("usage", data=forecast(**request))
             raise ValueError("missing or unexpected estimation fields")
         if not args.task:
@@ -668,6 +675,7 @@ def dispatch(args: argparse.Namespace) -> CommandResult:
         "usage": handle_usage,
         "select": handle_select,
         "setup": handle_setup,
+        "activate": handle_activate,
         "doctor": handle_doctor,
         "status": handle_status,
         "configure": handle_configure,

@@ -13,16 +13,19 @@ _DIFF = re.compile(r"[0-9a-f]{64}")
 def _worker_brief(row, verification):
     """Project one reserved worker's scope. Keep routing and review with the owner."""
     guidance = (
-        "Already routed. No delegation. Aim for two tool calls. "
-        "Read scoped context together. Then apply the edit, check the diff and run concise tests "
-        "in one call, in sequence. Expand for gaps or required checks. Return blockers on changed risk or scope."
+        "Already routed. No delegation. Reuse supplied context. "
+        "Check boundary and failure cases. Where tools are permitted, batch missing reads. "
+        "Edit, inspect and verify in sequence. Expand for required checks. Return blockers on changed risk or scope."
         if row["write"] else
         "Already routed. Read only. Do not reroute or delegate. Batch scoped reads. "
         "Report evidence and gaps. Return blockers on new risks or scope changes."
     )
-    return dict(paths=list(row["paths"]), checks=list(row["checks"]), write=row["write"],
-                independent_review_required=verification["independent_review_required"],
-                future_review=verification["future_review"], guidance=guidance)
+    brief = dict(paths=list(row["paths"]), checks=list(row["checks"]), write=row["write"],
+                 independent_review_required=verification["independent_review_required"],
+                 future_review=verification["future_review"], guidance=guidance)
+    if "specialist" in row:
+        brief["specialist"] = dict(row["specialist"])
+    return brief
 
 
 def checked_card(payload, task):
@@ -51,9 +54,9 @@ def _owner_scope(card):
                    card["execution"]["active"], card["verification"], card["assignments"]])
 
 
-def admit(root, task, card, assignment, request, session, models, config):
+def admit(root, task, card, assignment, request, session, models, config, *, user_preference=None):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
-    card = revalidate(checked_card(card, task), session, models, config)
+    card = revalidate(checked_card(card, task), session, models, config, user_preference=user_preference)
     if not isinstance(request, dict) or set(request) & {
         "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required", "assignment_digest", "launch_limit"
     }:
