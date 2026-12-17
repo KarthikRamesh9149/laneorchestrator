@@ -1,4 +1,5 @@
 """Transactional, local admission for host-controlled launches. See docs/ledger.md."""
+from collections import Counter
 from contextlib import closing, contextmanager, ExitStack
 import hashlib
 import json
@@ -11,9 +12,9 @@ import time
 
 from .config import ensure_private_directory
 from .models import is_valid_model_id
-from .security import (close_private_lock, create_private_file_at_locked,
-                       open_parent_directory_nofollow, open_private_lock_at,
-                       validate_destination_at)
+from .security import (SecurityError, close_private_lock, create_private_file_at_locked,
+                       open_owned_directory_nofollow, open_parent_directory_nofollow,
+                       open_private_lock_at, validate_destination_at)
 from .usage import COUNTERS, IDENTIFIER, _integer, counted_output, validate_counters
 
 
@@ -120,11 +121,26 @@ def _validate_event(data, operation):
 @contextmanager
 def _database(root, task, create):
     """Keep the private directory lock through both SQLite open and commit."""
-    folder = ensure_private_directory(ensure_private_directory(root) / "ledgers")
+    folder = Path(root) / "ledgers"
+    if create:
+        ensure_private_directory(root)
+        ensure_private_directory(folder)
     name = hashlib.sha256(task.encode("ascii")).hexdigest() + ".sqlite3"
     with ExitStack() as resources:
-        parent = open_parent_directory_nofollow(folder)
+        try:
+            if not create:
+                # Match the creation path's ownership checks without creating
+                # state, a lock or a database just to inspect an unknown task.
+                os.close(open_owned_directory_nofollow(Path(root).parent))
+                os.close(open_parent_directory_nofollow(Path(root)))
+            parent = open_parent_directory_nofollow(folder)
+        except SecurityError as error:
+            if not create and isinstance(error.__cause__, FileNotFoundError):
+                raise ValueError("unknown task ledger") from error
+            raise
         resources.callback(os.close, parent)
+        if not create and validate_destination_at(parent, name) is None:
+            raise ValueError("unknown task ledger")
         resources.callback(close_private_lock, open_private_lock_at(parent))
         info = validate_destination_at(parent, name)
         new = info is None
@@ -176,7 +192,38 @@ def _database(root, task, create):
             os.fsync(parent)
 
 
-def _snapshot(launches, limits, holds):
+def _measured(row):
+    """Only exclusive counters can be attributed to an individual launch."""
+    usage = {} if row["aggregate"] else row["usage"] or {}
+    output, complete = counted_output(usage)
+    tokens = None
+    if (usage.get("input_tokens") is not None or usage.get("output_tokens") is not None
+            or (usage.get("reasoning_included") is False and usage.get("reasoning_tokens") is not None)):
+        tokens = (usage.get("input_tokens") or 0) + output
+    amounts = dict(tokens=tokens, microcredits=usage.get("microcredits"))
+    known = dict(tokens=complete and usage.get("input_tokens") is not None,
+                 microcredits=amounts["microcredits"] is not None)
+    return usage, amounts, known
+
+
+def _elapsed(launches, now):
+    """Wall span, including gaps and counting concurrent intervals once."""
+    if not launches:
+        return 0
+    end = max(row.get("finished_ms", now) for row in launches)
+    return max(0, end - min(row["reserved_ms"] for row in launches))
+
+
+def _usage_unknown(row, known):
+    if row["status"] in FINAL:
+        return not known or not row["final_usage"]
+    # An untouched reservation can rely on its allowance. Once evidence
+    # arrives, a missing or overlapping measurement cannot certify headroom.
+    return (row["aggregate"] or row.get("usage_gap", False)
+            or (row["usage"] is not None and not known))
+
+
+def _snapshot(launches, limits, holds, now=None):
     """Project a complete bounded task ledger from at most eight snapshots."""
     remaining = dict(holds)
     totals = dict.fromkeys(COUNTERS, 0)
@@ -195,24 +242,16 @@ def _snapshot(launches, limits, holds):
                 remaining.pop("verification")
             if pending or row["status"] == "completed":
                 remaining.pop(row["stage"], None)
-        usage = {} if row["aggregate"] else row["usage"] or {}
+        usage, amounts, known = _measured(row)
         for key in COUNTERS:
             totals[key] += usage.get(key) or 0
             coverage[key] += int(usage.get(key) is not None and row["final_usage"])
-        output, complete = counted_output(usage)
-        amounts = dict(tokens=(usage.get("input_tokens") or 0) + output,
-                       microcredits=usage.get("microcredits") or 0)
-        known = dict(tokens=complete and usage.get("input_tokens") is not None,
-                     microcredits=usage.get("microcredits") is not None)
         for key in COSTS:
-            observed[key] += amounts[key]
+            amount = amounts[key] or 0
+            observed[key] += amount
             if pending:
-                reserved[key] += max(0, (row["estimate"].get(key) or 0) - amounts[key])
-                # Inclusive snapshots overlap child charges. An old estimate is
-                # no longer a sufficient basis to admit another capped call.
-                if row["aggregate"] or (row.get("needs_exclusive_usage") and not known[key]):
-                    unknown[key] += 1
-            elif not known[key] or not row["final_usage"]:
+                reserved[key] += max(0, (row["estimate"].get(key) or 0) - amount)
+            if _usage_unknown(row, known[key]):
                 unknown[key] += 1
 
     available = {"calls": limits["max_calls"] - len(launches) - sum(h["calls"] for h in remaining.values())}
@@ -220,22 +259,111 @@ def _snapshot(launches, limits, holds):
         cap = limits["max_" + key]
         held = sum(h.get(key) or 0 for h in remaining.values())
         available[key] = None if cap is None or unknown[key] else cap - observed[key] - reserved[key] - held
-    end = _now() if active else max((r["finished_ms"] for r in launches), default=0)
-    start = min((r["reserved_ms"] for r in launches), default=0)
     return dict(calls=len(launches), active=active, limits=limits, remaining_holds=remaining,
                 observed=observed, reserved=reserved, available=available, unknown=unknown,
-                totals=totals, counter_coverage=coverage, elapsed_ms=max(0, end - start), launches=launches)
+                totals=totals, counter_coverage=coverage, elapsed_ms=_elapsed(launches, _now() if now is None else now),
+                launches=launches)
 
 
-def _launch_reasons(data, launches, limits):
+def _attempt_key(row, holds):
+    """A held check is one task obligation, even if the host renames it."""
+    stage = row["stage"]
+    return (stage, None if holds.get(stage, {}).get("calls") else row["assignment"])
+
+
+def _hold_blockers(remaining, limits, launches):
+    reasons = []
+    for stage, hold in remaining.items():
+        if not hold["calls"]:
+            continue
+        if not limits["max_concurrent"]:
+            reasons.append(stage + "_capacity_required")
+        if sum(r["stage"] == stage for r in launches) > limits["max_retries"]:
+            reasons.append(stage + "_retry_limit")
+    return reasons
+
+
+def _attempt_report(row, attempt, now):
+    issues = []
+    if row["status"] == "reserved":
+        issues.append("confirm_dispatch")
+    if row["status"] == "unresolved":
+        issues.append("unresolved_launch")
+    if row["aggregate"]:
+        issues.append("exclusive_usage_required")
+    if row.get("usage_gap"):
+        issues.append("usage_gap")
+    if row["mismatch"]:
+        issues.append("settings_mismatch")
+    known = _measured(row)[2]
+    issues.extend(key + "_usage_unknown" for key in COSTS if _usage_unknown(row, known[key]))
+    return dict(attempt=attempt, elapsed_ms=_elapsed([row], now), issues=issues,
+                last_update_age_ms=max(0, now - row["updated_ms"]) if row["status"] in ACTIVE else None,
+                mismatch_sources=row.get("mismatch_sources", ["unknown"] if row["mismatch"] else []))
+
+
+def _group_report(rows, attempts, now):
+    """An incomplete subtotal must never appear as a final spend or estimate."""
+    measured = [_measured(row) for row in rows]
+    estimated, estimate_coverage, subtotal, final, final_coverage = {}, {}, {}, {}, {}
+    for key in COSTS:
+        estimates = [r["estimate"][key] for r in rows if r["estimate"].get(key) is not None]
+        estimate_coverage[key] = len(estimates)
+        estimated[key] = sum(estimates) if rows and len(estimates) == len(rows) else None
+        values = [amounts[key] for _, amounts, _ in measured if amounts[key] is not None]
+        subtotal[key] = sum(values) if values else None
+        final_coverage[key] = sum(row["final_usage"] and known[key]
+                                  for row, (_, _, known) in zip(rows, measured))
+        final[key] = subtotal[key] if final_coverage[key] == len(rows) else None
+    counters = {}
+    for key in COUNTERS:
+        values = [usage[key] for row, (usage, _, _) in zip(rows, measured)
+                  if row["final_usage"] and usage.get(key) is not None]
+        counters[key] = sum(values) if rows and len(values) == len(rows) else None
+    return dict(calls=len(rows), retries=sum(attempts[r["launch_id"]]["attempt"] > 1 for r in rows),
+                statuses=dict(Counter(r["status"] for r in rows)), elapsed_ms=_elapsed(rows, now),
+                estimated=estimated, estimate_coverage=estimate_coverage, known_subtotal=subtotal,
+                final=final, final_coverage=final_coverage, counters=counters,
+                mismatches=sum(r["mismatch"] for r in rows),
+                runtime_unconfirmed=sum(not (r["observed"] or {}).get("effort") for r in rows))
+
+
+def _accounting(snapshot, holds, now):
+    """Produce privacy-bounded reporting without persisting any extra history."""
+    stages, agents, attempts = {}, {}, {}
+    counts = Counter()
+    for row in snapshot["launches"]:
+        stages.setdefault(row["stage"], []).append(row)
+        agents.setdefault(row.get("agent"), []).append(row)
+        key = _attempt_key(row, holds)
+        counts[key] += 1
+        attempts[row["launch_id"]] = _attempt_report(row, counts[key], now)
+    limits = snapshot["limits"]
+    deadline = limits["deadline_ms"]
+    retries = [r for r in snapshot["launches"] if attempts[r["launch_id"]]["attempt"] > 1]
+    return dict(source="host_supplied_exclusive_launches",
+                task=_group_report(snapshot["launches"], attempts, now),
+                by_stage={stage: _group_report(rows, attempts, now) for stage, rows in stages.items()},
+                by_agent=[dict(agent=agent, **_group_report(rows, attempts, now)) for agent, rows in agents.items()],
+                retry_usage=_group_report(retries, attempts, now) if retries else None,
+                attempts=attempts, deadline_remaining_ms=None if deadline is None else deadline - now,
+                hold_blockers=_hold_blockers(snapshot["remaining_holds"], limits, snapshot["launches"]),
+                shortfall={key: -value for key, value in snapshot["available"].items()
+                           if value is not None and value < 0},
+                over_budget=[key for key in COSTS if limits["max_" + key] is not None
+                             and snapshot["observed"][key] > limits["max_" + key]])
+
+
+def _launch_reasons(data, launches, limits, holds):
     reasons = []
     stage, assignment = data["stage"], data["assignment"]
-    previous = [r for r in launches if r["assignment"] == assignment]
+    key = _attempt_key(data, holds)
+    previous = [r for r in launches if _attempt_key(r, holds) == key]
     if any(r["launch_id"] == data["launch_id"] for r in launches):
         reasons.append("duplicate_launch")
     if any(r["status"] in ACTIVE for r in previous):
         reasons.append("assignment_active")
-    if any(r["stage"] != stage for r in previous):
+    if any(r["stage"] != stage and r["assignment"] == assignment for r in launches):
         raise ValueError("assignment stage changed")
     if "parent" in data and (stage == "coordinator" or not any(
             row["launch_id"] == data["parent"] and row["stage"] == "coordinator"
@@ -259,7 +387,7 @@ def _admit(data, launches, limits, holds):
     reasons = []
     row = None
     if "launch_id" in data:
-        reasons = _launch_reasons(data, launches, limits)
+        reasons = _launch_reasons(data, launches, limits, holds)
         row = {k: v for k, v in data.items() if k not in ("limits", "holds")}
         row.setdefault("estimate", {})
         row.update(status="reserved", accepted=None, observed=None, mismatch=False, usage=None,
@@ -273,21 +401,19 @@ def _admit(data, launches, limits, holds):
     if limits["deadline_ms"] is not None and (not data.get("critical_path_ms")
                                               or now + data["critical_path_ms"] > limits["deadline_ms"]):
         reasons.append("deadline")
-    projected = _snapshot(launches + ([row] if row else []), limits, holds)
+    projected = _snapshot(launches + ([row] if row else []), limits, holds, now)
     remaining = projected["remaining_holds"]
     if data.get("stage") == "review" and "verification" in remaining:
         reasons.append("verification_outstanding")
-    if data.get("review_required") and data.get("stage") != "review" and (
-            remaining.get("review", {}).get("calls") != 1 or not limits["max_concurrent"]):
+    if (data.get("review_required") and data.get("stage") != "review"
+            and remaining.get("review", {}).get("calls") != 1):
         reasons.append("review_capacity_required")
-    if data.get("review_required") and data.get("stage") != "review" and sum(
-            r["assignment"] == "review" for r in launches) > limits["max_retries"]:
-        reasons.append("review_retry_limit")
+    reasons.extend(_hold_blockers(remaining, limits, launches))
     ceiling = min(limits["max_calls"], data.get("launch_limit", limits["max_calls"]))
     if projected["available"]["calls"] < limits["max_calls"] - ceiling:
         reasons.append("call_limit")
     if data.get("stage") == "review" and data.get("review_required"):
-        prior = _snapshot(launches, limits, holds)["remaining_holds"]
+        prior = _snapshot(launches, limits, holds, now)["remaining_holds"]
         if prior.get("review", {}).get("calls") != 1:
             reasons.append("review_not_reserved")
     for key in COSTS:
@@ -309,30 +435,38 @@ def _event(row, data, operation):
     if terminal and row["status"] != data["status"]:
         raise ValueError("cannot change terminal launch status")
     result = dict(row, status=data["status"])
+    sources = set(row.get("mismatch_sources", []))
     if data.get("mismatch"):
-        result["mismatch"] = True
+        sources.add("host")
     for key in ("accepted", "observed"):
         if data.get(key) is not None:
             result[key] = data[key]
-            if any(value is not None and row["requested"][name] != value
-                   for name, value in data[key].items()):
-                result["mismatch"] = True
+            differing = [name for name, value in data[key].items()
+                         if value is not None and row["requested"][name] != value]
+            if differing:
+                sources.update(key + "." + name for name in differing)
                 result.setdefault("mismatch_evidence", data[key])
+    if sources:
+        result.update(mismatch=True, mismatch_sources=sorted(sources))
     usage = data.get("usage")
-    if data.get("aggregate"):
-        result["needs_exclusive_usage"] = True
-        if usage is None:
-            result["aggregate"] = True
+    old = row["usage"] or {}
+    aggregate = data.get("aggregate", False)
+    if aggregate and old and not row["aggregate"]:
+        raise ValueError("aggregate counters cannot replace exclusive usage")
+    if aggregate and usage is None:
+        result["aggregate"] = True
+    if "usage" in data and usage is None and not aggregate and data["status"] in ACTIVE:
+        # Retain the measured floor, but no longer rely on a stale stream to
+        # admit other capped work. A settings-only event can omit usage.
+        result["usage_gap"] = True
     if usage is not None:
-        aggregate = data.get("aggregate", False)
-        old = row["usage"] or {}
-        if old and not row["aggregate"]:
-            if aggregate or any(old.get(k) is not None and
-                                (usage.get(k) is None or usage[k] < old[k]) for k in COUNTERS):
+        if old and row["aggregate"] == aggregate:
+            if any(old.get(k) is not None and (usage.get(k) is None or usage[k] < old[k]) for k in COUNTERS):
                 raise ValueError("usage snapshot regressed")
             if old.get("reasoning_included", True) != usage.get("reasoning_included", True) and (
                     old.get("reasoning_tokens") is not None and old.get("reasoning_included", True) is not None):
                 raise ValueError("reasoning counter semantics changed")
+        result.pop("usage_gap", None)
         result.update(usage=usage, aggregate=aggregate, final_usage=data["status"] in FINAL)
     if result != row:
         if terminal and operation != "reconcile":
@@ -469,8 +603,11 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                 if row != launches[index]:
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
-            snapshot = _snapshot(launches, limits, existing if reasons and adding_review else holds)
+            now = _now()
+            snapshot = _snapshot(launches, limits, existing if reasons else holds, now)
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
+            if operation in ("status", "finish"):
+                snapshot["accounting"] = _accounting(snapshot, holds, now)
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
                         policy_admitted=bool(policy) or (admission and not reasons), owner_scope=saved.get("owner_scope"),
                         retained=not cleanup.get("remove"), **snapshot)

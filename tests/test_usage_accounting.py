@@ -1,0 +1,261 @@
+"""Task accounting uses local receipts and synthetic host evidence only."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from laneorchestrator.cli import main
+from laneorchestrator.ledger import operate
+from laneorchestrator.usage import estimate_microcredits, forecast
+
+
+SETTINGS = {"model": "model-a", "effort": "high"}
+COUNTS = dict(input_tokens=10, cached_input_tokens=6, output_tokens=4,
+              reasoning_tokens=3, microcredits=9, tool_ms=17)
+GROUP = dict(task_type="code", scope="small", role="python", model="m",
+             effort="high", host_version="1", service_tier="standard", context_size="short")
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX private state")
+class TaskAccountingTests(unittest.TestCase):
+    def setUp(self):
+        private = tempfile.TemporaryDirectory()
+        self.addCleanup(private.cleanup)
+        self.root = Path(private.name).resolve() / "state"
+        clock = patch("laneorchestrator.ledger._now", return_value=1000)
+        self.now = clock.start()
+        self.addCleanup(clock.stop)
+
+    def op(self, operation, **data):
+        return operate(self.root, "task", operation, data)
+
+    def reserve(self, launch, stage="worker", **data):
+        data.setdefault("assignment", launch)
+        return self.op("reserve", launch_id=launch, stage=stage, requested=SETTINGS, **data)
+
+    def test_unknown_task_status_does_not_create_directories_or_a_lock(self):
+        with self.assertRaisesRegex(ValueError, "unknown task ledger"):
+            self.op("status")
+        self.assertFalse(self.root.exists())
+        self.root.mkdir(mode=0o700)
+        folder = self.root / "ledgers"
+        folder.mkdir(mode=0o700)
+        with self.assertRaisesRegex(ValueError, "unknown task ledger"):
+            self.op("status")
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_cli_reports_only_controlled_launches_and_does_not_create_forecast_state(self):
+        home = self.root.parent
+        self.root = home / "laneorchestrator"
+        request = home / "observations.json"
+        request.write_text(json.dumps({"group": GROUP, "observations": [], "max_age_ms": 1000}))
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                self.assertEqual(main(["usage", "forecast", "--request", str(request), "--json"]), 0)
+            self.assertEqual(json.loads(stream.getvalue())["data"]["max_age_ms"], 1000)
+            self.assertFalse(self.root.exists())
+            self.op("init")
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                self.assertEqual(main(["usage", "status", "--task", "task", "--json"]), 0)
+            report = json.loads(stream.getvalue())["data"]["accounting"]
+            self.assertEqual(report["task"]["calls"], 0)
+            self.assertEqual(report["task"]["final"], dict(tokens=None, microcredits=None))
+            self.assertEqual(report["by_agent"], [])
+
+    def test_deadline_is_rechecked_without_expiring_an_inflight_reservation(self):
+        self.reserve("a", limits={"deadline_ms": 1200}, critical_path_ms=200)
+        self.assertEqual(self.op("status")["accounting"]["deadline_remaining_ms"], 200)
+        self.now.return_value = 1201
+        self.assertIn("deadline", self.reserve("b", critical_path_ms=1)["stop_reasons"])
+        status = self.op("status")
+        self.assertEqual(status["accounting"]["deadline_remaining_ms"], -1)
+        self.assertEqual(status["active"], 1)
+        self.assertFalse(self.op("finish", complete=True)["allowed"])
+
+    def test_parallel_time_retries_and_replay_are_attributed_once(self):
+        estimate = dict(tokens=15, microcredits=10)
+        self.reserve("a", agent="one", estimate=estimate)
+        self.now.return_value = 1005
+        self.reserve("b", agent="two", estimate=estimate)
+        self.now.return_value = 1020
+        self.op("settle", launch_id="a", status="failed", usage=COUNTS)
+        self.now.return_value = 1030
+        self.reserve("c", agent="two", assignment="a", estimate=estimate)
+        event = dict(launch_id="b", status="cancelled", usage=dict(COUNTS, reasoning_included=False))
+        self.op("settle", **event)
+        self.now.return_value = 1040
+        self.op("settle", **event)
+        self.op("settle", launch_id="c", status="completed", observed=SETTINGS, usage=COUNTS)
+        self.now.return_value = 1999
+        self.reserve("v", stage="verification")
+        self.op("settle", launch_id="v", status="completed", usage=dict(input_tokens=0, output_tokens=0))
+        status = self.op("status")
+        report = status["accounting"]
+        task = report["task"]
+        self.assertEqual(task["elapsed_ms"], status["elapsed_ms"])
+        self.assertEqual(task["final"], dict(tokens=45, microcredits=None))
+        self.assertEqual(task["known_subtotal"], dict(tokens=45, microcredits=27))
+        self.assertEqual(task["estimated"], dict(tokens=None, microcredits=None))
+        self.assertEqual(task["estimate_coverage"], dict(tokens=3, microcredits=3))
+        self.assertEqual(task["runtime_unconfirmed"], 3)
+        self.assertEqual(task["retries"], 1)
+        self.assertEqual(report["retry_usage"]["final"], dict(tokens=14, microcredits=9))
+        self.assertEqual(report["attempts"]["c"]["attempt"], 2)
+        self.assertEqual(report["attempts"]["b"]["elapsed_ms"], 25)
+        workers = report["by_stage"]["worker"]
+        self.assertEqual(workers["elapsed_ms"], 40)
+        self.assertEqual(workers["estimated"], dict(tokens=45, microcredits=30))
+        self.assertEqual(workers["final"], dict(tokens=45, microcredits=27))
+        self.assertEqual(workers["statuses"], dict(completed=1, cancelled=1, failed=1))
+        agents = {r["agent"]: r for r in report["by_agent"]}
+        self.assertEqual(agents["two"]["retries"], 1)
+        self.assertEqual(agents["two"]["final"]["tokens"], 31)
+        self.assertEqual(agents["two"]["counters"]["cached_input_tokens"], 12)
+        self.assertEqual(agents[None]["final"], dict(tokens=0, microcredits=None))
+        self.assertEqual(sum(r["calls"] for r in agents.values()), task["calls"])
+        self.assertEqual(self.op("finish", complete=True)["accounting"], report)
+
+    def test_recovery_distinguishes_missing_partial_and_zero(self):
+        self.reserve("a", limits={"max_tokens": 100}, estimate={"tokens": 90})
+        self.now.return_value = 1050
+        report = self.op("status")["accounting"]
+        self.assertEqual(report["attempts"]["a"]["last_update_age_ms"], 50)
+        self.assertIn("confirm_dispatch", report["attempts"]["a"]["issues"])
+        self.assertIsNone(report["task"]["known_subtotal"]["tokens"])
+        self.assertIsNone(report["task"]["final"]["microcredits"])
+        self.op("reconcile", launch_id="a", status="unresolved")
+        self.now.return_value = 5000
+        self.assertIn("unresolved_launch", self.op("status")["accounting"]["attempts"]["a"]["issues"])
+        self.assertIn("unresolved_launch", self.reserve("b", estimate={"tokens": 1})["stop_reasons"])
+        self.op("settle", launch_id="a", status="failed", usage={"cached_input_tokens": 2, "microcredits": 0})
+        status = self.op("status")
+        self.assertIsNone(status["available"]["tokens"])
+        self.assertEqual(status["accounting"]["task"]["final"], dict(tokens=None, microcredits=0))
+        self.assertIn("tokens_usage_unknown", status["accounting"]["attempts"]["a"]["issues"])
+        self.op("reconcile", launch_id="a", status="failed", usage=dict(COUNTS, microcredits=0))
+        self.assertEqual(self.op("status")["accounting"]["task"]["final"], dict(tokens=14, microcredits=0))
+
+    def test_aggregate_marker_cannot_erase_exclusive_charges(self):
+        self.reserve("p", stage="coordinator")
+        self.op("reconcile", launch_id="p", status="running", usage=COUNTS)
+        with self.assertRaises(ValueError):
+            self.op("reconcile", launch_id="p", status="running", aggregate=True, usage=None)
+        with self.assertRaises(ValueError):
+            self.op("settle", launch_id="p", status="completed", usage=dict(COUNTS, microcredits=1))
+        self.assertEqual(self.op("status")["observed"]["microcredits"], 9)
+
+    def test_inclusive_usage_is_excluded_until_an_exclusive_replacement(self):
+        self.reserve("p", stage="coordinator", agent="team")
+        self.reserve("child", parent="p", agent="team")
+        self.op("settle", launch_id="child", status="completed", usage=COUNTS)
+        self.op("settle", launch_id="p", status="completed", usage=COUNTS, aggregate=True)
+        report = self.op("status")["accounting"]
+        self.assertEqual(report["task"]["known_subtotal"], dict(tokens=14, microcredits=9))
+        self.assertIsNone(report["by_agent"][0]["final"]["tokens"])
+        self.assertIn("exclusive_usage_required", report["attempts"]["p"]["issues"])
+        self.op("reconcile", launch_id="p", status="completed",
+                usage=dict(input_tokens=2, output_tokens=0, microcredits=0))
+        self.assertEqual(self.op("status")["accounting"]["task"]["final"], dict(tokens=16, microcredits=9))
+
+    def test_a_telemetry_gap_cannot_reuse_a_stale_running_snapshot(self):
+        self.reserve("a", limits=dict(max_tokens=100), estimate={"tokens": 20})
+        self.op("reconcile", launch_id="a", status="running", usage=COUNTS)
+        self.op("reconcile", launch_id="a", status="running", usage=None)
+        self.assertIn("tokens_usage_unknown", self.reserve("b", estimate={"tokens": 1})["stop_reasons"])
+        progress = self.op("status")
+        self.assertEqual(progress["observed"]["tokens"], 14)
+        self.assertIn("usage_gap", progress["accounting"]["attempts"]["a"]["issues"])
+        self.op("reconcile", launch_id="a", status="running", usage=COUNTS)
+        self.assertTrue(self.reserve("b", estimate={"tokens": 1})["allowed"])
+
+    def test_partial_running_counters_cannot_silently_consume_a_cap(self):
+        self.reserve("a", limits=dict(max_tokens=100), estimate={"tokens": 20})
+        self.op("reconcile", launch_id="a", status="running", usage={"cached_input_tokens": 110})
+        self.assertIn("tokens_usage_unknown", self.reserve("b", estimate={"tokens": 1})["stop_reasons"])
+        self.op("reconcile", launch_id="a", status="running",
+                usage={"input_tokens": 115, "cached_input_tokens": 110, "output_tokens": 1})
+        self.assertIn("tokens_limit", self.reserve("b", estimate={"tokens": 1})["stop_reasons"])
+
+    def test_settings_mismatch_survives_a_later_match_and_reports_the_source(self):
+        self.reserve("a", limits={"max_tokens": 10}, estimate={"tokens": 10})
+        self.op("reconcile", launch_id="a", status="running", accepted=dict(SETTINGS, effort="low"),
+                observed={"model": "other"})
+        self.op("settle", launch_id="a", status="completed", observed=SETTINGS, accepted=SETTINGS,
+                mismatch=True, usage=COUNTS)
+        report = self.op("status")["accounting"]
+        self.assertEqual(report["task"]["mismatches"], 1)
+        self.assertEqual(report["over_budget"], ["tokens"])
+        self.assertEqual(report["attempts"]["a"]["mismatch_sources"],
+                         ["accepted.effort", "host", "observed.model"])
+        self.assertNotIn(str(self.root), json.dumps(report))
+        self.assertNotIn("model-a", json.dumps(report))
+        self.assertIn("settings_mismatch", self.reserve("b")["stop_reasons"])
+
+    def test_no_new_assignment_can_refill_a_held_check(self):
+        for stage in ("verification", "review"):
+            with self.subTest(stage=stage):
+                self.root = self.root.with_name(stage)
+                self.op("init", limits={"max_retries": 0}, holds={stage: {"calls": 1}})
+                self.assertTrue(self.reserve("first", stage=stage)["allowed"])
+                self.op("settle", launch_id="first", status="failed")
+                self.assertIn("retry_limit", self.reserve("renamed", stage=stage)["stop_reasons"])
+                self.assertIn(stage + "_retry_limit", self.op("init", reopen_checks=True)["stop_reasons"])
+                report = self.op("status")
+                self.assertEqual(report["calls"], 1)
+                self.assertEqual(report["accounting"]["hold_blockers"], [stage + "_retry_limit"])
+
+    def test_unfunded_check_is_distinct_from_observed_overspend(self):
+        self.op("init", limits=dict(max_tokens=20, max_calls=1),
+                holds={"review": dict(calls=1, tokens=10)})
+        self.reserve("review", stage="review", estimate={"tokens": 10})
+        self.op("settle", launch_id="review", status="failed", usage=COUNTS)
+        report = self.op("status")["accounting"]
+        self.assertEqual(report["shortfall"], dict(calls=1, tokens=4))
+        self.assertEqual(report["over_budget"], [])
+        self.assertIsNone(report["retry_usage"])
+
+    def test_zero_concurrency_cannot_fund_a_delegated_check(self):
+        result = self.op("init", limits={"max_concurrent": 0}, holds={"verification": {"calls": 1}})
+        self.assertIn("verification_capacity_required", result["stop_reasons"])
+        self.assertFalse(result["policy_admitted"])
+        self.assertEqual(result["remaining_holds"], {})
+        self.assertTrue(self.op("init", limits={"max_concurrent": 0},
+                                holds={"verification": {"calls": 0}})["allowed"])
+
+
+class EstimateEvidenceTests(unittest.TestCase):
+    def test_age_filter_preserves_the_p90_boundary_and_exposes_exclusions(self):
+        group = GROUP
+        rows = [dict(id=str(i), group=group, status="completed", tokens=i, microcredits=i * 2,
+                     observed_ms=900) for i in range(1, 21)]
+        excluded = [dict(rows[0], id="stale", observed_ms=899), dict(rows[0], id="future", observed_ms=1001),
+                    dict(rows[0], id="undated", observed_ms=None), dict(rows[0], id="other", group=dict(group, model="n"))]
+        with patch("laneorchestrator.usage.time.time_ns", return_value=1_000_000_000):
+            result = forecast(group, rows + excluded, max_age_ms=100)
+            self.assertEqual(result["excluded"], dict(stale=1, future=1, undated=1, other_group=1))
+            self.assertEqual(result["estimate"], dict(tokens=18, microcredits=36))
+            self.assertEqual(result["observations"], 20)
+            self.assertIsNone(forecast(group, rows[:-1] + excluded, max_age_ms=100)["estimate"]["tokens"])
+            for bad in (False, -1, "100"):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    forecast(group, rows, max_age_ms=bad)
+
+    def test_ambiguous_or_partial_counters_cannot_be_priced(self):
+        rates = dict(fresh=1, cached=1, output=1)
+        self.assertIsNone(estimate_microcredits(dict(cached_input_tokens=2, reasoning_tokens=1), rates))
+        self.assertIsNone(estimate_microcredits(dict(COUNTS, reasoning_included=None), rates))
+
+    def test_duplicate_or_malformed_forecast_history_cannot_hide_behind_another_group(self):
+        group = GROUP
+        observation = dict(id="a", group=group, status="completed", tokens=1, microcredits=2)
+        for other in (dict(observation, group=dict(group, effort="low")),
+                      dict(observation, id="b", group=None),
+                      dict(observation, id="c", group=dict(group, model="other"), tokens=-1)):
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                forecast(group, [observation, other])

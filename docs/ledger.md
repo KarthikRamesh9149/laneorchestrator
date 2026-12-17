@@ -34,8 +34,9 @@ python3 -m laneorchestrator usage status --task example-01 --json
 ```
 
 `init` checks the budget and freezes the policy without consuming a launch.
-Use it before a consequential change by the existing owner. Check
-`data.allowed` and confirm `data.remaining_holds.review.calls` equals 1 when
+For owner edits on a routing card, use the card-bound
+[`select --assignment owner` preflight](routing-v3.md) to bind those checks to the work.
+Check `data.allowed` and confirm `data.remaining_holds.review.calls` equals 1 when
 review is required. A first successful reservation can also initialise the
 policy. A required reviewer cannot create its own hold at launch time.
 Later requests may omit the limits and holds or repeat them unchanged.
@@ -43,7 +44,8 @@ When an investigation uncovers consequential work, use owner preflight on a
 fresh card to add a one-call review hold to the same task. Finish running
 assignments first. Keep all existing holds and limits unchanged. This addition
 is available before verification or review starts and only if the remaining
-budget covers it. A rejected request does not create a hold.
+budget covers it. A rejected request does not create a hold. Looking up an
+unknown task with `status` leaves the filesystem unchanged.
 The ledger also remembers the lowest admitted host `launch_limit` for the task,
 including across refreshed cards, retries and separate verification calls.
 Do not restart a task, change an assignment ID or open another ledger to bypass
@@ -87,6 +89,8 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   retry per assignment. Lower limits, including zero, apply. A second retry
   requires `max_retries` of 2, a short `retry_reason` code and available funds.
   Failed and cancelled attempts consume a call. A retry gets a new launch ID.
+  Each delegated verification or review hold covers one task obligation.
+  Renaming that assignment does not reset its retry limit.
 - Supply a positive estimate for every capped resource. Use an explicit
   allowance or the forecast below. The ledger subtracts observed spend,
   unused reservations and outstanding holds before admitting more work.
@@ -96,7 +100,9 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   or review. Before editing again after either check has completed, use
   `reopen_checks: true` in a new preflight. This keeps spending and retry counts,
   invalidates prior approval and restores the holds only when they still fit.
-  If there is no reviewer attempt left, `review_retry_limit` blocks rework.
+  If a held check has no attempts left, `verification_retry_limit` or
+  `review_retry_limit` blocks rework. A delegated hold needs at least one
+  concurrent slot, even when the owner will do all implementation work.
   A held verification launch must complete successfully
   before review. For local verification without a launch, reserve `calls: 0`
   and attest `"verification_complete": true` on the review reservation.
@@ -146,16 +152,57 @@ Cached input is a subset of input. Output includes reasoning by default.
 Set `reasoning_included` to false for disjoint counters or null when ambiguous.
 An inclusive parent report uses top-level `aggregate: true`. Its raw counters
 stay on the launch and are excluded from attributed totals until the host
-supplies an exclusive snapshot. Even while the parent is running, new capped
-work must wait for complete exclusive counters for the capped resources.
-Missing final usage blocks admission for the affected capped resource.
-Never treat unknown usage as zero.
+supplies an exclusive snapshot. Once supplied, exclusive counters cannot be
+replaced by an aggregate marker or decreased. During a running launch, omit
+`usage` for a settings-only update. Explicit `"usage": null` reports a gap.
+The ledger preserves the last known counts and pauses new capped work until
+fresh evidence arrives. A partial snapshot blocks each capped resource whose
+total is unknown. Missing final usage also blocks closure for that resource.
+
+## Read the task report
+
+Use `usage status --task example-01 --json` to inspect `data.accounting`.
+The same report is returned by `usage finish` before any approved cleanup.
+It covers only launches recorded for this task. The owner's other turns and
+account-wide charges are outside its scope. A successful status read grants
+no launch permission.
+
+| Field | How to read it |
+| --- | --- |
+| `task`, `by_stage`, `by_agent` | Three views of the same launches. Each includes call counts, statuses, retries and elapsed time. A null agent means the host supplied no identifier. |
+| `retry_usage` | The subset spent on repeat attempts, already included in the task totals. Null when there were no retries. |
+| `estimated` | Sum of the original per-launch allowances when every launch in that group supplied an estimate. Holds are separate. |
+| `known_subtotal` | Available exclusive measurements, including partial and running reports. A null value means there is no measurement for that resource. |
+| `final`, `counters` | A total appears only when every launch in the group has final evidence for that resource or counter. Zero requires an explicit measurement. |
+| `estimate_coverage`, `final_coverage` | Number of launches with the relevant evidence. Compare each count to `calls`. |
+| `attempts` | Look up a launch ID for its attempt number, elapsed time, issues and mismatch sources. The first attempt is 1. |
+| `mismatches`, `runtime_unconfirmed` | Counts of launches with conflicting settings or missing runtime evidence, respectively. A launch may count in both. |
+| `over_budget`, `deadline_remaining_ms` | Resources already above their caps and time until the deadline. A negative time means the deadline has passed. |
+| `shortfall`, `hold_blockers` | Known deficits after reservations and holds, plus any check that lacks a slot or has exhausted its attempts. A failed check can leave too little for a retry even before measured spend reaches the cap. |
+
+Use `final.tokens` for comparisons. The individual `counters` retain the
+host's reporting conventions, so adding them can double count cached input
+or reasoning. In the example above, the worker used 11,800 of the 20,000
+tokens reserved. The host reported 1,750,000 microcredits. If it omits the
+microcredit counter, `task.final.microcredits` is null even though the
+allowance was 2,000,000. The ledger never infers a provider bill from rates.
+
+Elapsed time spans the first reservation to the last finish in each group,
+or to the current local time while active. It includes gaps. Parallel work
+overlaps, so adding the groups' times would overstate wall time.
+For an active launch, `last_update_age_ms` measures time since its last
+recorded change. Age alone never releases a reservation. For `confirm_dispatch`
+or `unresolved_launch`, check the original launch ID with the host before
+reconciling. For `exclusive_usage_required` or `usage_gap`, recover the
+launch-specific measurements. For `settings_mismatch`, inspect the requested,
+accepted and observed settings and pause dependent work.
 
 Inspect `data.stop_reasons`, `available`, `observed`, `reserved`, `remaining_holds`,
-`unknown` and `counter_coverage`. Check `launches` for individual assignments,
-settings and local receipt timestamps in milliseconds. `elapsed_ms` measures
-wall time from the first reservation. A completed launch alone does not establish
-that the work passed acceptance or independent review.
+`unknown` and `counter_coverage` for admission details. The original `observed`
+and `totals` fields are numeric subtotals and can be zero when evidence is
+missing. Use `accounting.task.final` for complete measurements. Check `launches`
+for original assignments, settings and local receipt timestamps in milliseconds.
+A completed launch alone does not establish acceptance or independent review.
 
 `usage outcome` requires an admitted policy. For direct editing, an
 owner assignment or mandatory review, run card-bound `select --assignment owner`
@@ -179,6 +226,15 @@ Match `task_type`, `scope`, `role`, `model`, `effort`, `host_version`,
 and complete coverage. Inspect the returned `coverage` and supply its
 `estimate` to the reservation. With sparse history choose a defensible allowance
 or stay with the current owner.
+
+To limit history by age, add `max_age_ms` to the `usage forecast` request or
+pass it as a Python keyword argument. Give each observation an `observed_ms`
+Unix timestamp in milliseconds. For example, `max_age_ms` of 86400000 accepts
+the previous 24 hours, including the exact boundary. Inspect `excluded` for
+rows outside the comparison group, future timestamps, stale entries and
+undated entries. Without an age limit, undated history remains eligible.
+Future dates are always excluded. The 20-row minimum applies after filtering.
+Observation IDs must be unique across the entire supplied history.
 
 `estimate_microcredits(usage, rates)` accepts `fresh`, `cached` and `output`
 credits per million tokens as integers or decimal strings. Supply rates for
