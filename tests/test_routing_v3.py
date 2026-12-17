@@ -27,6 +27,27 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_restoring_a_numeric_sign_preserves_other_review_signals(self):
+        objective = "Round an absolute magnitude to weeks, then restore the sign for display"
+        for text in (objective, "Format the rounded number and restore its original sign.",
+                     "Round magnitudes, then restore sign for short and long labels"):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "direct", text)
+            self.assertNotIn("restore", route(facts)["risk_signals"])
+        for text in ("Restore the sign", "Restore the sign-in flow after rounding a number",
+                     "Round the corners and restore the sign.",
+                     "Round a number and restore the signed package",
+                     "Round and restore the sign of the document",
+                     "Round the number, restore the sign and restore a snapshot",
+                     objective + " and update the database", objective + " and change access rules"):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked", text)
+        for facts in (RouteFacts(objective, True, True, 1, "high"),
+                      RouteFacts(objective, True, True, 1, "normal", require_review=True)):
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked")
+        self.assertEqual(owner_summary(RouteFacts(objective, False, False, 1, "unknown"), CFG)["path"],
+                         "investigate")
+
     def test_direct_work_and_readonly_need_no_extra_agents(self):
         self.assertEqual(route()["execution"]["path"], "direct")
         self.assertEqual(route(session={}, models={})["execution"]["path"], "direct")

@@ -134,6 +134,22 @@ def adaptive_risk_signals(objective: str) -> List[str]:
     return high_risk_signals(_adaptive_text(objective))
 
 
+def workflow_risk_signals(objective: str) -> List[str]:
+    """Disambiguate arithmetic rounding without suppressing a second restore or sign-in."""
+    visible = _adaptive_text(objective)
+    signals = high_risk_signals(visible)
+    if ("restore" in signals and re.search(r"\bround(?:ed|ing)?\b", visible)
+            and re.search(r"\b(?:absolute|magnitudes?|numbers?|numeric|arithmetic|decimals?)\b", visible)):
+        rest = re.sub(
+            r"\brestore\s+(?:(?:the|its)\s+)?(?:original\s+)?sign"
+            r"(?=\s*(?:[.,;!?]|$)|\s+for\s+(?:display|short|long)\b)",
+            "", visible,
+        )
+        if not contains_term(normalize(rest), "restore"):
+            signals.remove("restore")
+    return signals
+
+
 def has_editorial_target(objective: str) -> bool:
     """Require visible editorial scope before discounting a risk-topic word.
 

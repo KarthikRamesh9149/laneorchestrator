@@ -12,8 +12,8 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
                           START, recommendation, role_intents)
 from .catalogue import MODES, validate_host_models
 from .models import is_valid_model_id, is_valid_reasoning_effort
-from .routing import (RouteFacts, adaptive_risk_signals, contains_term, has_editorial_target,
-                      normalize, validate_route_facts)
+from .routing import (RouteFacts, contains_term, has_editorial_target, normalize,
+                      validate_route_facts, workflow_risk_signals)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
                  "read_only_enforced", "adapt_model", "adapt_effort", "long_running", "parallel_mode")
@@ -174,7 +174,7 @@ def plan(facts, session, models, packets, config, *, now=None):
         _packet(packet)
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
-    signals = adaptive_risk_signals(facts.objective)
+    signals = workflow_risk_signals(facts.objective)
     normalized = normalize(unicodedata.normalize("NFKC", facts.objective))
     signals.extend(t for t in ("access rules", "access rule", "privacy controls", "privacy settings",
                                "account balance", "account balances", "personal information")
