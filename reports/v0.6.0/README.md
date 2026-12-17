@@ -12,7 +12,7 @@
 
 ## Evidence boundaries
 
-The interactive studies include [H delegation](economy-h.md), [I delegation](economy-i.md), [I direct edits](direct-i.md) and [I on larger files](context-i.md) with an [outlier check](context-i-sensitivity.md). The [overview](interactive.md) includes earlier failures. The public actor and group tables overlap. Use one table at a time.
+The interactive studies include [K maintenance](validation-k.md), [H delegation](economy-h.md), [I delegation](economy-i.md), [I direct edits](direct-i.md) and [I on larger files](context-i.md) with an [outlier check](context-i-sensitivity.md). The [overview](interactive.md) includes earlier failures. For I, J and K the per-session counters also include a SHA-256 digest of the scoped diff and the starter Git tree. Public percentage displays use the retained values. The public actor and group tables overlap. Use one table at a time.
 
 The separate A through H snapshot studies contain 1,220 comparisons. After removing 48 shared control references, 2,593 calls remain. They include 2,443 implementation attempts (51 corrections) and 150 reviews. The 2,591 complete counters report **46,558,493 tokens**. Two timeouts on the same terminal exercise leave the total unknown. Input was 44,811,276 including 17,799,897 cached. Output was 1,747,217 including 956,210 reasoning.
 
@@ -30,7 +30,7 @@ python3 -m unittest tests.test_published_evidence tests.test_paired_evidence tes
 
 The first command recomputes the family tables. For a short paired replay, add `--draws 0`. To inspect one case, add `--task eng-001`. For every paired row, match the manifest and trial, then read both arms, all attempts and separate review records. Comparisons can share a control. The accounting block counts each original call once. A blank measurement stays unknown. The [EvalPlus replay](evalplus.csv) grades archived first answers again and adds no model calls.
 
-The [sanitised snapshots](snapshots/) support auditing the arithmetic, setting locks, reported outcomes and recorded hashes. The replay cannot authenticate upstream receipts, re-execute private graders or reproduce a stochastic model response. No chat transcripts, hidden answers, local paths, account details or working copies of third-party repositories are included. Do not execute generated programs on a machine with personal data.
+The 17 sanitised CSVs in `snapshots/` include [the validation run](snapshots/sweep-validation-b.csv) and [a later confirmation](snapshots/hold-heldout-c.csv). They support auditing the arithmetic, setting locks, reported outcomes and recorded hashes. The replay cannot authenticate upstream receipts, re-execute private graders or reproduce a stochastic model response. No chat transcripts, hidden answers, local paths, account details or working copies of third-party repositories are included. Do not execute generated programs on a machine with personal data.
 
 ## Interpretation
 

@@ -8,6 +8,7 @@ For an isolated fix with a clear check, try native Codex first. If work needs se
 
 | Experiment | Native Codex | LaneOrchestrator | Takeaway |
 | --- | --- | --- | --- |
+| [Six maintenance tasks on K](../reports/v0.6.0/validation-k.md) | 6 passed | 6 passed | After a focused excerpt, all six Lane sessions needed surrounding lines. Reported tokens rose 10.98%. |
 | [Eight delegated tasks on I](../reports/v0.6.0/economy-i.md) | 8 passed | 8 passed | Economy changed worker settings with permission. It used 0.25% more tokens, 39.38% fewer estimated credits and 7.48% less time. |
 | [Six direct edits on I](../reports/v0.6.0/direct-i.md) | 6 passed | 6 passed | Lane used 6.20% fewer tokens, 24.51% more estimated credits and 9.62% more time. |
 | [Six larger modules on I](../reports/v0.6.0/context-i.md) | 6 passed | 6 passed | One unusually long native turn drove the small aggregate token advantage. Lane used fewer tokens in one pair. |

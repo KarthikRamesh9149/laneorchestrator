@@ -2,6 +2,12 @@
 
 For a single, well-defined edit, native Codex is a good default. The plugin adds a routing decision. Its main value is making ownership, settings, limits and verification explicit when those decisions matter.
 
+## The cost of reading twice
+
+On [six maintenance tasks with K](validation-k.md), all 12 implementations and workflow checks passed. The Python definition view returned source in all six Lane sessions. All six then requested surrounding lines. Shell output was 2.1% shorter in total, yet the extra steps brought the same conversation back into context. Lane used 10.98% more tokens and 0.62% more process time. Its estimated standard credits were 3.36% lower. Five of the six pairs used more tokens.
+
+The installed skill now asks the owner to read a small module once and collect the target and relevant callers together for a larger change. The excerpt command remains available. The two kinds of request share a human-output restriction. JSON and full route cards accept neither.
+
 ## What changed with candidate I?
 
 * [Eight paired teams](economy-i.md) passed all eight functional and workflow checks per arm. Lane Economy with authorised model and reasoning changes spent 39.38% fewer estimated standard credits. It used 0.25% more tokens. Total process time fell by 7.48%, with an interval that includes a slowdown. On [candidate H](economy-h.md), one Lane worker had missed a required completion marker even though the implementation passed.

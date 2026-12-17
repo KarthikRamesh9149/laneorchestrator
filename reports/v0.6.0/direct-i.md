@@ -18,7 +18,7 @@ Its total token count was 6.20% lower and its standard-rate credit equivalent wa
 | Process seconds | 231.15943 | 253.39440 | 9.62% higher |
 | Grading seconds within process | 2.16940 | 2.21040 | 1.89% higher |
 
-Process totals include admission, the active turn and the first independent grade. Up to 2 sessions ran concurrently over 262.56 elapsed seconds. Lane's process time was 12.99% higher where Lane ran first and 6.15% higher where native ran first.
+Process totals include admission, the active turn and the first independent grade. Up to 2 sessions ran concurrently over 262.56 elapsed seconds. Lane's process time was 13.00% higher where Lane ran first and 6.15% higher where native ran first.
 
 All 12 usage records reconciled. The host returned 0 per-thread credit estimates. The [recorded standard rates](https://learn.chatgpt.com/docs/pricing#token-rates) apply 200, 10 and 1,000 credits per million uncached input, cached input and output tokens respectively. Actual charges are unknown. Cache reuse and task mix can change this estimate.
 
@@ -37,3 +37,5 @@ Archive SHA-256 d42e43a4f9087e73c6169546d699302211923629c018e9f8ce78fd59dfb64590
 Manifest SHA-256 e702bac8079656d70d3b7275c15666ab63a9a9656d2434d6e347764de7221a58
 
 The [paired CSV](interactive/release-i-safe.csv) and [summary](interactive/release-i-safe.json) exclude private prompts, local paths, identifiers for individual sessions and account metadata. All earlier trials remain separate.
+
+[Per-session counters](interactive/release-i-actors.csv) give the inputs to the paired comparisons. The command count excludes separate file-change events. The service did not independently confirm runtime settings or charges.

@@ -116,14 +116,36 @@ class PublishedEvidenceTests(unittest.TestCase):
                 self.assertLessEqual(float(row["child_seconds_within_parent"]), float(row["team_process_seconds"]))
 
     def test_interactive_pairs_reconcile_with_reported_counters(self):
-        for prefix in ("release-i", "context-i"):
+        for prefix in ("release-i", "context-i", "validation-k"):
             study = json.loads((REPORT / "interactive" / f"{prefix}-safe.json").read_text(encoding="utf-8"))
             pairs = read_csv(f"interactive/{prefix}-safe.csv")
-            self.assertEqual(6, len({r["task"] for r in pairs}))
+            count = study["pairs"]
+            self.assertEqual(count, len(pairs))
+            self.assertEqual(count, len({r["task"] for r in pairs}))
+            actors = read_csv(f"interactive/{prefix}-actors.csv")
+            self.assertEqual(2 * count, len(actors))
+            for task in pairs:
+                runs = [r for r in actors if r["task"] == task["task"]]
+                self.assertEqual(Counter({"native": 1, "lane": 1}), Counter(r["arm"] for r in runs))
+                self.assertEqual(1, len({r["starter_tree"] for r in runs}))
+                for r in runs:
+                    self.assertEqual(task["first"], r["first"])
+                    self.assertRegex(r["patch_sha256"], "^[a-f0-9]{64}$")
+                    self.assertEqual(("gpt-6.3-astra", "high"), (r["accepted_model"], r["accepted_effort"]))
+                    self.assertEqual(int(r["arm"] == "lane"), int(r["routes"]))
+                    self.assertEqual(int(r["total_tokens"]), int(r["input_tokens"]) + int(r["output_tokens"]))
+                    self.assertLessEqual(int(r["cached_input_tokens"]), int(r["input_tokens"]))
+                    self.assertLessEqual(int(r["reasoning_tokens"]), int(r["output_tokens"]))
+                    self.assertEqual(task[r["arm"] + "_functional"], r["functional"])
+                    self.assertEqual(task[r["arm"] + "_workflow"], r["strict"])
             self.assertFalse(study["actual_charges_available"])
             for arm in ("native", "lane"):
                 totals = study["totals"][arm]
-                self.assertEqual(3, sum(r["first"] == arm for r in pairs))
+                self.assertEqual(count // 2, sum(r["first"] == arm for r in pairs))
+                for metric in ("input_tokens", "output_tokens", "reasoning_tokens", "cached_input_tokens",
+                               "total_tokens", "commands", "turn_seconds", "process_seconds", "standard_equivalent"):
+                    self.assertAlmostEqual(totals[metric], sum(float(r[metric]) for r in actors
+                                                              if r["arm"] == arm), places=4)
                 self.assertEqual(totals["strict"], sum(r[arm + "_workflow"] == "True" for r in pairs))
                 self.assertEqual(totals["functional"], sum(r[arm + "_functional"] == "True" for r in pairs))
                 self.assertEqual(totals["total_tokens"], totals["input_tokens"] + totals["output_tokens"])

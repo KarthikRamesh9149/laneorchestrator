@@ -52,7 +52,7 @@ The installed skill defaults to [routing v3](routing-v3.md). The local planner r
 | `policy --host-models PATH [--mode MODE]` | Inspect supplied host capabilities, supported settings and starting preferences. |
 | `orchestrate --v3 --objective TEXT [route options] [--session PATH] [--host-models PATH] [--assignments PATH]` | Prepare a schema-3 assignment card. Missing host evidence prevents delegation. |
 | `orchestrate --v3 --brief --objective TEXT [route options] [--json]` | Return a one-line owner decision or `data.summary`. Excludes assignment and discovery inputs. |
-| `orchestrate --v3 --brief --objective TEXT [route options] --focus TERMS < FILE` | Append [bounded source excerpts](routing-v3.md#read-source-during-a-decision) to human output. For one Python definition substitute `--focus-symbol NAME`. Both options share the same UTF-8 and size checks. |
+| `orchestrate --v3 --brief --objective TEXT [route options] --focus TERMS < FILE` | Append [bounded source excerpts](routing-v3.md#read-source-during-a-decision) to human output. For one Python definition substitute `--focus-symbol NAME`. Both options require human brief output and reject JSON and full route cards. |
 | `select --card PATH --session PATH --host-models PATH --assignment ID --task ID --request PATH` | Revalidate the card and reserve a launch. Use `owner` for preflight without a launch. |
 | `usage status --task ID --json` | Inspect reservations, actual usage, missing counters, retry costs and remaining capacity. |
 | `usage outcome --task ID --card PATH --request PATH --json` | Assess supplied checks, scope, blockers and review against the final diff. |

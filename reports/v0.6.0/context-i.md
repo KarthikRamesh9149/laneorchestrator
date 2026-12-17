@@ -56,3 +56,5 @@ Archive SHA-256 d42e43a4f9087e73c6169546d699302211923629c018e9f8ce78fd59dfb64590
 Manifest SHA-256 053d65dce1e46b5649f139fa6b7716a31f5799bee076d0e01345ba7634c556e9
 
 The [paired CSV](interactive/context-i-safe.csv) and [summary](interactive/context-i-safe.json) exclude private prompts, local paths, identifiers for individual sessions and account metadata. All earlier trials remain separate.
+
+[Per-session counters](interactive/context-i-actors.csv) give the inputs to the paired comparisons. The command count excludes separate file-change events. The service did not independently confirm runtime settings or charges.
