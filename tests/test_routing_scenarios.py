@@ -90,6 +90,53 @@ class CorpusIntegrityTests(unittest.TestCase):
 
 
 class ContextControlTests(unittest.TestCase):
+    def test_explicit_invariants_differ_from_modifying_protected_records(self):
+        config = EffectiveConfig(2, DEFAULT_ROLES, "fixture")
+        for task in (
+            "Fix grouping, preserving audit history, comments and state.",
+            "Adjust the summary. Preserve the existing audit history.",
+            "Calculate the total duration, preserving state, audit history and errors.",
+            "Improve the chart without changing the audit history.",
+        ):
+            with self.subTest(task=task):
+                self.assertFalse(workflow_risk_signals(task, bounded=True))
+                self.assertIn("audit", workflow_risk_signals(task))
+                self.assertIn("unchanged audit history", owner_summary(
+                    RouteFacts(task, True, True, 1, "normal"), config)["checks"])
+                self.assertEqual(owner_summary(RouteFacts(task, True, True, 2, "normal"), config)["path"],
+                                 "blocked")
+                self.assertEqual(owner_summary(RouteFacts(task, True, True, 1, "normal"), config)["path"],
+                                 "direct")
+                for risk, review in (("high", False), ("normal", True)):
+                    facts = RouteFacts(task, True, True, 1, risk, require_review=review)
+                    self.assertEqual(owner_summary(facts, config)["path"], "blocked")
+                fact = RouteFacts(task, True, True, 1, "normal", read_only=True)
+                self.assertEqual(owner_summary(fact, config)["path"], "investigate")
+
+    def test_a_preservation_clause_cannot_mask_an_operation_or_second_target(self):
+        for task in (
+            "Rewrite audit history, preserving audit history.",
+            "Stop preserving audit history.",
+            "Disable recording, preserving audit history.",
+            "Rotate logs, preserving audit history.",
+            "Fix grouping, preserving audit history only for staff.",
+            "Fix grouping, preserving audit history, then clear it.",
+            "Fix grouping, preserving audit history. Overwrite it.",
+            "Fix grouping, preserving audit history and truncate it.",
+            "Fix grouping, preserving audit history. Change auditTrail().",
+            "Fix grouping, preserving audit history. Change a\u200budit records.",
+            "Fix grouping: do not preserve audit history.",
+            "Change an auditHistory index.",
+            "Improve the summary, preserving audit history and change records.",
+            "Fix grouping, preserving audit history, audit history.",
+            "Fix grouping without changing audit history except on write.",
+            "Adjust the chart. Do something else. Preserve audit history.",
+            "Fix grouping, preserving audit history; prune old rows.",
+        ):
+            with self.subTest(task=task):
+                self.assertIn("audit", workflow_risk_signals(task, bounded=True))
+        self.assertIn("payment", workflow_risk_signals("Change payment totals, preserving audit history."))
+
     def test_format_characters_cannot_hide_identifiers_or_second_operations(self):
         for term, identifier in (("privacy settings", "privacy\u200bSettings"),
                                  ("account balances", "account\u2060Balances"),

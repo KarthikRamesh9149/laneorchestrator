@@ -186,10 +186,12 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     advice_by_packet = [_packet(packet, extra) for packet in packets]
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
-    signals = workflow_risk_signals(facts.objective)
     uncertain = workflow_scope_uncertain(facts.objective)
     investigate = (facts.read_only or facts.risk == "unknown" or not facts.known_area
                    or not facts.acceptance_criteria or uncertain)
+    bounded = (not investigate and not packets and facts.files == 1
+               and not facts.require_review and facts.risk in ("normal", "low"))
+    signals = workflow_risk_signals(facts.objective, bounded=bounded)
     recovery = any(p["work"] == "recovery" for p in packets)
     editorial = (not investigate and not recovery and facts.change_scope == "editorial"
                  and facts.risk == "low" and workflow_editorial_target(facts.objective))
@@ -197,6 +199,8 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     review = critical or facts.require_review
     checks = (["evidence", "no edits"] if investigate else ["diff"] if editorial else
               ["scope", "representative case", "failure case"])
+    if bounded and not signals and "audit" in facts.objective.casefold().split():
+        checks.append("unchanged audit history")
     if (len(packets) > 1 or facts.files > 1) and not investigate and not editorial:
         checks.append("integration")
     if critical and not investigate:

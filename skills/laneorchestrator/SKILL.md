@@ -13,13 +13,13 @@ Answer questions directly. Unknown scope means investigate first. Keep bounded w
 
 Aim for two operations where safe.
 
-1. Batch instructions, status and one decision. Describe the requested operation, effects and risks accurately. Chain a single source read with `&&` after the decision. Read a small module once, or a definition and its callers together. Skip sensitive or visible content.
+1. Check instructions and status. Route once. State the actual operation, consequences and unchanged properties. For example, “Correct grouping, preserving labels and order.” Chain one necessary source read with `&&`. Read a small module once or a definition with callers. Skip sensitive or visible content. Keep optional searches separate so their exit codes stay clear.
 
 ```sh
 python3 -IB "<skill>/scripts/orchestrate.py" --brief --require-direct --objective 'goal and risks' --known-area --acceptance-criteria --files 1 --risk-assessment normal
 ```
 
-2. If blocked, stop and report the missing requirement. Never retry with reworded facts or drop a review. Investigation stays read-only. Only on an authorised direct route, combine the exact edit, scoped diff and checks for success, boundaries and failure. Stop on drift. Keep output short. Redact secrets.
+2. Stop on a block or error and explain it. Never retry with reworded facts or drop a review. Investigation stays read-only. Only on an authorised direct route, combine the exact edit, scoped diff and checks for success, boundaries and failure. Stop on drift. Keep passing output short. Redact secrets.
 
 Use the installed path and actual scope. Omit uncertain flags. For inspection replace `--require-direct` with `--read-only-task`. See [priorities](../../docs/operating-modes.md) for `--mode`. Report evidence and limits.
 

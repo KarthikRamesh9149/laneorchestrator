@@ -184,7 +184,30 @@ _RECHECK_CARD = re.compile(
 )
 
 
-def workflow_risk_signals(objective: str) -> List[str]:
+_INVARIANT_CLAUSE = re.compile(r"(?:[.,] +preserv(?:e|ing)| +without (?:changing|modifying)) ")
+_VIEW_ONLY = re.compile(
+    r"(?:please )?(?:fix|correct|improve|adjust|compute|format|calculate) "
+    r"(?:(?:the|a|an) )?(?:(?:existing|current|visible|daily|weekly|monthly|overall) )?"
+    r"(?:chart|layout|grouping|summary|display|rounding|total|sum|average|count|duration|"
+    r"format|sort|calculation)(?: (?:layout|order|format|calculation|duration|display|rounding))?"
+)
+_UNCHANGED = {"audit history", "state", "comments", "errors", "values", "formatting",
+              "labels", "order", "metadata", "output", "behavior", "behaviour"}
+
+
+def _history_is_invariant(visible: str) -> bool:
+    """Only a bounded view or calculation with a closed list of unchanged properties."""
+    if len(visible) > 256:
+        return False
+    parts = _INVARIANT_CLAUSE.split(visible)
+    if len(parts) != 2 or not _VIEW_ONLY.fullmatch(parts[0]):
+        return False
+    items = re.split(r", (?:and )?| and ", parts[1].removesuffix("."))
+    items = [item.removeprefix("the ").removeprefix("existing ") for item in items]
+    return items.count("audit history") == 1 and len(items) <= 6 and set(items) <= _UNCHANGED
+
+
+def workflow_risk_signals(objective: str, *, bounded: bool = False) -> List[str]:
     """Inspect prose and common code identifiers, preserving v1 and v2 policy."""
     visible = _adaptive_text(objective)
     split = _adaptive_text(_IDENTIFIER_BOUNDARY.sub(" ", _visible_text(objective)))
@@ -196,6 +219,8 @@ def workflow_risk_signals(objective: str) -> List[str]:
     for text in {normalized, identifiers}:
         signals.update(term for term in _WORKFLOW_SIGNALS if contains_term(text, term))
     if visible.isascii():
+        if bounded and signals == {"audit"} and objective.isascii() and _history_is_invariant(visible):
+            signals.remove("audit")
         if ("session" in signals and normalized.split().count("session") == 1
                 and identifiers.split().count("session") == 1 and _HOST_SESSION.search(normalized)
                 and not _ACCESS_CONTEXT.search(identifiers)):

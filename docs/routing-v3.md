@@ -85,6 +85,17 @@ The planner never receives source from either option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.
 JSON and full cards reject both `--focus` and `--focus-symbol`. Omit both for already loaded context.
 
+## Separate the edit from its checks
+
+Describe the operation, its consequences and any properties that must remain
+unchanged. In a known one-file calculation or display task, a simple list of
+properties to preserve can turn an incidental mention of audit history into
+a verification check. Confirm that the history is identical after the change.
+A request to modify records, an additional sensitive operation, high risk or
+a required review still needs independent review. Omit no risk information.
+Keep optional searches separate from the guarded read. A no-match exit can
+otherwise hide which part of the command failed.
+
 ## Route once for each assignment
 
 For delegated work, a successful card-bound worker reservation returns
