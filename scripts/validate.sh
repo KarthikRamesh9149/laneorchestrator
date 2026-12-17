@@ -7,7 +7,10 @@ cache_dir=$(mktemp -d)
 trap 'rm -rf "$cache_dir"' EXIT
 
 cd "$root"
-sh -n scripts/install-agents.sh scripts/validate.sh tests/test_installer.sh
+for script in scripts/install-agents.sh scripts/validate.sh tests/test_installer.sh; do
+  sh -n "$script"
+done
+PYTHON="$python_bin" PYTHONPYCACHEPREFIX="$cache_dir" sh tests/test_installer.sh
 PYTHONPYCACHEPREFIX="$cache_dir" "$python_bin" -m py_compile \
   laneorchestrator/__init__.py \
   laneorchestrator/__main__.py \
