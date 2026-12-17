@@ -18,7 +18,7 @@ LaneOrchestrator is a Codex desktop plugin that decides when to work directly, w
   </a>
 </p>
 
-<p align="center"><strong><a href="docs/assets/laneorchestrator-product-demo.mp4">Watch the 60-second film</a></strong> · <a href="#quickstart">Install</a> · <a href="#measured-results">Benchmarks</a> · <a href="docs/README.md">Docs</a> · <a href="docs/releases/v0.6.4.md">What’s new in v0.6.4</a></p>
+<p align="center"><strong><a href="https://raw.githubusercontent.com/KarthikRamesh9149/laneorchestrator/main/docs/assets/laneorchestrator-product-demo.mp4">Download the 60-second film</a></strong> · <a href="#quickstart">Install</a> · <a href="#measured-results">Benchmarks</a> · <a href="docs/README.md">Docs</a> · <a href="docs/releases/v0.6.4.md">What’s new in v0.6.4</a></p>
 
 **12 projects. 12 first-pass completions. 22 fewer shell commands.** In a [head-to-head with native Codex](#measured-results), the installed skill used **27.74% fewer reported tokens** on JavaScript maintenance work. Both sides ran with GPT-6.3 Astra High selected and passed the same external tests. Most of the difference came from cached input.
 
@@ -203,7 +203,7 @@ The host determines availability. [Check compatibility](docs/compatibility.md).
 
 **Does it work on Windows?** Native Windows supports read-only checks. Use WSL for profile or configuration changes.
 
-**Where is the original demo?** The [20-second walkthrough](docs/assets/laneorchestrator-demo.gif) shows the earlier workflow.
+**Where are the video files?** Get the <a href="docs/assets/laneorchestrator-product-demo.mp4">full MP4</a> or [read the illustrated walkthrough](docs/media-production.md). The [20-second walkthrough](docs/assets/laneorchestrator-demo.gif) shows the earlier workflow.
 
 ## Contribute
 

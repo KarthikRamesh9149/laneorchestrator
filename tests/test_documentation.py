@@ -79,6 +79,10 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator usage estimate --request estimate.json --json",
     "python3 -B scripts/paired_evaluation.py > /tmp/paired-plan.json",
     "python3 -B scripts/paired_evaluation.py --score /tmp/paired-plan.json",
+    'python3 -m laneorchestrator orchestrate --v3 --brief --require-direct '
+    '--objective "Fix date sorting in reports" --known-area --acceptance-criteria --files 1 --risk-assessment normal',
+    'python3 -m laneorchestrator orchestrate --v3 --brief --objective "Fix stream recovery after reconnects" '
+    '--known-area --acceptance-criteria --files 2 --risk-assessment high',
     'python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json',
     "python3 -m laneorchestrator version --json",
     "python3 -m laneorchestrator doctor --json",
@@ -343,6 +347,14 @@ class DocumentationTests(unittest.TestCase):
                     arguments, cwd=ROOT, env=environment, text=True, capture_output=True, check=False
                 )
                 self.assertNotIn("Traceback", result.stderr, command)
+                if command.startswith("python3 -m laneorchestrator orchestrate --v3 --brief "):
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if "--require-direct" in arguments:
+                        self.assertTrue(result.stdout.startswith("v3 direct | Confirm write authority before editing"))
+                    else:
+                        self.assertTrue(result.stdout.startswith("v3 blocked | no edits | independent review required"))
+                        self.assertIn("independent review capacity unavailable", result.stdout)
+                    continue
                 if command == "python3 -IB skills/laneorchestrator-setup/scripts/onboard.py check --json":
                     self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
                     checked = json.loads(result.stdout)["data"]
