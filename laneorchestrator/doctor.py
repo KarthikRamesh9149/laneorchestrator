@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from . import __version__
 from .config import (
     DEFAULT_ROLES,
     MAX_CONFIG_BYTES,
@@ -729,7 +730,7 @@ def check_manifests(repo_root: Path) -> Sequence[Diagnostic]:
             payload = _strict_json(_read_repo_file(path, MAX_MANIFEST_BYTES))
             if not isinstance(payload, Mapping) or payload.get("name") != "laneorchestrator":
                 raise _InspectionError("manifest identity mismatch")
-            if label != "marketplace" and payload.get("version") != TEMPLATE_VERSION:
+            if label != "marketplace" and payload.get("version") != __version__:
                 raise _InspectionError("manifest version mismatch")
             if label == "marketplace":
                 plugins = payload.get("plugins")
