@@ -45,6 +45,107 @@ class TaskAccountingTests(unittest.TestCase):
         data.setdefault("assignment", launch)
         return self.op("reserve", launch_id=launch, stage=stage, requested=SETTINGS, **data)
 
+    def summary(self, *options, as_json=True, code=0):
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root.parent)}):
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                args = ["usage", "status", "--brief", "--task", "task", *options]
+                self.assertEqual(main(args + (["--json"] if as_json else [])), code, stream.getvalue())
+        return json.loads(stream.getvalue())["data"] if as_json else stream.getvalue()
+
+    def test_brief_status_respects_host_ceiling_holds_and_child_capacity(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.op("init", limits=dict(max_calls=8, max_tokens=100), launch_limit=4,
+                holds=dict(review=dict(calls=1, tokens=30)))
+        self.reserve("private-parent", "coordinator", estimate=dict(tokens=10))
+        self.reserve("private-job", agent="sensitive-name", estimate=dict(tokens=20))
+        first = self.op("status")
+        brief = self.summary()
+        self.assertEqual(brief["available"], dict(calls=1, tokens=40, microcredits=None))
+        self.assertEqual(brief["active_children"], 1)
+        self.assertEqual(brief["free_slots"], 1)
+        self.assertEqual(brief["launch_limit"], 4)
+        self.assertEqual(brief["remaining_holds"], first["remaining_holds"])
+        self.assertEqual(brief["issues"], {"confirm_dispatch": 2})
+        self.assertNotIn("allowed", brief)
+        self.assertEqual(first, self.op("status"))
+        self.assertNotIn("launches", brief)
+        self.assertLess(len(json.dumps(brief)), len(json.dumps(first)) // 3)
+        text = self.summary(as_json=False)
+        self.assertIn("review", text)
+        self.assertIn("no launch authority", text)
+        for name in ("private-parent", "private-job", "sensitive-name", "model-a"):
+            self.assertNotIn(name, text + json.dumps(brief))
+
+    def test_brief_status_distinguishes_missing_counters_from_zero_and_uncapped(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.reserve("one", limits=dict(max_tokens=50), estimate=dict(tokens=10))
+        self.op("settle", launch_id="one", status="completed")
+        brief = self.summary()
+        self.assertIsNone(brief["final"]["tokens"])
+        self.assertIn("tokens_usage_unknown", brief["issues"])
+        self.assertIn("tokens unknown", self.summary(as_json=False))
+        self.assertIn("microcredits uncapped", self.summary(as_json=False))
+        self.op("reconcile", launch_id="one", status="completed",
+                usage=dict(input_tokens=0, output_tokens=0, cached_input_tokens=0))
+        self.assertEqual(self.summary()["final"], dict(tokens=0, microcredits=None))
+        self.assertEqual(self.summary()["available"]["tokens"], 50)
+        self.assertIn("tokens 0", self.summary(as_json=False))
+
+    def test_brief_status_exposes_reserved_checks_and_conflicts_without_granting_permission(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.op("init", holds=dict(verification=dict(calls=0), review=dict(calls=1)))
+        self.assertIn("verification", self.summary(as_json=False))
+        self.reserve("inspect", "review", verification_complete=True)
+        self.op("reconcile", launch_id="inspect", status="unresolved", mismatch=True)
+        brief = self.summary()
+        self.assertEqual(brief["active_checks"], 1)
+        self.assertEqual(brief["free_slots"], 1)
+        self.assertEqual(brief["remaining_holds"], {})
+        self.assertIn("settings_mismatch", brief["issues"])
+        self.assertIn("unresolved_launch", brief["issues"])
+        self.assertIn("unresolved_launch", self.summary(as_json=False))
+        self.assertIn("check_active", self.summary(as_json=False))
+        self.assertFalse(self.reserve("other")["allowed"])
+
+    def test_brief_status_keeps_failed_holds_debt_and_deadline_visible(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.reserve("check", "review", limits=dict(max_calls=1, max_retries=0,
+                     max_tokens=15, deadline_ms=2000), critical_path_ms=500, estimate=dict(tokens=10),
+                     holds=dict(review=dict(calls=1, tokens=10)))
+        self.op("settle", launch_id="check", status="failed", usage=COUNTS)
+        self.now.return_value = 3000
+        brief = self.summary()
+        self.assertEqual(brief["available"]["tokens"], -9)
+        self.assertEqual(brief["deadline_remaining_ms"], -1000)
+        self.assertIn("review_retry_limit", brief["issues"])
+        self.assertIn("deadline", brief["issues"])
+        self.assertIn("review_retry_limit", self.summary(as_json=False))
+
+    def test_brief_status_does_not_count_cached_or_reasoning_tokens_twice(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.reserve("one")
+        self.op("settle", launch_id="one", status="completed", usage=COUNTS)
+        self.reserve("two")
+        self.op("settle", launch_id="two", status="completed", usage=dict(COUNTS, reasoning_included=False))
+        self.op("finish", complete=True, retain=True)
+        brief = self.summary()
+        self.assertEqual(brief["final"]["tokens"], 31)
+        self.assertEqual(brief["uncached_input_tokens"], 8)
+        self.assertEqual(brief["counted_output_tokens"], 11)
+        self.assertTrue(brief["closed"])
+        self.assertIn("closed", self.summary(as_json=False))
+
+    def test_brief_status_never_initialises_or_mutates_a_ledger(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.summary(code=2)
+        self.summary("--request", "absent", code=2)
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root.parent)}):
+            for op in ("init", "reserve", "finish", "forecast", "reconcile", "settle", "estimate", "outcome"):
+                with self.subTest(op=op), redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["usage", op, "--task", "task", "--brief"]), 2)
+        self.assertFalse(self.root.exists())
+
     def test_failed_held_verification_is_superseded_by_a_renamed_retry_only(self):
         session = dict(SESSION, task="task")
         card = plan(FACTS, session, MODELS, [], CFG)

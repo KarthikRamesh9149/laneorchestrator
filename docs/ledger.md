@@ -51,6 +51,37 @@ including across refreshed cards, retries and separate verification calls.
 Do not restart a task, change an assignment ID or open another ledger to bypass
 a stop. A higher limit requires revised authority outside this interface.
 
+## Check capacity quickly
+
+For an existing task, use `usage status --task example-01 --brief` to see
+remaining calls and budget, active work, free child slots, deadlines and
+outstanding checks. The same read works in a script.
+
+```sh
+python3 -m laneorchestrator usage status --task example-01 --brief --json
+```
+
+Right after the example above, two of four calls remain available for work.
+Verification and review each hold one call. Both child slots are free.
+An active coordinator consumes a call and leaves the child slots unchanged.
+An active check can block new work even when a slot is free. Local verification
+can be required with zero calls held.
+
+- `available` subtracts recorded spend, reservations and remaining holds.
+  A null balance means no cap unless the resource appears in `capped`, in
+  which case usage evidence is incomplete. A negative balance is a shortfall.
+- `final` uses complete exclusive measurements only. Cached input and reasoning
+  are breakdowns. Never add them to the total. `counted_output_tokens` includes
+  separately reported reasoning when required by the host.
+- `issues` counts warnings. After an interruption, mismatch or missing counter,
+  use the [full report](#read-the-task-report) to find the exact launch to
+  reconcile. The short view omits identifiers and per-agent records.
+
+This snapshot grants no permission and reserves nothing. The host still
+checks ownership, isolation and current limits at selection. For a hypothetical
+question, work from the stated limits and flag missing facts. Do not open
+a new ledger or start a worker to see if it fits.
+
 ## Reserve a launch
 
 Save this example as `reserve.json`. Use the host's real settings and digests

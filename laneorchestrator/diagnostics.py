@@ -115,9 +115,44 @@ def error_result(command: str, code: str, message: str) -> CommandResult:
     return command_result(command, errors=({"code": code, "message": message},))
 
 
+def _usage_summary(data) -> str:
+    """Keep a quick capacity check free of private identifiers and launch records."""
+    def amount(key, value):
+        return f"{key} {value}" if value is not None else f"{key} unknown"
+
+    state = "closed" if data["closed"] else "open"
+    available = data["available"]
+    holds = [f"{key} ({'1 call' if value['calls'] else 'local'})"
+             for key, value in data["remaining_holds"].items()]
+    remaining = [amount(key, value) if key == "calls" or key in data["capped"] else f"{key} uncapped"
+                 for key, value in available.items()]
+    final = [amount(key, value) for key, value in data["final"].items()]
+    lines = [
+        f"Task {state} | recorded launches only | no launch authority",
+        f"Calls {data['calls']}/{data['launch_limit']} | active {data['active']} | "
+        f"free child slots {data['free_slots']} | retries used {data['retries']}",
+        "After holds | " + " | ".join(remaining),
+        "Remaining holds | " + (", ".join(holds) or "none"),
+        "Final | " + " | ".join(final) + f" | elapsed {data['elapsed_ms']} ms",
+    ]
+    if data["statuses"]:
+        lines.append("Launches | " + ", ".join(f"{key} {count}" for key, count in sorted(data["statuses"].items())))
+    if data["deadline_remaining_ms"] is not None:
+        lines.append(f"Deadline remaining {data['deadline_remaining_ms']} ms")
+    if data["hard_cap_required"]:
+        lines.append("Host hard cap required")
+    if data["runtime_unconfirmed"]:
+        lines.append(f"Unconfirmed runtime settings | {data['runtime_unconfirmed']}")
+    if data["issues"]:
+        lines.append("Check | " + ", ".join(sorted(data["issues"])))
+    return "\n".join(lines)
+
+
 def render_human(result: CommandResult) -> str:
     """Render a concise, uncoloured view of a command result."""
 
+    if result.ok and result.command == "usage" and result.data.get("view") == "task_status":
+        return _usage_summary(result.data)
     stopped = any(error["code"] == "DIRECT_UNAVAILABLE" for error in result.errors)
     if (result.ok or stopped) and result.command == "orchestrate" and "summary" in result.data:
         summary = result.data["summary"]

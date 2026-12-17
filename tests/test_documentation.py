@@ -73,6 +73,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "< laneorchestrator/diagnostics.py",
     "python3 -m laneorchestrator usage init --task example-01 --request init.json --json",
     "python3 -m laneorchestrator usage status --task example-01 --json",
+    "python3 -m laneorchestrator usage status --task example-01 --brief --json",
     "python3 -m laneorchestrator usage reserve --task example-01 --request reserve.json --json",
     "python3 -m laneorchestrator usage settle --task example-01 --request event.json --json",
     "python3 -m laneorchestrator usage estimate --request estimate.json --json",
@@ -368,6 +369,12 @@ class DocumentationTests(unittest.TestCase):
                     self.assertIn("interactive_command", payload["data"])
                     continue
                 self.assertEqual(payload["schema_version"], 1, command)
+                if command == "python3 -m laneorchestrator usage status --task example-01 --brief --json":
+                    summary = payload["data"]
+                    self.assertEqual(summary["free_slots"], 2)
+                    self.assertEqual(summary["available"]["calls"], 2)
+                    self.assertEqual(set(summary["remaining_holds"]), {"review", "verification"})
+                    self.assertNotIn("launches", summary)
                 if command == "python3 -m laneorchestrator usage estimate --request estimate.json --json":
                     self.assertEqual(payload["data"]["estimated_microcredits"], 29500)
                     self.assertEqual(payload["data"]["no_cache_microcredits"], 210000)
