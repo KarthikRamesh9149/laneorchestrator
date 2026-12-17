@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">LaneOrchestrator</title>
+  <path id="outer-lane" fill="#6AE0D3" d="
+    M 7 25 H 22 V 42.109
+    A 20 20 0 0 0 27.858 56.251
+    L 42 70.393 84.197 28.197 94.803 38.803 47.303 86.303
+    A 7.5 7.5 0 0 1 36.697 86.303
+    L 17.251 66.858 A 35 35 0 0 1 7 42.109 Z"/>
+  <path id="inner-lane" fill="#D3FBF5" d="
+    M 29 15 H 44 V 37.281
+    L 68.640 12.640 79.247 23.247 47.303 55.191
+    A 7.5 7.5 0 0 1 36.697 55.191
+    L 32.808 51.302 A 13 13 0 0 1 29 42.109 Z"/>
+</svg>
