@@ -40,6 +40,36 @@ def score(*rows, draws=0):
 
 
 class PairedEvidenceTests(unittest.TestCase):
+    def test_protocol_issues_are_visible_and_can_block_release_replay(self):
+        for change, issue in (
+            (dict(tools=1), "unexpected_or_unknown_tools"),
+            (dict(reroutes=1), "rerouted_or_unknown"),
+            (dict(grade_exit=1), "inconsistent_grade_exit"),
+            (dict(requested_effort="low", accepted_effort="low"), "locked_effort_changed"),
+            (dict(requested_model="other", accepted_model="other"), "locked_model_changed"),
+            (dict(observed_effort="low"), "observed_effort_changed"),
+            (dict(accepted_model="other"), "unconfirmed_model"),
+            (dict(review_required=1, verified=0), "review_requirement_changed"),
+        ):
+            with self.subTest(issue=issue):
+                pair = [call("native"), call("lane", **change)]
+                self.assertEqual(score(*pair)[0]["protocol_issues"][issue], 1)
+                with self.assertRaisesRegex(ValueError, "protocol"):
+                    evidence.analyse(csv_data(*pair), draws=0, strict=True)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            evidence.analyse(csv_data(call("native")), draws=0, strict=True)
+
+    def test_independent_model_and_thinking_permissions_apply_to_lane_only(self):
+        for design in ("model", "thinking", "adapt"):
+            native = call("native", design=design)
+            lane = call("lane", design=design, requested_model="other", accepted_model="other",
+                        requested_effort="low", accepted_effort="low")
+            issues = score(native, lane)[0]["protocol_issues"]
+            self.assertEqual("locked_effort_changed" in issues, design == "model")
+            self.assertEqual("locked_model_changed" in issues, design == "thinking")
+            changed = dict(native, requested_effort="max", accepted_effort="max")
+            self.assertIn("locked_effort_changed", score(changed, lane)[0]["protocol_issues"])
+
     def test_disjoint_usage_estimates_and_no_cache_sensitivity(self):
         report, = score(call("native"), call("lane", initial_cached=50, cached_input_tokens=50))
         final = report["final"]

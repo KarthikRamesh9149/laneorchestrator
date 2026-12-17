@@ -117,6 +117,29 @@ def decode(raw):
     return r
 
 
+def protocol_issues(row):
+    """Inspect a no-tool call against its own model and effort permissions."""
+    if row["call_status"] in ("missing", "none"):
+        return
+    if row["tools"] != 0:
+        yield "unexpected_or_unknown_tools"
+    if row["reroutes"] != 0:
+        yield "rerouted_or_unknown"
+    if row["grade_ok"] and row["grade_exit"] not in ("", "0"):
+        yield "inconsistent_grade_exit"
+    if row["call_status"] != "completed":
+        return
+    for key, unlock in (("model", "model"), ("effort", "thinking")):
+        fixed = row["arm"] == "native" or row["design"] not in (unlock, "adapt")
+        requested, accepted = row["requested_" + key], row["accepted_" + key]
+        if fixed and requested != row["base_" + key]:
+            yield "locked_" + key + "_changed"
+        if accepted in ("unknown", "") or accepted != requested:
+            yield "unconfirmed_" + key
+        if row["observed_" + key] not in ("unknown", "", accepted):
+            yield "observed_" + key + "_changed"
+
+
 def collapse(rows, final):
     """Score one arm. Keep all calls, including a failed first attempt."""
     if not final:
@@ -282,7 +305,14 @@ def cohort(rows, draws, seed):
                              calls_by_status=Counter(r["call_status"] for r in calls),
                              accepted_settings=Counter(r["accepted_model"] + "/" + r["accepted_effort"]
                                                        for r in calls))
-    report = dict(planned_pairs=len(trials), all_recorded=evidence)
+    # Preserve original failures and their costs even for a protocol violation.
+    issues = Counter(issue for r in rows for issue in protocol_issues(r))
+    for arms in trials.values():
+        requirements = {r["review_required"] for arm in ARMS for r in arms[arm]
+                        if r["role"] == "build" and r["review_required"] is not None}
+        if len(requirements) > 1:
+            issues["review_requirement_changed"] += 1
+    report = dict(planned_pairs=len(trials), all_recorded=evidence, protocol_issues=issues)
     for view in ("first", "final"):
         pairs, missing = [], Counter()
         for trial, arms in sorted(trials.items()):
@@ -315,7 +345,7 @@ def records(sources):
         yield from reader
 
 
-def analyse(csv_file, draws=2000, seed=20261217, tasks=(), additional=()):
+def analyse(csv_file, draws=2000, seed=20261217, tasks=(), additional=(), strict=False):
     if not 0 <= draws <= 100_000:
         raise ValueError("invalid bootstrap count")
     groups = defaultdict(list)
@@ -335,10 +365,16 @@ def analyse(csv_file, draws=2000, seed=20261217, tasks=(), additional=()):
         raise ValueError("requested task absent from evidence")
     if not groups:
         raise ValueError("empty paired evidence")
+    cohorts = [dict(dict(zip(COHORT, k)), **cohort(rows, draws, seed)) for k, rows in sorted(groups.items())]
+    if strict:
+        for c in cohorts:
+            if c["protocol_issues"] or c["final"]["missing_arms"]:
+                raise ValueError("incomplete or inconsistent snapshot protocol in " + c["batch"]
+                                 + " " + str(dict(c["protocol_issues"])))
     return dict(bootstrap_draws=draws, seed=seed, task_filter=sorted(requested), accounting=accounting(groups.values()),
                 units="Lane minus native. Success in percentage points. Remaining changes in percent.",
                 credits="Estimated standard equivalents only. Actual charges and quota effects unknown.",
-                cohorts=[dict(dict(zip(COHORT, k)), **cohort(rows, draws, seed)) for k, rows in sorted(groups.items())])
+                cohorts=cohorts)
 
 
 def main():
@@ -347,11 +383,13 @@ def main():
     parser.add_argument("--draws", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=20261217)
     parser.add_argument("--task", action="append", default=[], help="restrict to this task ID, repeatable")
+    parser.add_argument("--strict", action="store_true", help="reject unmatched tasks and snapshot protocol violations")
     args = parser.parse_args()
     try:
         with ExitStack() as files:
             inputs = [files.enter_context(path.open(encoding="utf-8", newline="")) for path in args.csv]
-            result = analyse(inputs[0], args.draws, args.seed, tasks=args.task, additional=inputs[1:])
+            result = analyse(inputs[0], args.draws, args.seed, tasks=args.task, additional=inputs[1:],
+                             strict=args.strict)
     except (OSError, csv.Error, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))
