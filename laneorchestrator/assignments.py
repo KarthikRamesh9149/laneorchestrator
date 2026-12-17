@@ -152,11 +152,10 @@ def recommendation(work, agent, session, models, config, *, write=False, overrid
     intent = role_intents().get(agent, extra.get(agent))
     if type(write) is not bool or write and (intent == "read-only" or work in READS):
         raise ValueError("read-only assignment cannot receive writes")
-    if agent in extra:
-        if write and session.get("writable") is not True:
-            raise ValueError("host writes are unconfirmed")
-        if work in REVIEWS and intent != "read-only" and session.get("read_only_enforced") is not True:
-            raise ValueError("write-capable host reviewer needs enforced read-only access")
+    if write and agent in extra and session.get("writable") is not True:
+        raise ValueError("host writes are unconfirmed")
+    if work in REVIEWS and intent != "read-only" and session.get("read_only_enforced") is not True:
+        raise ValueError("write-capable host reviewer needs enforced read-only access")
     settings, selection, reason = _selection(work, session, models, config, override)
     row = dict(agent=agent, work=work, write=write, settings=settings, selection=selection,
                reason=reason, runtime_observed=False)

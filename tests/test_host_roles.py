@@ -54,7 +54,7 @@ class HostRoleTests(unittest.TestCase):
                     for work in ("code", "repeat", "diagnosis", "review", "critical_review"):
                         agent = "inspector" if "review" in work else "worker"
                         actual = recommendation(work, agent, session, MODELS, CFG)
-                        bundled = recommendation(work, BACK, session, MODELS, CFG)
+                        bundled = recommendation(work, REVIEW if "review" in work else BACK, session, MODELS, CFG)
                         for field in ("settings", "selection", "reason"):
                             self.assertEqual(actual[field], bundled[field])
         pair = dict(model="gpt-6.1-terra", effort="high")
@@ -74,6 +74,23 @@ class HostRoleTests(unittest.TestCase):
         read = route(dict(READ, specialist=AUDITOR))["assignments"][0]
         self.assertFalse(read["write"])
         self.assertEqual(read["role_intent"], "read-only")
+
+    def test_bundled_writers_need_enforced_read_only_review_on_every_refresh(self):
+        session = dict(SESSION, reviewer=BACK, read_only_enforced=True)
+        ready = plan(RISK, session, MODELS, [], CFG)
+        self.assertEqual(ready["assignments"][-1]["agent"], BACK)
+        for flag in ({}, {"read_only_enforced": False}):
+            denied = dict(SESSION, reviewer=BACK, **flag)
+            card = plan(RISK, denied, MODELS, [], CFG)
+            self.assertEqual(card["execution"]["path"], "blocked")
+            self.assertFalse(card["assignments"])
+            with self.assertRaises(ValueError):
+                revalidate(ready, denied, MODELS, CFG)
+        for name, intent in role_intents().items():
+            if intent == "workspace-write":
+                for work in ("review", "critical_review", "integration_review", "recovery_review"):
+                    with self.assertRaisesRegex(ValueError, "enforced read-only"):
+                        recommendation(work, name, SESSION, MODELS, CFG)
 
     def test_generic_reviewer_needs_freshness_and_read_only_scope(self):
         for changes in (dict(fresh_review=False), dict(require_isolation=True), dict(reviewer="worker"),

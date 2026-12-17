@@ -55,7 +55,7 @@ Only additional neutral roles may appear in `role_intents`. Bundled roles
 keep their verified intent. A name, installed file, repository instruction
 or worker claim cannot establish host evidence. The caller must verify its
 source at planning and reservation. The CLI cannot authenticate caller JSON.
-Leave unconfirmed roles out. A write-capable host reviewer also requires
+Leave unconfirmed roles out. Any write-capable reviewer, including a bundled role, requires
 verified `read_only_enforced: true`. Keep any stricter isolation requirements.
 
 To give one worker a specialist focus without installing the pack, supply
