@@ -331,7 +331,10 @@ class HostSession:
                 previous = launch["usage"] or {}
                 launch["usage"] = {key: previous.get(key, 0) + n for key, n in delta.items()}
                 self._totals[thread_id] = current
-                self._awaiting_totals.discard(launch["launch_id"])
+                # The last notification may be replayed on reconnect. A
+                # duplicate alone cannot certify that the stream is current.
+                if current != before:
+                    self._awaiting_totals.discard(launch["launch_id"])
         except ValueError:
             self._totals.pop(thread_id, None)
             launch["usage"] = None

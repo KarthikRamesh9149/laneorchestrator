@@ -221,6 +221,13 @@ class ResumeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.reconnect(prior=unknown.report("one"))
 
+    def test_replayed_pre_disconnect_counts_alone_cannot_become_final(self):
+        self.reconnect()
+        self.host.receive("reconnected", usage(totals()))
+        self.assertIsNone(self.host.settlement("one")["usage"])
+        self.host.receive("reconnected", completed())
+        self.assertIsNone(self.host.settlement("one")["usage"])
+
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
