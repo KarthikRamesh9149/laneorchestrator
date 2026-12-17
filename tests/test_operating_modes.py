@@ -209,6 +209,17 @@ class OperatingModeTests(unittest.TestCase):
                                                         "editorial"))["execution"]["path"], "direct")
             self.assertEqual(owner_summary(FACTS, CFG, mode=mode)["operating_mode"], mode)
 
+    def test_explicit_settings_take_precedence_over_optional_work_in_either_order(self):
+        forced = dict(PACKETS[0], override={"effort": "high"})
+        for packets in ([forced, PACKETS[1]], [PACKETS[1], forced]):
+            for mode in OPERATING_MODES:
+                result = card(mode, session=dict(SESSION, launches=1), packets=packets)
+                self.assertEqual([a["id"] for a in result["assignments"]], ["api"])
+                self.assertEqual(result["owner_assignments"], ["ui"])
+            self.assertEqual(card("economy", packets=packets)["owner_assignments"], ["ui"])
+        explicit = [dict(p, override={"effort": "high"}) for p in PACKETS]
+        self.assertEqual(card("economy", packets=explicit)["execution"]["path"], "parallel")
+
     def test_no_mode_can_remove_reviews_or_reduce_critical_defaults(self):
         for mode in OPERATING_MODES:
             result = card(mode, facts=RISK, session=dict(SESSION, launches=1))
@@ -299,14 +310,17 @@ class ContextTests(unittest.TestCase):
                              "blocked", objective)
 
     def test_missing_target_or_contradiction_is_read_only(self):
-        for text in ("Fix it", "Do whatever is needed", "No edits. Patch the schema.",
+        for text in ("Inspect the filter without editing", "Review only. Check the filter",
+                     "Review the parser (read-only)", "Explain the failure without changing files",
+                     "Fix it", "Do whatever is needed", "No edits. Patch the schema.",
                      "Investigate only. Then change payment processing."):
             result = card("fast", facts=RouteFacts(text, True, True, 1, "normal"))
             self.assertEqual(result["execution"]["path"], "investigate")
             self.assertFalse(result["assignments"])
             self.assertIn("no edits", result["verification"]["checks"])
         self.assertTrue(result["verification"]["future_review"])
-        for text in ("Edit the plan only", "Add a 'Do not edit' label to the form"):
+        for text in ("Edit the plan only", "Add a read-only view to the order history",
+                     "Update the editor without editing the toolbar", "Add a 'Do not edit' label to the form"):
             self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"], "direct")
 
 
@@ -339,6 +353,19 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(compact["metadata"]["future"]["input_source"], "unknown")
         with self.assertRaises(ValueError):
             normalise_catalogue({"future": ["new_option"]})
+
+    def test_image_selection_does_not_reintroduce_non_text_roles_during_routing(self):
+        raw = raw_snapshot(inputModalities=["image"])
+        image = normalise_catalogue(raw, required_inputs=("image",))
+        self.assertTrue(image)
+        with self.assertRaises(ValueError):
+            normalise_catalogue(image)
+        with self.assertRaises(ValueError):
+            card(models=image)
+        raw["result"]["data"].append(model("gpt-6.3-astra", inputModalities=["image", "text"]))
+        both = normalise_catalogue(raw, required_inputs=("image",))
+        self.assertEqual(set(normalise_catalogue(both)), {"gpt-6.3-astra"})
+        self.assertEqual(card(models=both)["capabilities"]["visible_models"], 1)
 
     def test_modality_defaults_and_repeated_normalisation_preserve_evidence(self):
         raw = {"data": [model()], "nextCursor": None}

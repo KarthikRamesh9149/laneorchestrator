@@ -248,12 +248,17 @@ def workflow_scope_uncertain(objective: str) -> bool:
                  "improve things", "handle it", "fix stuff", "make it work", "do whatever is needed",
                  "review only"}:
         return True
+    # A standalone trailing qualifier applies to the task. A narrower
+    # clause like "without editing the schema" may allow other files.
+    if re.search(r"(?:\bwithout (?:editing|(?:changing|modifying) (?:any )?files)|"
+                 r"\(read[ -]only\))\s*(?:$|[.!?,;:])", visible):
+        return True
     # An imperative at a clause boundary is different from a quoted UI label
     # or an object such as "edit the plan only".
     return bool(re.search(
         r"(?:^|[.!?,;:\n]|\b(?:but|and)\b)\s*(?:please\s+)?(?:no edits|do not edit|don['’]t edit|"
         r"do not change any files|without editing|do not modify files|read[ -]only investigation|"
-        r"investigate only|plan only|do not implement|don['’]t implement)\b", visible))
+        r"review only(?=\s*(?:$|[.!?,;:]))|investigate only|plan only|do not implement|don['’]t implement)\b", visible))
 
 
 def has_editorial_target(objective: str) -> bool:

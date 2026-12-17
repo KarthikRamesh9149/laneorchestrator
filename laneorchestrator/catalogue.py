@@ -75,9 +75,10 @@ def _snapshot(payload, required_inputs):
         if validate_host_models({key: row["efforts"] for key, row in payload.rows.items()}) != payload:
             raise ValueError("catalogue changed after discovery")
         rows = payload.rows
-        if tuple(required_inputs) != ("text",):
-            if payload.source == "compact":
+        if payload.source == "compact":
+            if tuple(required_inputs) != ("text",):
                 raise ValueError("input modality requires host capability metadata")
+        else:
             from .host import _options
             required = set(_options(required_inputs))
             rows = {name: row for name, row in rows.items() if required.issubset(row["inputs"])}
@@ -129,7 +130,7 @@ def bind_capabilities(session, models):
             raise ValueError("expected a mapping of host models")
         return session, {}, dict(source="none", provider=None, visible_models=0, digest=None,
                                  provenance="unavailable", freshness_verified=False, runtime_observed=False)
-    models = models if isinstance(models, _Catalogue) else normalise_catalogue(models)
+    models = normalise_catalogue(models)
     report = capability_report(models)
     metadata = report.pop("metadata")
     if report["provider"] is not None:

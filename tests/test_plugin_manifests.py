@@ -146,6 +146,8 @@ class PluginManifestTests(unittest.TestCase):
         self.assertIn("Never pipe a confirmation", lifecycle)
         self.assertIn("root as the working directory", skill)
         self.assertIn("Unknown scope means investigate first", skill)
+        self.assertIn("Do not reread SKILL.md", skill)
+        self.assertIn("Verify the integrated diff", skill)
         self.assertIn("An Astra implementer cannot approve its own work", skill)
         self.assertIn("Ordinary use does not create project metadata directories", skill)
 

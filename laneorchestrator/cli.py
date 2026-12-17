@@ -217,7 +217,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _runtime_paths() -> Tuple[Path, Path, Path]:
     configured = os.environ.get("CODEX_HOME")
-    if configured and not Path(configured).is_absolute():
+    if configured == "":
+        raise SecurityError("CODEX_HOME is empty. Set an explicit home or unset the override")
+    if configured is not None and not Path(configured).is_absolute():
         raise DomainError("UNSAFE_CODEX_HOME", "CODEX_HOME must be an absolute path")
     home = codex_home()
     return home, home / "laneorchestrator", home / "agents"
@@ -757,8 +759,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         args = parser.parse_args(raw_arguments)
         as_json = bool(getattr(args, "json", False))
-    except _ArgumentError as error:
-        result = error_result(_command_for_error(raw_arguments), "INVALID_ARGUMENTS", str(error))
+    except _ArgumentError:
+        # argparse can include an entire unparsed suffix, even duplicated
+        # approvals and data accidentally pasted into an unrelated command.
+        command = _command_for_error(raw_arguments)
+        help_command = "laneorchestrator" if command == "unknown" else "laneorchestrator " + command
+        result = error_result(command, "INVALID_ARGUMENTS",
+                              f"Check the command and arguments with {help_command} --help")
         _render(result, as_json)
         return 2
 

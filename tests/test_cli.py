@@ -58,6 +58,39 @@ class CliTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["errors"][0]["code"], "INVALID_ARGUMENTS")
 
+    def test_empty_override_never_falls_back_to_the_default_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            env = dict(os.environ, HOME=temporary, USERPROFILE=temporary, CODEX_HOME="")
+            request = Path(temporary) / "request.json"
+            request.write_text("{}", encoding="utf-8")
+            for args in (["usage", "init", "--task", "one", "--request", str(request)],
+                         ["profiles", "install", "preview"], ["voltagent", "install", "preview"],
+                         ["activate", "preview", "--tier", "complete"], ["status"]):
+                result = subprocess.run([sys.executable, "-m", "laneorchestrator", *args, "--json"],
+                                        cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, args)
+                self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], "SECURITY_REFUSED")
+                self.assertEqual(list(Path(temporary).iterdir()), [request])
+
+    def test_parse_errors_never_echo_authorisation_material(self) -> None:
+        token, approval = "x" * 43, "approve:" + "b" * 64
+        for arguments in (["activate", "status", "--token", token, "--approval", approval],
+                          ["activate", "apply", "--token", token, "--approval", approval, token, approval],
+                          ["activate", "status", "--approval=" + approval],
+                          ["profiles", "uninstall", "apply", "--token", token, approval]):
+            for output in ([], ["--json"]):
+                result = subprocess.run(
+                    [sys.executable, "-m", "laneorchestrator", *arguments, *output],
+                    cwd=ROOT, env=dict(os.environ, LANEORCHESTRATOR_DEBUG="1"),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn(token, result.stdout + result.stderr)
+                self.assertNotIn(approval, result.stdout + result.stderr)
+                if output:
+                    self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], "INVALID_ARGUMENTS")
+                self.assertIn("--help", result.stdout)
+
     def test_doctor_and_status_dispatch_to_canonical_read_only_results(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             home = Path(temporary)

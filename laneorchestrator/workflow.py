@@ -243,8 +243,11 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
         notes.append("Sequence shared or unisolated work with the owner")
         capacity = 0
     if path == "direct":
-        optional = all(p.get("override") is None for p in packets)
-        for packet, guidance in zip(packets, advice_by_packet):
+        # Preserve input and advice together. Optional work cannot consume
+        # capacity needed for a user's explicit assignment later in the list.
+        pairs = zip(packets, advice_by_packet)
+        for packet, guidance in sorted(pairs, key=lambda pair: pair[0].get("override") is None):
+            optional = packet.get("override") is None
             try:
                 if editorial and facts.files == 1 and optional:
                     raise ValueError("Keep the single wording change with the owner")
