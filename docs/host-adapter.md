@@ -66,7 +66,9 @@ load it. From a source checkout, run the executable example tests with
 
 **Decide whether to send anything.** Only use this path for an ordinary,
 unambiguous, authorised job that needs one worker, has no reviewer requirement
-and has no other owner editing the workspace. If the owner already has the
+and has no other owner editing the workspace. This example accepts only a
+plain worker brief. When the packet contains specialist advice, keep it intact
+and use the normal dispatch flow. If the owner already has the
 context and can do the work, keep it there. The host must first confirm the
 user has approved disclosing these exact files to this provider and worker.
 Use an isolated, current checkout. Inspect contents for secrets, identifiers,

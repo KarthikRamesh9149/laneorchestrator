@@ -47,7 +47,7 @@ Approval expires after ten minutes. The CLI validates the exact digest and consu
 
 ### Upgrading specialists from an earlier release
 
-Version 0.6.0 limits installed TOML to the role name, description, sandbox mode and instructions. It removes bundled server configuration, preserves the requested sandbox level and makes the security roles defensive and read-only. The visual asset specialist prepares a design brief without installing packages or calling generators. The original VoltAgent files and licence remain in the plugin for attribution and exact migration checks.
+Starting with version 0.6.0, the plugin limits installed TOML to the role name, description, sandbox mode and instructions. It removes bundled server configuration, preserves the requested sandbox level and makes the security roles defensive and read-only. The visual asset specialist prepares a design brief without installing packages or calling generators. The original VoltAgent files and licence remain in the plugin for attribution and exact migration checks.
 
 Inspect `legacy_ids` in `activate status --json`. Older managed copies of `browser-debugger` and `docs-researcher` can contain MCP server settings. Status calls these out under `legacy_mcp_ids`. Avoid using those roles until you have reviewed an update or removal. The plugin does not change existing profiles when it is installed. If both are present, a scoped preview is `activate preview --tier custom --id browser-debugger --id docs-researcher --action update --summary --json`. Omit absent IDs to avoid adding them. Check `removes_mcp_from` and `removes_model_pins_from`, then follow the same approval steps. A full earlier installation can show all 172 as legacy because the role instructions also changed.
 
