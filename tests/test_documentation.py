@@ -75,6 +75,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator usage status --task example-01 --json",
     "python3 -m laneorchestrator usage reserve --task example-01 --request reserve.json --json",
     "python3 -m laneorchestrator usage settle --task example-01 --request event.json --json",
+    "python3 -m laneorchestrator usage estimate --request estimate.json --json",
     "python3 -B scripts/paired_evaluation.py > /tmp/paired-plan.json",
     "python3 -B scripts/paired_evaluation.py --score /tmp/paired-plan.json",
     'python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json',
@@ -253,8 +254,8 @@ class DocumentationTests(unittest.TestCase):
             volt_token = volt_preview_data["token"]
             volt_approval = "approve:" + str(volt_preview_data["approval_digest"])
             ledger_examples = re.findall(r"```json\n(.*?)```", (ROOT / "docs/ledger.md").read_text(), re.DOTALL)
-            self.assertEqual(len(ledger_examples), 3)
-            for name, example in zip(("init", "reserve", "event"), ledger_examples):
+            self.assertEqual(len(ledger_examples), 4)
+            for name, example in zip(("init", "reserve", "event", "estimate"), ledger_examples):
                 (home / (name + ".json")).write_text(example, encoding="utf-8")
             for command in DOCUMENTED_LOCAL_COMMANDS:
                 if command == "sh scripts/validate.sh":
@@ -367,6 +368,9 @@ class DocumentationTests(unittest.TestCase):
                     self.assertIn("interactive_command", payload["data"])
                     continue
                 self.assertEqual(payload["schema_version"], 1, command)
+                if command == "python3 -m laneorchestrator usage estimate --request estimate.json --json":
+                    self.assertEqual(payload["data"]["estimated_microcredits"], 29500)
+                    self.assertEqual(payload["data"]["no_cache_microcredits"], 210000)
                 self.assertEqual(payload["command"], command.split()[3] if " -m " in command else "", command)
                 if command == "python3 -m laneorchestrator doctor --json":
                     self.assertEqual(result.returncode, 1)

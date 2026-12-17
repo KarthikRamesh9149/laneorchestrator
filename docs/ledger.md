@@ -254,6 +254,26 @@ credits per million tokens as integers or decimal strings. Supply rates for
 the actual model, date, provider, plan and tier. The helper rounds up to a
 whole microcredit. Keep forecasts separate from observed provider charges.
 
+To see how much an estimate depends on cached input, save a snapshot like
+this as `estimate.json`. These sample rates are illustrative.
+
+```json
+{"usage":{"input_tokens":1000,"cached_input_tokens":950,"output_tokens":10},"rates":{"fresh":200,"cached":10,"output":1000}}
+```
+
+Run `python3 -m laneorchestrator usage estimate --request estimate.json --json`
+from the plugin root. Python hosts can call `estimate_usage(usage, rates)`.
+The result reports 1,010 total tokens, 50 uncached input tokens and 10
+counted output tokens. The estimate is 29,500 microcredits. At the same
+volume with no cache hits, it would be 210,000 microcredits. A repeat with
+half the input and no cache hits would cost 110,000 microcredits at these
+rates. A shorter request can still cost more.
+
+If the cache count is missing, `estimated_microcredits` stays null.
+`no_cache_microcredits` still shows the fixed-volume scenario when input and
+output are known. Neither value predicts the next cache hit, changes a
+reservation, measures a weekly allowance or records an actual charge.
+
 ## Close and protect the task
 
 After confirming completion, pass a private file containing

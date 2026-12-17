@@ -124,6 +124,15 @@ def counted_output(usage):
 
 def estimate_microcredits(usage, rates):
     """Round up credits per million multiplied by tokens, in microcredits."""
+    return estimate_usage(usage, rates)["estimated_microcredits"]
+
+
+def estimate_usage(usage, rates):
+    """Price one snapshot and show sensitivity to losing all input-cache hits.
+
+    The no-cache scenario holds input and output volumes fixed. It remains
+    computable when cache counters are missing, without filling them in.
+    """
     validate_counters(usage)
     if not isinstance(rates, dict) or set(rates) != {"fresh", "cached", "output"}:
         raise ValueError("supply the applicable credits per million for all token categories")
@@ -134,12 +143,21 @@ def estimate_microcredits(usage, rates):
         prices[key] = Decimal(rate)
     total, cached = usage.get("input_tokens"), usage.get("cached_input_tokens")
     output, complete = counted_output(usage)
-    if total is None or cached is None or not complete:
-        return None
+    fresh = None if total is None or cached is None else total - cached
+    result = dict(estimated_microcredits=None, no_cache_microcredits=None,
+                  uncached_input_tokens=fresh, counted_output_tokens=output if complete else None,
+                  total_tokens=total + output if complete and total is not None else None)
+    if result["total_tokens"] is None:
+        return result
     with localcontext() as context:
         context.prec = 40
-        cost = (total - cached)*prices["fresh"] + cached*prices["cached"] + output*prices["output"]
-        return int(cost.to_integral_value(rounding=ROUND_CEILING))
+        output_cost = output * prices["output"]
+        cold = total * prices["fresh"] + output_cost
+        result["no_cache_microcredits"] = int(cold.to_integral_value(rounding=ROUND_CEILING))
+        if fresh is not None:
+            cost = fresh * prices["fresh"] + cached * prices["cached"] + output_cost
+            result["estimated_microcredits"] = int(cost.to_integral_value(rounding=ROUND_CEILING))
+    return result
 
 
 def _valid_group(group):
