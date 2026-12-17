@@ -315,7 +315,10 @@ class ContextTests(unittest.TestCase):
                      "Inspect only. Patch the filter.", "Investigate the error, no file changes.",
                      "Read only, check the billing logic", "Review the code without modifying anything.",
                      "Do not write to disk. Update the team on the problem.",
-                     "Please don't change files", "No writes. Describe a fix."):
+                     "Please don't change files", "No writes. Describe a fix.",
+                     "No code changes. Explain the failure.", "Check filters. Do not make changes.",
+                     "Don't make any edits, just investigate", "Review sort, no modifications.",
+                     "No changes to files. Trace the UI.", "Read only: check the cache"):
             with self.subTest(text=text):
                 result = card("auto", facts=RouteFacts(text, True, True, 1, "normal"))
                 self.assertEqual(result["execution"]["path"], "investigate")
@@ -330,7 +333,8 @@ class ContextTests(unittest.TestCase):
             self.assertIn("no edits", result["verification"]["checks"])
         self.assertTrue(result["verification"]["future_review"])
         for text in ("Edit the plan only", "Add a read-only view to the order history",
-                     "Update the editor without editing the toolbar", "Add a 'Do not edit' label to the form"):
+                     "Update the editor without editing the toolbar", "Add a 'Do not edit' label to the form",
+                     "Fix the modal, no changes to the header", "Add a no code changes hint"):
             self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"], "direct")
 
 

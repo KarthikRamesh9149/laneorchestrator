@@ -557,6 +557,11 @@ def _route_reasons(row, launches, policy, route):
     if row["stage"] == "worker":
         if bound_owner and bound_owner != scope:
             return ["owner_scope_conflict"]
+        if (route and "planned_workers" in policy
+                and policy["planned_workers"] != route["workers"]):
+            # A different plan needs a new owner preflight. Reserving a
+            # smaller card must never drop a pending check prerequisite.
+            return ["worker_scope_conflict"]
         for active in launches:
             if active["stage"] != "worker" or active["status"] not in ACTIVE:
                 continue
@@ -567,7 +572,8 @@ def _route_reasons(row, launches, policy, route):
             if not route or not route["parallel"] or active.get("route_scope") != scope:
                 return ["worker_scope_conflict"]
     elif row["stage"] in CHECKS:
-        if not route and "planned_workers" in policy and not bound_owner:
+        if (not route and "planned_workers" in policy and not bound_owner
+                and not policy.get("worker_only")):
             return ["owner_preflight_missing"]
         if row["stage"] == "review" and bound_owner and not route:
             return ["review_scope_required"]
@@ -670,14 +676,17 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                                 db.execute("UPDATE launches SET record=? WHERE id=?",
                                            (json.dumps(check), check["launch_id"]))
                         launches = proposed
-                    if not policy or proposed_limit < ceiling or adding_review or binding:
+                    bind_workers = bool(_route and holds and row and row["stage"] == "worker")
+                    if not policy or proposed_limit < ceiling or adding_review or binding or bind_workers:
                         ceiling = proposed_limit
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
                         if binding or adding_review:
                             saved["owner_scope"] = owner_scope
-                        if binding and _route and holds:
+                        if (binding or bind_workers) and _route and holds:
                             # A refused recheck revokes permission, not the
                             # prerequisites for spending an existing hold.
+                            if binding or "planned_workers" not in saved:
+                                saved["worker_only"] = not binding
                             saved["planned_workers"] = _route["workers"]
                         db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:

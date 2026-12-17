@@ -157,6 +157,32 @@ class CrossCardTests(unittest.TestCase):
         self.settle("v")
         self.assertTrue(self.select(card, "review", **REVIEW)["allowed"])
 
+    def test_worker_only_plan_preserves_verification_for_the_complete_assignment(self):
+        session = dict(SESSION, launches=8)
+        card = plan(FACTS, session, MODELS, PACKETS, CFG)
+        smaller = plan(FACTS, session, MODELS, [PACKETS[0]], CFG)
+        policy = dict(holds=dict(verification=dict(calls=1)), limits={"max_retries": 0})
+        check = dict(stage="verification", assignment="verify", launch_id="v", requested=session["active"])
+        root = self.root
+        for preinitialised in (True, False):
+            with self.subTest(preinitialised=preinitialised):
+                self.root = root.parent / str(preinitialised)
+                if preinitialised:
+                    self.assertTrue(self.op("init", **policy)["allowed"])
+                self.assertTrue(self.select(card, "api", session, launch_id="first",
+                                            **({} if preinitialised else policy))["allowed"])
+                self.settle("first")
+                denied = self.op("reserve", **check)
+                self.assertIn("implementation_outstanding", denied["stop_reasons"])
+                self.assertFalse(denied["allowed"])
+                self.assertFalse(self.select(smaller, "api", session, launch_id="other")["allowed"])
+                self.assertEqual(self.op("status")["remaining_holds"], policy["holds"])
+                self.assertTrue(self.select(card, "ui", session, launch_id="second")["allowed"])
+                self.settle("second")
+                self.assertTrue(self.op("reserve", **check)["allowed"])
+                self.settle("v")
+                self.assertEqual(outcome(self.root, "sample", card, PROOF)["outcome"], "accepted")
+
     def test_later_worker_requires_a_new_review_even_when_the_host_replays_old_proof(self):
         session = dict(SESSION, launches=4)
         card = plan(RISK, session, MODELS, [dict(PACKETS[0], work="integration")], CFG)

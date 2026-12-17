@@ -36,6 +36,7 @@ from scripts.check_docs import check_docs
 from scripts.check_manifests import check_manifests
 from scripts import healthcheck
 from scripts.verify_release import (
+    MAX_TAR_DECOMPRESSED_BYTES,
     MAX_ZIP_CENTRAL_DIRECTORY_BYTES,
     ReleaseVerificationError,
     _parse_sums,
@@ -357,7 +358,8 @@ class ReleaseToolTests(unittest.TestCase):
 
         payload = io.BytesIO()
         with tarfile.open(fileobj=payload, mode="w") as archive:
-            for index in range(13):
+            # Cross the expansion ceiling even as the distribution grows.
+            for index in range(MAX_TAR_DECOMPRESSED_BYTES // (1024 * 1024) + 1):
                 info = tarfile.TarInfo("laneorchestrator-0.6.0/file-{0}".format(index))
                 info.size = 1024 * 1024
                 info.mode = 0o644

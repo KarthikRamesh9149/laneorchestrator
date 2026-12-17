@@ -258,7 +258,9 @@ def workflow_scope_uncertain(objective: str) -> bool:
     # or a scoped exclusion such as "without editing the toolbar" can be local.
     return bool(re.search(
         r"(?:^|[.!?,;:\n]|\b(?:but|and)\b)\s*(?:please\s+)?(?:"
-        r"no (?:edits|writes|file changes)|without editing|"
+        r"(?:no |(?:do not|don['’]t) make (?:any )?)(?:(?:code|file) )?"
+        r"(?:changes|modifications|edits)(?: to (?:any )?(?:files|code))?" + boundary +
+        r"|no (?:edits|writes|file changes)|without editing|"
         r"(?:do not|don['’]t) (?:edit|implement|write to disk|(?:change|modify) (?:files|any files|anything))|"
         r"read[ -]only investigation|(?:read[ -]only|review only|inspect only)" + boundary +
         r"|investigate only|plan only)\b", visible))
