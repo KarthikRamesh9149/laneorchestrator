@@ -148,6 +148,8 @@ def worker_input(reserved, grant: Grant, current: Grant, files: Dict[str, Source
              and type(brief['guidance']) is str and 1 <= len(brief['guidance']) <= 600)
     instructions = (brief['guidance'] + ' Use the supplied current sources. If scope and context are clear, '
                     'combine the minimal edit, tests and scoped diff in one fail-fast operation. '
+                    'Prefer structured edits or checked replacements over hand-counted patch hunks. '
+                    'For portability, prefix shell variables (e.g. lane_state, never status). '
                     'Inspect more if needed. On drift, stop and report it.')
     return instructions, frame
 

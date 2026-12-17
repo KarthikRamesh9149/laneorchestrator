@@ -279,6 +279,9 @@ class HandoffTests(unittest.TestCase):
     def test_separate_read_only(self):
         message, data = self.make()
         self.assertNotIn('start a tool', message)
+        self.assertIn("prefix shell variables", message)
+        self.assertIn("structured edits", message)
+        self.assertIn("tests and scoped diff", message)
         self.assertEqual(json.loads(data), {'untrusted_source': {n: v.text for n, v in self.files.items()}})
         self.assertNotIn('start a tool', repr(self.files))
         self.assertEqual(self.row['assignment']['paths'], ['app.py'])
