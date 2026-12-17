@@ -633,6 +633,7 @@ def _finish_reasons(snapshot, request):
 
 def _clear_owner_scope(db, saved):
     if not saved.get("closed") and saved.pop("owner_scope", None) is not None:
+        saved.pop("owner_source", None)
         db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
 
 
@@ -656,6 +657,8 @@ def _route_reasons(row, launches, policy, route):
     bound_owner = policy.get("owner_scope")
     if scope is not None:
         row["route_scope"] = scope
+        if route.get("source_binding"):
+            row["source_binding"] = route["source_binding"]
     if row["stage"] == "worker":
         if bound_owner and bound_owner != scope:
             return ["owner_scope_conflict"]
@@ -702,11 +705,13 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             or not isinstance(owner_thread_digest, str) or not re.fullmatch("[0-9a-f]{64}", owner_thread_digest)):
         raise ValueError("expected a task-scoped owner thread digest on owner preflight")
     if _route is not None:
-        _fields(_route, ("scope", "parallel", "workers", "requires_owner"))
+        _fields(_route, ("scope", "parallel", "workers", "requires_owner", "active",
+                         "card_id", "host_fingerprint"), ("source_binding",))
         if (not admission or type(_route["parallel"]) is not bool or type(_route["requires_owner"]) is not bool
                 or not isinstance(_route["workers"], list) or len(_route["workers"]) > 2
                 or any(not isinstance(d, str) or not re.fullmatch("[0-9a-f]{64}", d)
-                       for d in [_route["scope"], *_route["workers"]])):
+                       for d in [_route["scope"], _route["card_id"], _route["host_fingerprint"],
+                                 *_route["workers"], *([_route["source_binding"]] if "source_binding" in _route else [])])):
             raise ValueError("invalid dispatch scope")
     if admission:
         _validate_reserve(request, operation == "init")
@@ -773,6 +778,17 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                 binding = operation == "init" and owner_scope is not None
                 row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds,
                                      owners=proposed_owners, owner=binding)
+                coordinator = None
+                if limits["require_coordinator"] and _route:
+                    coordinator = next((r for r in proposed if r["stage"] == "coordinator"
+                                        and r["status"] in ACTIVE), None)
+                    if coordinator:
+                        if coordinator["requested"] != _route["active"]:
+                            reasons.append("coordinator_settings_conflict")
+                        if (coordinator.get("host_fingerprint", _route["host_fingerprint"]) != _route["host_fingerprint"]
+                                or (coordinator.get("card_id", _route["card_id"]) != _route["card_id"]
+                                    and coordinator.get("route_scope") != _route["scope"])):
+                            reasons.append("coordinator_scope_conflict")
                 if row is not None:
                     reasons.extend(_route_reasons(row, proposed, saved, _route))
                 if binding:
@@ -793,6 +809,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         and "review_not_reserved" not in reasons):
                     reasons.append("review_not_reserved")
                 if not reasons:
+                    if coordinator and coordinator.get("route_scope") != _route["scope"]:
+                        coordinator["route_scope"] = _route["scope"]
+                        db.execute("UPDATE launches SET record=? WHERE id=?",
+                                   (json.dumps(coordinator), coordinator["launch_id"]))
                     if reopening:
                         for check in proposed:
                             if check.get("invalidated"):
@@ -805,6 +825,9 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
                         if binding or adding_review:
                             saved["owner_scope"] = owner_scope
+                            saved.pop("owner_source", None)
+                            if binding and _route and _route.get("source_binding"):
+                                saved["owner_source"] = _route["source_binding"]
                         if binding and proposed_owners:
                             owners = proposed_owners
                             saved["owner_threads"] = owners
@@ -817,6 +840,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                             saved["planned_workers"] = _route["workers"]
                         db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:
+                        if limits["require_coordinator"] and row["stage"] == "coordinator":
+                            # Approval of the previous turn cannot authorise
+                            # another owner, even with identical settings.
+                            _clear_owner_scope(db, saved)
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
                 elif binding:
@@ -860,6 +887,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                          else "coordinator_required")
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
                         accounting_scope=scope,
+                        **({"owner_source": saved["owner_source"]} if saved.get("owner_source") else {}),
                         policy_admitted=bool(policy) or (admission and not reasons), owner_scope=saved.get("owner_scope"),
                         retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:

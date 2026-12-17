@@ -45,7 +45,8 @@ class TaskAccountingTests(unittest.TestCase):
 
     def reserve(self, launch, stage="worker", **data):
         data.setdefault("assignment", launch)
-        return self.op("reserve", launch_id=launch, stage=stage, requested=SETTINGS, **data)
+        data.setdefault("requested", SESSION["active"] if stage == "coordinator" else SETTINGS)
+        return self.op("reserve", launch_id=launch, stage=stage, **data)
 
     def summary(self, *options, as_json=True, code=0):
         with patch.dict(os.environ, {"CODEX_HOME": str(self.root.parent)}):
@@ -69,6 +70,48 @@ class TaskAccountingTests(unittest.TestCase):
         self.assertEqual(result["calls"], 0)
         self.assertEqual(result["recorded_final"], dict(tokens=None, microcredits=None))
         self.assertEqual(result["workflow_usage"], dict(tokens=None, microcredits=None, elapsed_ms=None))
+
+    def test_covered_owner_cannot_contradict_locked_settings_or_host(self):
+        for index, changes in enumerate((dict(requested=SETTINGS), dict(host_fingerprint="b" * 64),
+                                         dict(card_id="a" * 64))):
+            self.root = self.root.with_name("conflict" + str(index))
+            self.reserve("lead", "coordinator", limits=dict(require_coordinator=True), **changes)
+            card, ready = self.owner_card()
+            self.assertFalse(ready["allowed"])
+            self.assertIn("coordinator_settings_conflict" if index == 0 else "coordinator_scope_conflict",
+                          ready["stop_reasons"])
+            self.op("settle", launch_id="lead", status="completed", usage=COUNTS)
+            result = outcome(self.root, "task", card, PROOF)
+            self.assertEqual(result["outcome"], "blocked")
+            self.assertEqual(result["recorded_final"]["tokens"], 14)
+            self.assertIsNone(result["workflow_usage"]["tokens"])
+
+    def test_held_verification_cannot_produce_whole_workflow_usage(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True),
+                     holds={"verification": {"calls": 1}})
+        card, ready = self.owner_card()
+        self.assertTrue(ready["allowed"])
+        self.op("settle", launch_id="lead", status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "unfinished")
+        self.assertEqual(result["recorded_final"]["tokens"], 14)
+        self.assertIsNone(result["workflow_usage"]["tokens"])
+
+    def test_later_coordinator_cannot_borrow_an_earlier_authorisation(self):
+        for i, changes in enumerate(({}, dict(requested=SETTINGS), dict(host_fingerprint="d"*64))):
+            self.root = self.root.with_name("new-owner" + str(i))
+            self.reserve("original", "coordinator", limits=dict(require_coordinator=True))
+            card, ready = self.owner_card()
+            self.assertTrue(ready["allowed"])
+            self.op("settle", launch_id="original", status="completed", usage=COUNTS)
+            self.reserve("next", "coordinator", card_id=card["card_id"], **changes)
+            self.op("settle", launch_id="next", status="completed", usage=COUNTS)
+            result = outcome(self.root, "task", card, PROOF)
+            self.assertEqual(result["outcome"], "blocked")
+            self.assertTrue(result["owner_preflight_missing"])
+            self.assertEqual(result["coordinator_conflict"], bool(changes))
+            self.assertIsNone(result["workflow_usage"]["tokens"])
+            self.assertEqual(result["recorded_final"]["tokens"], 28)
 
     def test_owner_coverage_needs_a_coordinator_before_work_and_after_reopening(self):
         limits = dict(require_coordinator=True, max_tokens=100)

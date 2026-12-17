@@ -67,7 +67,8 @@ controls the task from the start and can isolate the owner's usage.
 3. Keep the coordinator active during the owner preflight, implementation
    and child checks. Settle each child first. Settle the coordinator with
    its own exclusive counters, excluding all child usage. Use separate
-   reservations for new turns. Keep the same assignment for a retry.
+   reservations and repeat the owner preflight for new turns. Keep the
+   same assignment for a retry.
 4. Inspect `usage outcome`. The field `recorded_final` covers recorded calls.
    With coordinator tracking, `workflow_usage` gives measured tokens,
    microcredits and elapsed milliseconds from first reservation to last
@@ -187,6 +188,7 @@ Use one ledger per task. Two active assignments must share the same approved par
 | --- | --- |
 | `coordinator_required` | Reserve the current coordinator before its work. A previous or unresolved call cannot cover a new turn. |
 | `coordinator_ended_early` | Reconcile children and resume with a funded coordinator. Preserve the earlier call and its usage. |
+| `coordinator_settings_conflict` or `coordinator_scope_conflict` | Stop. Match the current owner settings, original card and host evidence. A new timestamp is acceptable after admission if the scope stays identical. |
 | `worker_active` or `worker_scope_conflict` | Wait for the current worker or reconcile an interruption. Check ownership and isolation before the next wave. |
 | `owner_scope_conflict` | Confirm that the owner and worker are using the same assessed scope and permissions. Recheck the owner after the previous wave finishes. |
 | `implementation_outstanding` | Finish and settle all planned workers, integrate the edits and verify the current diff before review. |

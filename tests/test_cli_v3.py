@@ -714,7 +714,7 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(brief["accounting_scope"], "coordinator_required")
         self.assertIn("coordinator_required", brief["issues"])
         request = dict(launch_id="lead", stage="coordinator", assignment="lead",
-                       requested=dict(model="gpt-6.3-astra", effort="high"), estimate=dict(tokens=30))
+                       requested=SESSION["active"], estimate=dict(tokens=30))
         self.assertTrue(usage("reserve", **request)["allowed"])
         self.assertTrue(self.cli(*common, "owner", "--request", self.save("hold", dict(
             holds={"review": {"calls": 1, "tokens": 30}})))["allowed"])
@@ -732,6 +732,12 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(result["accounting_scope"], "includes_coordinator")
         self.assertEqual(result["workflow_usage"]["tokens"], 60)
         self.assertIsNone(result["workflow_usage"]["microcredits"])
+        proof["review"]["verdict"] = "insufficient"
+        result = self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                          "--request", self.save("proof", proof))
+        self.assertEqual(result["outcome"], "awaiting_review")
+        self.assertEqual(result["recorded_final"]["tokens"], 60)
+        self.assertIsNone(result["workflow_usage"]["tokens"])
 
     def test_capped_usage_must_be_known_before_outcome(self):
         card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
