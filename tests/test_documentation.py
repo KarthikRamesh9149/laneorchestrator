@@ -91,6 +91,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator voltagent install apply --token <bound-token> --approval approve:<approval-digest> --json",
     "python3 -m laneorchestrator benchmark --json",
     "python3 -m unittest tests.test_acceptance_100 -v",
+    "python3 -m unittest tests.test_host_roles.HandoffTests",
     "python3 scripts/evaluate_astra.py --output /tmp/astra-contracts.json",
     "python3 scripts/healthcheck.py",
     "python3 scripts/check_docs.py",
@@ -332,6 +333,11 @@ class DocumentationTests(unittest.TestCase):
                 if command == "python3 -m unittest tests.test_acceptance_100 -v":
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("Ran 100 tests", result.stderr)
+                    self.assertIn("OK", result.stderr)
+                    continue
+                if command == "python3 -m unittest tests.test_host_roles.HandoffTests":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("Ran 5 tests", result.stderr)
                     self.assertIn("OK", result.stderr)
                     continue
                 payload = json.loads(result.stdout)
