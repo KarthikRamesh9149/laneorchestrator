@@ -49,7 +49,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                     with self.subTest(project=row["project"], arm=arm, stage=row["stage"]):
                         if study in "YF":
                             self.assertEqual((row["visible_pass"], row["hidden_pass"]), ("1", "1"))
-                        if study == "R":
+                        if study in {"R", "E"}:
                             self.assertEqual((row["reviewer_a_pass"], row["reviewer_b_pass"]), ("1", "1"))
                         if study == "V":
                             passed = row["checks_passed"] == row["checks_declared"]
