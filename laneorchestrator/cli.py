@@ -460,9 +460,17 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise ValueError(("--focus-symbol" if symbol else "--focus") + " requires human --brief output")
     if args.require_direct and not args.brief:
         raise ValueError("--require-direct needs --brief")
-    if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
-                       or args.assignments is not None or args.context or args.agents_root):
-        raise ValueError("--brief requires --v3 with scope facts only")
+    if args.brief:
+        if not args.v3:
+            raise ValueError("--brief requires --v3 with scope facts only")
+        # Do not open conflicting inputs or scan a profile directory. Only
+        # print known option names, never caller-supplied values.
+        conflicts = ["--" + name.replace("_", "-")
+                     for name in ("session", "host_models", "assignments", "context", "agents_root")
+                     if getattr(args, name) not in (None, [])]
+        if conflicts:
+            raise ValueError("--brief cannot use " + ", ".join(conflicts)
+                             + ". Remove the listed options to keep --brief. No route was evaluated.")
     if not args.v3 and (args.mode is not None or args.user_preference is not None):
         raise ValueError("operating preferences require --v3")
     if not args.v3 and any((args.session, args.host_models, args.assignments)):

@@ -336,6 +336,66 @@ class ContextTests(unittest.TestCase):
                      "Edit the README without editing the toolbar"):
             self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"], "direct")
 
+    def test_planning_and_deferred_changes_override_a_writable_session(self):
+        for text in (
+            "Give me a plan only for improving search ranking.",
+            "I only need a short implementation plan.",
+            "Draft an implementation plan only.",
+            "Please just give me the migration plan.",
+            "Just outline the steps. Do not make changes yet.",
+            "Suggest an approach and stop at the plan.",
+            "Inspect the ratings. No changes for now.",
+            "Keep this read-only. Show a proposed fix.",
+            "Plan the change without making any edits.",
+            "Explain the problem, no code changes until approved.",
+            "I want a plan, no implementation.",
+            "I want only a plan for updating the filter.",
+            "Could you please give us a plan only?",
+            "Just a plan for now.",
+            "Give me a brief plan without making the change.",
+            "Only inspect the request.",
+            "Only inspect app.py.",
+            "Only review the proposed change.",
+            "Inspect the filter \u2014 no changes yet.",
+            "Just investigate why sorting fails.",
+            "Plan-only: add search filters.",
+            "Implementation plan only. Add search filters.",
+            "Create a plan only for pagination.",
+            "No changes to the code until approval.",
+            "Do not make any changes to the files until I confirm.",
+            "Only plan the scope.",
+            "Outline the steps. Don’t execute the plan.",
+            "Don't write code yet.",
+            "No modifications before the owner approves.",
+            "Please DO NOT make\tany changes until I confirm.",
+            "Analyse it.\n- Don't change the files yet.",
+            "Review the flow. Don’t make any edits for now.",
+            "Only provide an implementation plan. Then fix it.",
+        ):
+            with self.subTest(text=text):
+                facts = RouteFacts(text, True, True, 1, "normal")
+                self.assertEqual(owner_summary(facts, CFG)["path"], "investigate")
+                result = card("fast", facts=facts)
+                self.assertEqual(result["execution"]["path"], "investigate")
+                self.assertFalse(result["assignments"])
+                self.assertIn("no edits", result["verification"]["checks"])
+
+    def test_plan_as_an_edit_target_and_local_exclusions_remain_bounded(self):
+        for text in (
+            "Edit the plan only", "Implement the plan only in the CLI",
+            "Add a 'plan only' button", "Document how to make changes",
+            "Fix the modal, no changes to the header", "Add a read-only preview",
+            "Update the UI without making any changes to the backend",
+            "Fix the sort, no changes to files in the server directory.",
+            "Update the style, keep this read-only field visible",
+            "Adjust the review summary without changing the plan",
+            "Write a plan and implement the agreed steps",
+        ):
+            with self.subTest(text=text):
+                facts = RouteFacts(text, True, True, 1, "normal")
+                self.assertEqual(owner_summary(facts, CFG)["path"], "direct")
+                self.assertEqual(card("auto", facts=facts)["execution"]["path"], "delegate")
+
     def test_missing_target_or_contradiction_is_read_only(self):
         for text in ("Do not modify any files. Inspect the filter implementation.",
                      "Read-only: investigate the sort order.", "Don’t change any files. Explain main.py.",
