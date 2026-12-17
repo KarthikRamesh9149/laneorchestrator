@@ -134,20 +134,30 @@ def adaptive_risk_signals(objective: str) -> List[str]:
     return high_risk_signals(_adaptive_text(objective))
 
 
+_RESTORE_NUMERIC_SIGN = re.compile(
+    r"\bround(?:ed|ing)?[ \t]+(?:(?:an?|the|its)[ \t]+)?"
+    r"(?:(?:absolute|numeric)[ \t]+)?(?:magnitudes?|numbers?|values?|decimals?)\b"
+    r"[^.;!?\n]{0,100}?(?:\bthen|\band|,)[ \t]+restore[ \t]+"
+    r"(?:(?:the|its)[ \t]+(?:original[ \t]+)?|(?=sign[ \t]+for[ \t]+))sign"
+    r"(?:[ \t]+for[ \t]+(?:display|short and long labels))?"
+    r"(?=[ \t]*(?:[.,;!?](?:\s|$)|$))"
+)
+
+
 def workflow_risk_signals(objective: str) -> List[str]:
-    """Disambiguate arithmetic rounding without suppressing a second restore or sign-in."""
+    """Exempt only one arithmetic sign operation in the rounding clause."""
     visible = _adaptive_text(objective)
     signals = high_risk_signals(visible)
-    if ("restore" in signals and re.search(r"\bround(?:ed|ing)?\b", visible)
-            and re.search(r"\b(?:absolute|magnitudes?|numbers?|numeric|arithmetic|decimals?)\b", visible)):
-        rest = re.sub(
-            r"\brestore\s+(?:(?:the|its)\s+)?(?:original\s+)?sign"
-            r"(?=\s*(?:[.,;!?]|$)|\s+for\s+(?:display|short|long)\b)",
-            "", visible,
-        )
-        if not contains_term(normalize(rest), "restore"):
-            signals.remove("restore")
-    return signals
+    normalized = normalize(visible)
+    for phrase in ("stream recovery", "checkpoint recovery"):
+        if contains_term(normalized, phrase):
+            signals.append(phrase)
+    # A second restore, a file extension or a different clause is ambiguous.
+    # Never remove a signal by globally replacing text in the objective.
+    if ("restore" in signals and normalized.split().count("restore") == 1
+            and _RESTORE_NUMERIC_SIGN.search(visible)):
+        signals.remove("restore")
+    return sorted(signals)
 
 
 def has_editorial_target(objective: str) -> bool:

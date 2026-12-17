@@ -27,10 +27,24 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_stream_recovery_requires_fresh_review_even_at_normal_declared_risk(self):
+        for text in ("Fix event-stream recovery after reconnect", "Change checkpoint recovery on restart"):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked")
+            card = route(facts)
+            self.assertTrue(card["execution"]["reserve_before_edit"])
+            self.assertTrue(card["verification"]["independent_review_required"])
+            self.assertEqual(card["assignments"][-1]["stage"], "review")
+            read = owner_summary(RouteFacts(text, True, True, 1, "normal", read_only=True), CFG)
+            self.assertEqual(read["path"], "investigate")
+            self.assertTrue(read["future_review"])
+
     def test_restoring_a_numeric_sign_preserves_other_review_signals(self):
         objective = "Round an absolute magnitude to weeks, then restore the sign for display"
         for text in (objective, "Format the rounded number and restore its original sign.",
-                     "Round magnitudes, then restore sign for short and long labels"):
+                     "Round magnitudes, then restore sign for short and long labels",
+                     "Round the magnitude to the nearest week with half ties away from zero, "
+                     "then restore the sign. Preserve default output."):
             facts = RouteFacts(text, True, True, 1, "normal")
             self.assertEqual(owner_summary(facts, CFG)["path"], "direct", text)
             self.assertNotIn("restore", route(facts)["risk_signals"])
@@ -39,6 +53,12 @@ class RouteTests(unittest.TestCase):
                      "Round a number and restore the signed package",
                      "Round and restore the sign of the document",
                      "Round the number, restore the sign and restore a snapshot",
+                     "Round the absolute value and restore the sign. Restore sign.db from yesterday’s snapshot.",
+                     "Round the number in the UI and restore sign.db from the last snapshot.",
+                     "Round the number and restore the sign.csv file.",
+                     "Round a decimal and restore the sign. Restore the sign.",
+                     "Round the number. In a separate task restore the sign.",
+                     "Round an absolute value then restore sign for display from an archive.",
                      objective + " and update the database", objective + " and change access rules"):
             facts = RouteFacts(text, True, True, 1, "normal")
             self.assertEqual(owner_summary(facts, CFG)["path"], "blocked", text)
