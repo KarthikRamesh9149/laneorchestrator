@@ -11,6 +11,7 @@ import stat
 import time
 
 from .config import ensure_private_directory
+from .host import _thread_namespace
 from .models import is_valid_model_id
 from .security import (SecurityError, close_private_lock, create_private_file_at_locked,
                        open_owned_directory_nofollow, open_parent_directory_nofollow,
@@ -109,8 +110,9 @@ def _validate_launch(data, common):
             raise ValueError("expected a lowercase SHA-256 digest")
 
 
-def _validate_event(data, operation):
-    _fields(data, ("launch_id", "status"), ("usage", "accepted", "observed", "aggregate", "mismatch"))
+def _validate_event(data, operation, task):
+    _fields(data, ("launch_id", "status"),
+            ("usage", "accepted", "observed", "aggregate", "mismatch", "host_thread"))
     _identifier(data["launch_id"])
     if data["status"] not in (FINAL if operation == "settle" else (*FINAL, "running", "unresolved")):
         raise ValueError("invalid event status")
@@ -121,6 +123,14 @@ def _validate_event(data, operation):
         validate_counters(data["usage"])
     if any(type(data.get(flag, False)) is not bool for flag in ("aggregate", "mismatch")):
         raise ValueError("aggregate and mismatch must be boolean")
+    if "host_thread" in data:
+        thread = data["host_thread"]
+        _fields(thread, ("scope", "namespace", "digest", "fresh"))
+        if (thread["scope"] not in ("session", "task") or type(thread["fresh"]) is not bool
+                or any(not isinstance(thread[k], str) or not re.fullmatch("[0-9a-f]{64}", thread[k])
+                       for k in ("namespace", "digest"))
+                or (thread["scope"] == "task" and thread["namespace"] != _thread_namespace(task))):
+            raise ValueError("invalid or foreign host thread receipt")
 
 
 def _check_identity(folder, parent, name, info):
@@ -259,14 +269,44 @@ def _usage_unknown(row, known):
             or (row["usage"] is not None and not known))
 
 
-def _snapshot(launches, limits, holds, now=None):
+def _review_identity_issue(review, prior, owners):
+    """Check the entire recorded history, including failed and superseded attempts."""
+    thread = review.get("host_thread")
+    if thread is None:
+        # Legacy and fully manual clients supply their own independence attestation.
+        return "review_thread_missing" if owners or any("host_thread" in row for row in prior) else None
+    if owners:
+        if thread["scope"] != "task":
+            return "review_thread_scope_mismatch"
+        if thread["digest"] in owners:
+            return "review_thread_reused"
+    for row in prior:
+        other = row.get("host_thread")
+        if other is None:
+            return "review_thread_history_incomplete"
+        if (other["scope"], other["namespace"]) != (thread["scope"], thread["namespace"]):
+            return "review_thread_scope_mismatch"
+        if other["digest"] == thread["digest"]:
+            return "review_thread_reused"
+    return None if thread["fresh"] else "review_thread_not_fresh"
+
+
+def _snapshot(launches, limits, holds, now=None, *, owners=()):
     """Project a complete bounded task ledger from at most eight snapshots."""
     remaining = dict(holds)
     totals = dict.fromkeys(COUNTERS, 0)
     coverage = dict.fromkeys(COUNTERS, 0)
     observed, reserved, unknown = (dict.fromkeys(COSTS, 0) for _ in range(3))
     active = 0
+    reports = []
     for row in launches:
+        if row["stage"] == "review" and row["status"] == "completed":
+            issue = _review_identity_issue(row, reports, owners)
+            if issue:
+                # This is a projection. Late reconciliation can supply missing
+                # receipts, but can never change an existing thread binding.
+                row = dict(row, review_identity_issue=issue)
+        reports.append(row)
         pending = row["status"] in ACTIVE
         active += int(pending)
         if row["stage"] == "worker":
@@ -276,7 +316,7 @@ def _snapshot(launches, limits, holds, now=None):
         if not row.get("invalidated"):
             if row.get("verification_complete") and remaining.get("verification", {}).get("calls") == 0:
                 remaining.pop("verification")
-            if pending or row["status"] == "completed":
+            if pending or (row["status"] == "completed" and not row.get("review_identity_issue")):
                 remaining.pop(row["stage"], None)
         usage, amounts, known = _measured(row)
         for key in COUNTERS:
@@ -298,7 +338,7 @@ def _snapshot(launches, limits, holds, now=None):
     return dict(calls=len(launches), active=active, limits=limits, remaining_holds=remaining,
                 observed=observed, reserved=reserved, available=available, unknown=unknown,
                 totals=totals, counter_coverage=coverage, elapsed_ms=_elapsed(launches, _now() if now is None else now),
-                launches=launches)
+                launches=reports)
 
 
 def _attempt_key(row, holds):
@@ -331,6 +371,8 @@ def _attempt_report(row, attempt, now):
         issues.append("usage_gap")
     if row["mismatch"]:
         issues.append("settings_mismatch")
+    if row.get("review_identity_issue"):
+        issues.append(row["review_identity_issue"])
     known = _measured(row)[2]
     issues.extend(key + "_usage_unknown" for key in COSTS if _usage_unknown(row, known[key]))
     return dict(attempt=attempt, elapsed_ms=_elapsed([row], now), issues=issues,
@@ -457,7 +499,7 @@ def _launch_reasons(data, launches, limits, holds):
     return reasons
 
 
-def _admit(data, launches, limits, holds):
+def _admit(data, launches, limits, holds, *, owners=()):
     now = _now()
     reasons = []
     row = None
@@ -476,7 +518,7 @@ def _admit(data, launches, limits, holds):
     if limits["deadline_ms"] is not None and (not data.get("critical_path_ms")
                                               or now + data["critical_path_ms"] > limits["deadline_ms"]):
         reasons.append("deadline")
-    projected = _snapshot(launches + ([row] if row else []), limits, holds, now)
+    projected = _snapshot(launches + ([row] if row else []), limits, holds, now, owners=owners)
     remaining = projected["remaining_holds"]
     if data.get("stage") == "review" and "verification" in remaining:
         reasons.append("verification_outstanding")
@@ -488,7 +530,7 @@ def _admit(data, launches, limits, holds):
     if projected["available"]["calls"] < limits["max_calls"] - ceiling:
         reasons.append("call_limit")
     if data.get("stage") == "review" and data.get("review_required"):
-        prior = _snapshot(launches, limits, holds, now)["remaining_holds"]
+        prior = _snapshot(launches, limits, holds, now, owners=owners)["remaining_holds"]
         if prior.get("review", {}).get("calls") != 1:
             reasons.append("review_not_reserved")
     for key in COSTS:
@@ -510,6 +552,10 @@ def _event(row, data, operation):
     if terminal and row["status"] != data["status"]:
         raise ValueError("cannot change terminal launch status")
     result = dict(row, status=data["status"])
+    if "host_thread" in data:
+        if "host_thread" in row and row["host_thread"] != data["host_thread"]:
+            raise ValueError("cannot change host thread receipt")
+        result["host_thread"] = data["host_thread"]
     sources = set(row.get("mismatch_sources", []))
     if data.get("mismatch"):
         sources.add("host")
@@ -627,13 +673,18 @@ def _route_reasons(row, launches, policy, route):
     return []
 
 
-def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None, _route=None) -> dict:
+def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None,
+            owner_thread_digest=None, _route=None) -> dict:
     """Check and persist a reservation or apply host evidence, in one transaction."""
     _identifier(task)
     admission = operation in ("init", "reserve")
     if owner_scope is not None and (not admission or not isinstance(owner_scope, str)
                                     or not re.fullmatch("[0-9a-f]{64}", owner_scope)):
         raise ValueError("invalid owner preflight")
+    if owner_thread_digest is not None and (
+            operation != "init" or owner_scope is None or _route is None
+            or not isinstance(owner_thread_digest, str) or not re.fullmatch("[0-9a-f]{64}", owner_thread_digest)):
+        raise ValueError("expected a task-scoped owner thread digest on owner preflight")
     if _route is not None:
         _fields(_route, ("scope", "parallel", "workers", "requires_owner"))
         if (not admission or type(_route["parallel"]) is not bool or type(_route["requires_owner"]) is not bool
@@ -644,7 +695,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
     if admission:
         _validate_reserve(request, operation == "init")
     elif operation in ("settle", "reconcile"):
-        _validate_event(request, operation)
+        _validate_event(request, operation, task)
     elif operation == "status":
         _fields(request)
     elif operation == "finish":
@@ -659,6 +710,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             policy = db.execute("SELECT settings FROM policy WHERE id=1").fetchone()
             saved = json.loads(policy[0]) if policy else {}
             closed = saved.get("closed", False)
+            owners = saved.get("owner_threads", [])
             limits = dict(LIMITS, **request["limits"]) if "limits" in request else saved.get("limits", LIMITS)
             existing = saved.get("holds", {})
             holds = request.get("holds", existing)
@@ -688,7 +740,15 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         raise ValueError("reopening checks requires an idle task with holds or completed checks")
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
-                row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                # Keep every confirmed owner across rework and failed preflights.
+                # Refusing a proposed binding must never erase existing history.
+                proposed_owners = owners
+                if owner_thread_digest is not None and owner_thread_digest not in owners:
+                    if len(owners) >= 8:
+                        raise ValueError("owner thread history is full")
+                    proposed_owners = owners + [owner_thread_digest]
+                row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds,
+                                     owners=proposed_owners)
                 if row is not None:
                     reasons.extend(_route_reasons(row, proposed, saved, _route))
                 binding = operation == "init" and owner_scope is not None
@@ -722,6 +782,9 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
                         if binding or adding_review:
                             saved["owner_scope"] = owner_scope
+                        if binding and proposed_owners:
+                            owners = proposed_owners
+                            saved["owner_threads"] = owners
                         if (binding or bind_workers) and _route and holds:
                             # A refused recheck revokes permission, not the
                             # prerequisites for spending an existing hold.
@@ -739,7 +802,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             elif operation == "finish":
                 if not policy:
                     raise ValueError("task has no admitted policy")
-                reasons = _finish_reasons(_snapshot(launches, limits, holds), request)
+                reasons = _finish_reasons(_snapshot(launches, limits, holds, owners=owners), request)
                 if not reasons:
                     closed = True
                     if request.get("verification_complete") and holds.get("verification", {}).get("calls") == 0:
@@ -756,7 +819,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
             now = _now()
-            snapshot = _snapshot(launches, limits, existing if reasons else holds, now)
+            snapshot = _snapshot(launches, limits, existing if reasons else holds, now, owners=owners)
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
             if operation in ("status", "finish"):
                 snapshot["accounting"] = _accounting(snapshot, holds, now)

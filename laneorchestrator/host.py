@@ -5,7 +5,9 @@ Never treat advertised settings or a thread acknowledgement as runtime proof.
 """
 
 from copy import deepcopy
+import hashlib
 import re
+import secrets
 
 from .models import is_valid_model_id
 
@@ -19,6 +21,22 @@ def _identifier(value):
     if not isinstance(value, str) or value in (".", "..") or not _IDENTIFIER.fullmatch(value):
         raise ValueError("expected a bounded host identifier")
     return value
+
+
+def _thread_namespace(task):
+    if len(_identifier(task)) > 80:
+        raise ValueError("expected a bounded task identifier")
+    return hashlib.sha256(b"laneorchestrator.task.v1\0" + task.encode("ascii")).hexdigest()
+
+
+def _thread_digest(namespace, thread_id):
+    value = namespace + "\0" + _identifier(thread_id)
+    return hashlib.sha256(b"laneorchestrator.thread.v1\0" + value.encode("ascii")).hexdigest()
+
+
+def thread_digest(task, thread_id):
+    """Fingerprint a trusted thread for comparisons within one ledger task."""
+    return _thread_digest(_thread_namespace(task), thread_id)
 
 
 def _object(value):
@@ -206,8 +224,10 @@ def _mismatch(requested, evidence):
 class HostSession:
     """Serial event consumer for one trusted connection and one task."""
 
-    def __init__(self, session_id):
+    def __init__(self, session_id, *, task=None):
         self._session_id = _identifier(session_id)
+        self._scope = "session" if task is None else "task"
+        self._namespace = secrets.token_hex(32) if task is None else _thread_namespace(task)
         self._launches = {}
         self._owners = {}
         self._last_launch = {}
@@ -236,6 +256,8 @@ class HostSession:
         self._launches[launch_id] = dict(
             launch_id=launch_id, status="running", requested=requested, accepted=accepted,
             observed=None, mismatch=_mismatch(requested, accepted), usage=None, aggregate=aggregate,
+            host_thread=dict(scope=self._scope, namespace=self._namespace, fresh=fresh,
+                             digest=_thread_digest(self._namespace, thread_id)),
         )
 
     def _active(self, session_id, thread_id, turn_id):

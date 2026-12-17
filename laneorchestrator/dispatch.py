@@ -86,8 +86,13 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
         if assignment == "owner":
             if session.get("writable") is not True or card["execution"]["investigation_only"]:
                 raise ValueError("owner edits require confirmed write authority")
-            result = operate(root, task, "init", dict(request, review_required=needs_review),
-                             owner_scope=scope, _route=route)
+            owner = request.get("owner_thread_digest")
+            if "owner_thread_digest" in request and (
+                    not isinstance(owner, str) or not _DIFF.fullmatch(owner)):
+                raise ValueError("expected a task-scoped owner thread digest")
+            fields = {key: value for key, value in request.items() if key != "owner_thread_digest"}
+            result = operate(root, task, "init", dict(fields, review_required=needs_review),
+                             owner_scope=scope, owner_thread_digest=owner, _route=route)
             return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
     except ValueError:
         if assignment == "owner":
@@ -161,7 +166,7 @@ def outcome(root, task, payload, proof):
         # A later worker restores the review hold. Do not report an earlier
         # pass against pending, failed or changed implementation work.
         if (review and row and row["stage"] == "review" and row["status"] == "completed"
-                and "review" not in report["remaining_holds"]
+                and not row.get("review_identity_issue") and "review" not in report["remaining_holds"]
                 and all(matches(a) and latest[a["id"]]["status"] == "completed" for a in workers)
                 and row.get("verification_complete") and any(a["stage"] == "review" and matches(a) for a in assignments)
                 and review["launch_id"] == row["launch_id"] and review["independent"] is True

@@ -13,7 +13,9 @@ from unittest.mock import patch
 
 from laneorchestrator.cli import main
 from laneorchestrator.dispatch import admit, outcome
+from laneorchestrator.host import thread_digest
 from laneorchestrator.ledger import operate
+from tests.test_ledger import receipt
 from laneorchestrator.workflow import digest, plan
 from tests.test_routing_v3 import CFG, FACTS, MODELS, PACKETS, RISK, SESSION
 
@@ -41,6 +43,55 @@ class CrossCardTests(unittest.TestCase):
 
     def settle(self, launch_id, status="completed"):
         self.op("settle", launch_id=launch_id, status=status, usage={"microcredits": 7})
+
+    def test_direct_owner_and_reviewer_cannot_share_a_thread_across_reconnects(self):
+        card = plan(RISK, SESSION, MODELS, [], CFG)
+        original = thread_digest("sample", "private-owner-thread")
+        init = dict(HOLD, owner_thread_digest=original)
+        self.assertTrue(self.select(card, "owner", **init)["allowed"])
+        # Another owner takes over after an interruption. Both are disqualified.
+        self.assertTrue(self.select(card, "owner", owner_thread_digest=thread_digest("sample", "second"))["allowed"])
+        self.assertTrue(self.select(card, "owner")["allowed"])
+        self.assertTrue(self.select(card, "review", **REVIEW)["allowed"])
+        self.op("settle", launch_id="review", status="completed", usage={"microcredits": 23},
+                host_thread=receipt("review", "private-owner-thread", task="sample"))
+        report = self.op("status")
+        self.assertEqual(report["launches"][0]["review_identity_issue"], "review_thread_reused")
+        self.assertEqual(report["remaining_holds"], HOLD["holds"])
+        self.assertNotIn("private-owner-thread", repr(report))
+        self.assertEqual(outcome(self.root, "sample", card, REVIEWED)["outcome"], "awaiting_review")
+        self.assertFalse(self.op("finish", complete=True)["allowed"])
+        self.assertTrue(self.select(card, "review", **dict(REVIEW, launch_id="new"))["allowed"])
+        self.op("settle", launch_id="new", status="completed", usage={"microcredits": 19},
+                host_thread=receipt("new", "separate", task="sample"))
+        proof = dict(REVIEWED, review=dict(REVIEWED["review"], launch_id="new"))
+        result = outcome(self.root, "sample", card, proof)
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertEqual(result["observed"]["microcredits"], 42)
+
+    def test_owner_fingerprint_requires_comparable_review_evidence(self):
+        card = plan(RISK, SESSION, MODELS, [], CFG)
+        for index, event in enumerate(({}, dict(host_thread=receipt("review", "private", task=None)))):
+            self.root = self.root.with_name("state-" + str(index))
+            self.select(card, "owner", **HOLD, owner_thread_digest=thread_digest("sample", "owner"))
+            self.select(card, "review", **REVIEW)
+            self.op("settle", launch_id="review", status="completed", **event)
+            self.assertEqual(outcome(self.root, "sample", card, REVIEWED)["review"], "missing")
+            self.assertIn("review", self.op("status")["remaining_holds"])
+
+    def test_thread_history_is_bounded_and_invalid_receipts_revoke_clearance(self):
+        card = plan(FACTS, SESSION, MODELS, [], CFG)
+        for value in ("raw-thread", "B"*64, None, 1, [], {}):
+            self.assertTrue(self.select(card, "owner")["allowed"])
+            with self.assertRaisesRegex(ValueError, "thread digest"):
+                self.select(card, "owner", owner_thread_digest=value)
+            self.assertIsNone(self.op("status")["owner_scope"])
+        for index in range(8):
+            self.assertTrue(self.select(card, "owner", owner_thread_digest=f"{index:064x}")["allowed"])
+        self.assertTrue(self.select(card, "owner", owner_thread_digest="0"*64)["allowed"])
+        with self.assertRaisesRegex(ValueError, "history is full"):
+            self.select(card, "owner", owner_thread_digest="9"*64)
+        self.assertIsNone(self.op("status")["owner_scope"])
 
     def test_concurrent_single_packet_cards_cannot_overlap_even_on_first_use(self):
         barrier = Barrier(2)

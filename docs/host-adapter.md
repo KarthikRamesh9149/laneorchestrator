@@ -27,7 +27,7 @@ Use a single serial event consumer per task and trusted connection. Bind a launc
 ```python
 from laneorchestrator.host import HostSession, accepted_settings
 
-session = HostSession("session-1")
+session = HostSession("session-1", task="example-01")
 requested = {"model": "gpt-6.2-sol", "effort": "high"}
 accepted = accepted_settings(thread_reply, thread_id, provider="openai")
 session.bind("worker-1", thread_id, turn_id, requested, accepted=accepted, fresh=True)
@@ -47,9 +47,46 @@ for event in notifications:
 
 The adapter ignores unrelated notification types and rejects events outside the bound session, thread or turn. Each thread has one active turn. A [reroute notification](https://learn.chatgpt.com/docs/app-server) marks a mismatch and records the destination model with unknown effort. A subsequent switch back leaves the mismatch flagged. Use `session.observe(session_id, thread_id, turn_id, settings)` only for independent runtime evidence. Missing observations remain unknown. Returned reports omit messages, raw logs and host paths.
 
+## Check independent review
+
+Use the same opaque ledger task ID in `HostSession(..., task=...)` from the
+first launch, including after a reconnect. Each settlement carries a
+`host_thread` receipt with a scope, namespace, SHA-256 thread fingerprint
+and the host's `fresh` flag. The ledger checks the task namespace. The
+receipt omits the raw thread, turn and connection IDs. Keep fingerprints
+private and use separate opaque launch IDs. Without `task`, one
+`HostSession` instance can compare its own receipts only.
+
+Start the reviewer in a confirmed new, empty thread after verification.
+Another turn in an existing thread cannot qualify. For adapter-backed
+review, the ledger compares the reviewer with every prior launch, including
+coordinators, failed workers and earlier checks. The host must also check
+independence from any owner work outside the ledger. For a task-scoped
+comparison, `laneorchestrator.host.thread_digest(task, owner_thread_id)`
+computes the owner's fingerprint locally. Pass this value as
+`owner_thread_digest` in the card-bound owner preflight request. The ledger
+retains up to eight distinct owners across reconnects and corrections.
+It rejects a ninth owner and keeps the task history. A reviewer must then
+supply a task-scoped receipt from a different fresh thread. Send a digest
+for every owner as soon as the host can establish its identity. Keep the required read-only
+permissions, actual verdict, explicit independence declaration and matching
+verified diff in the [review workflow](routing-v3.md). A fingerprint alone
+cannot establish independent judgement or authenticate host claims.
+
+Send each settlement intact, even for an ineligible reviewer. The ledger
+counts the call and its usage, keeps the review hold and reports
+`review_identity_issue` on the completed launch when the thread was reused,
+freshness was unconfirmed, receipts are missing or scopes cannot be compared.
+Use `reconcile` to add a missing receipt from trusted records. Omitting a
+recorded receipt preserves it. Changing it is rejected. If a new review is
+needed, check the remaining budget and retry limit first. Stop if the
+history cannot be compared. Never erase receipts or reset a task to pass.
+Older ledgers and manual clients with no thread receipts continue to rely
+on the host's own independence declaration.
+
 ## Account for token usage
 
-Pass `fresh=True` only for a confirmed zero baseline. For a resumed thread, supply the pre-turn `tokenUsage.total` object as `baseline`. A continuously observed thread carries its previous counters across turns. Missing baselines, missing updates and broken counter sequences leave usage unknown. After a gap, stop relying on the in-memory session and reconcile against the host before continuing.
+Pass `fresh=True` only for a confirmed new thread with a zero baseline. For a resumed thread, supply the pre-turn `tokenUsage.total` object as `baseline`. A continuously observed thread carries its previous counters across turns. Missing baselines, missing updates and broken counter sequences leave usage unknown. After a gap, stop relying on the in-memory session and reconcile against the host before continuing.
 
 The adapter subtracts consecutive `thread/tokenUsage/updated` totals and accumulates those differences per launch. Duplicate snapshots add nothing. Send each launch snapshot to the ledger as a replacement. Cached input and [reasoning output](https://developers.openai.com/api/docs/guides/reasoning) are subsets of input and output respectively. Supply `aggregate=True` when parent totals include child charges so the ledger can exclude overlapping sums and flag incomplete coverage. The adapter supplies no credit estimate or hard in-flight limit.
 

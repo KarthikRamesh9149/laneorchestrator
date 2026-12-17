@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from laneorchestrator.host import (
-    HostSession, accepted_settings, catalogue_metadata, discover_catalogue, parse_catalogue,
+    HostSession, accepted_settings, catalogue_metadata, discover_catalogue, parse_catalogue, thread_digest,
 )
 
 
@@ -96,15 +96,84 @@ def usage(total, thread="t", turn="v"):
     }}
 
 
-def completed(turn="v", status="completed"):
+def completed(turn="v", status="completed", thread="t"):
     return {"method": "turn/completed", "params": {
-        "threadId": "t", "turn": {"id": turn, "status": status, "items": ["private"]},
+        "threadId": thread, "turn": {"id": turn, "status": status, "items": ["private"]},
     }}
 
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
         self.host = HostSession("s")
+
+    def test_thread_receipts_compare_within_one_task_without_exposing_host_ids(self):
+        def receipt(session, task=None):
+            host = HostSession(session, task=task)
+            host.bind("job", "private-thread", "private-turn", PAIR, fresh=True)
+            report = host.report("job")
+            report["host_thread"]["fresh"] = False
+            event = host.settlement("job")
+            self.assertNotIn("private-", repr(event))
+            self.assertIs(event["host_thread"]["fresh"], True)
+            return event["host_thread"]
+
+        first = receipt("private-connection", "private-task")
+        self.assertEqual(first["digest"], thread_digest("private-task", "private-thread"))
+        self.assertEqual(first, receipt("private-reconnected", "private-task"))
+        self.assertNotEqual(first["digest"], receipt("private-connection", "other")["digest"])
+        self.assertNotEqual(receipt("s")["digest"], receipt("s")["digest"])
+        for task in ("", "..", "a" * 81, False):
+            with self.subTest(task=task), self.assertRaises(ValueError):
+                HostSession("s", task=task)
+
+    @unittest.skipUnless(os.name == "posix", "private ledger requires POSIX")
+    def test_reused_worker_thread_keeps_review_open_without_losing_usage(self):
+        from laneorchestrator.dispatch import admit, outcome
+        from laneorchestrator.ledger import operate
+        from laneorchestrator.workflow import plan
+        from tests.test_cross_card import HOLD, REVIEW, REVIEWED
+        from tests.test_routing_v3 import CFG, MODELS, PACKETS, RISK, SESSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / "state"
+            card = plan(RISK, SESSION, MODELS, [dict(PACKETS[0], work="integration")], CFG)
+
+            def select(assignment, **request):
+                result = admit(root, "sample", card, assignment, request, SESSION, MODELS, CFG)
+                self.assertTrue(result["allowed"], result)
+                return result
+
+            def turn(assignment, thread, turn_id, fresh, counters, **request):
+                launch = select(assignment, **request)
+                pair = launch["assignment"]["settings"]
+                self.host.bind(launch["launch_id"], thread, turn_id, pair, accepted=pair, fresh=fresh)
+                self.host.observe("s", thread, turn_id, pair)
+                self.host.receive("s", usage(counters, thread, turn_id))
+                self.host.receive("s", completed(turn_id, thread=thread))
+                return operate(root, "sample", "settle", self.host.settlement(launch["launch_id"]))
+
+            select("owner", **HOLD)
+            turn("api", "shared", "worker-turn", True, totals(), launch_id="worker")
+            report = turn("review", "shared", "review-turn", False, totals(120, 86, 50, 15), **REVIEW)
+            result = outcome(root, "sample", card, REVIEWED)
+            self.assertEqual(result["outcome"], "awaiting_review")
+            self.assertNotEqual(result["review"], "pass")
+            self.assertEqual(report["remaining_holds"], HOLD["holds"])
+            self.assertEqual(report["observed"]["tokens"], 170)
+            self.assertEqual(report["calls"], 2)
+            self.assertEqual(report["launches"][-1]["status"], "completed")
+            finish = operate(root, "sample", "finish", {"complete": True})
+            self.assertIn("review_outstanding", finish["stop_reasons"])
+            retry = dict(REVIEW, launch_id="new-review")
+            report = turn("review", "another", "new-turn", True, totals(), **retry)
+            self.assertEqual(report["observed"]["tokens"], 310)
+            self.assertEqual(report["remaining_holds"], {})
+            proof = dict(REVIEWED, review=dict(REVIEWED["review"], launch_id="new-review"))
+            self.assertEqual(outcome(root, "sample", card, proof)["outcome"], "accepted")
+            invalid = dict(proof, review=dict(proof["review"], independent=False))
+            self.assertEqual(outcome(root, "sample", card, invalid)["outcome"], "awaiting_review")
+            self.assertEqual(outcome(root, "sample", card, dict(proof, diff_id="b"*64))["outcome"],
+                             "awaiting_review")
 
     def test_thread_deltas_replays_and_failed_turns(self):
         self.host.bind("w1", "t", "v", PAIR, accepted=PAIR, fresh=True)
