@@ -51,6 +51,37 @@ including across refreshed cards, retries and separate verification calls.
 Do not restart a task, change an assignment ID or open another ledger to bypass
 a stop. A higher limit requires revised authority outside this interface.
 
+## Include the coordinator
+
+By default, `accounting_scope` is `controlled_launches`. A preflight can approve
+a direct edit without launching anything. Zero launches says nothing about the
+cost of the owner's time in Codex. The host can account for this work when it
+controls the task from the start and can isolate the owner's usage.
+
+1. Set `"require_coordinator": true` inside the initial `limits`. This choice
+   is fixed. Older ledgers retain their original scope.
+2. Reserve the actual owner turn with stage `coordinator` before it starts.
+   Include its requested settings and an estimate for each capped resource.
+   It consumes one call and leaves child slots free. This records existing
+   work. Never start a second agent to fill this role.
+3. Keep the coordinator active during the owner preflight, implementation
+   and child checks. Settle each child first. Settle the coordinator with
+   its own exclusive counters, excluding all child usage. Use separate
+   reservations for new turns. Keep the same assignment for a retry.
+4. Inspect `usage outcome`. The field `recorded_final` covers recorded calls.
+   With coordinator tracking, `workflow_usage` gives measured tokens,
+   microcredits and elapsed milliseconds from first reservation to last
+   settlement. A missing or overlapping count remains null. Untracked,
+   interrupted or unfinished coverage cannot establish a workflow total.
+
+If the coordinator finishes before a child, keep all receipts and reconcile
+the child. A new coordinator must take over before completion. Recheck the
+owner's scope before more edits and reopen checks after corrections. The
+`coordinator_gap` flag preserves the interruption and the workflow totals
+stay null even after recovery. The host remains responsible for reporting
+every turn and any time beyond this span. This is admission control. A
+running call may exceed its estimate.
+
 ## Check capacity quickly
 
 For an existing task, use `usage status --task example-01 --brief` to see
@@ -154,6 +185,8 @@ Use one ledger per task. Two active assignments must share the same approved par
 
 | Stop | Next action |
 | --- | --- |
+| `coordinator_required` | Reserve the current coordinator before its work. A previous or unresolved call cannot cover a new turn. |
+| `coordinator_ended_early` | Reconcile children and resume with a funded coordinator. Preserve the earlier call and its usage. |
 | `worker_active` or `worker_scope_conflict` | Wait for the current worker or reconcile an interruption. Check ownership and isolation before the next wave. |
 | `owner_scope_conflict` | Confirm that the owner and worker are using the same assessed scope and permissions. Recheck the owner after the previous wave finishes. |
 | `implementation_outstanding` | Finish and settle all planned workers, integrate the edits and verify the current diff before review. |

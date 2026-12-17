@@ -1,10 +1,12 @@
 """Task accounting uses local receipts and synthetic host evidence only."""
 from contextlib import redirect_stdout
+from contextlib import closing
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -52,6 +54,176 @@ class TaskAccountingTests(unittest.TestCase):
                 args = ["usage", "status", "--brief", "--task", "task", *options]
                 self.assertEqual(main(args + (["--json"] if as_json else [])), code, stream.getvalue())
         return json.loads(stream.getvalue())["data"] if as_json else stream.getvalue()
+
+    def owner_card(self, **options):
+        session = dict(SESSION, task="task")
+        card = plan(FACTS, session, MODELS, [], CFG)
+        return card, admit(self.root, "task", card, "owner", options, session, MODELS, CFG)
+
+    def test_zero_controlled_calls_do_not_report_free_owner_work(self):
+        card, ready = self.owner_card(limits=dict(max_tokens=1, max_microcredits=1))
+        self.assertTrue(ready["allowed"])
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertEqual(result["accounting_scope"], "controlled_launches")
+        self.assertEqual(result["calls"], 0)
+        self.assertEqual(result["recorded_final"], dict(tokens=None, microcredits=None))
+        self.assertEqual(result["workflow_usage"], dict(tokens=None, microcredits=None, elapsed_ms=None))
+
+    def test_owner_coverage_needs_a_coordinator_before_work_and_after_reopening(self):
+        limits = dict(require_coordinator=True, max_tokens=100)
+        self.assertTrue(self.op("init", limits=limits)["allowed"])
+        card, refused = self.owner_card()
+        self.assertIn("coordinator_required", refused["stop_reasons"])
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "blocked")
+        self.assertIn("coordinator_required", self.reserve("a", estimate=dict(tokens=1))["stop_reasons"])
+        self.assertFalse(self.op("finish", complete=True)["allowed"])
+        for flag in (0, 1, "true", None, []):
+            with self.assertRaises(ValueError):
+                self.op("init", limits=dict(limits, require_coordinator=flag))
+        with self.assertRaisesRegex(ValueError, "fixed"):
+            self.op("init", limits={"max_tokens": 100})
+        short = self.reserve("a", "coordinator", estimate=dict(tokens=101))
+        self.assertIn("tokens_limit", short["stop_reasons"])
+        self.assertTrue(self.reserve("a", "coordinator", estimate=dict(tokens=10))["allowed"])
+        self.assertTrue(self.owner_card()[1]["allowed"])
+        with self.assertRaisesRegex(ValueError, "fixed"):
+            self.op("init", limits=dict(limits, require_coordinator=False))
+        self.op("settle", launch_id="a", status="completed", usage=COUNTS)
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["workflow_usage"]["tokens"], 14)
+        self.assertIn("coordinator_required", self.owner_card()[1]["stop_reasons"])
+        self.assertIn("coordinator_required", self.reserve("worker", estimate=dict(tokens=1))["stop_reasons"])
+        self.assertTrue(self.reserve("b", "coordinator", estimate=dict(tokens=15))["allowed"])
+        self.assertTrue(self.owner_card()[1]["allowed"])
+        self.op("settle", launch_id="b", status="completed", usage=COUNTS)
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["workflow_usage"]["tokens"], 28)
+
+    def test_owner_ledger_counts_coordinator_and_verification_once_across_restart(self):
+        self.root = self.root.parent / "laneorchestrator"
+        limits = dict(require_coordinator=True, max_tokens=30, max_microcredits=18)
+        self.assertTrue(self.reserve("lead", "coordinator", limits=limits,
+                                    estimate=dict(tokens=16, microcredits=9))["allowed"])
+        card, preflight = self.owner_card()
+        self.assertTrue(preflight["allowed"])
+        self.assertEqual(self.summary()["accounting_scope"], "includes_coordinator")
+        self.assertIn("includes coordinator", self.summary(as_json=False))
+        self.now.return_value = 1100
+        self.assertFalse(self.reserve("check", "verification", estimate=dict(tokens=15, microcredits=9))["allowed"])
+        self.assertTrue(self.reserve("check", "verification", estimate=dict(tokens=14, microcredits=9))["allowed"])
+        self.now.return_value = 1200
+        self.op("settle", launch_id="check", status="completed", usage=COUNTS)
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "blocked")
+        self.now.return_value = 1400
+        self.op("settle", launch_id="lead", status="completed", usage=COUNTS)
+        self.op("reconcile", launch_id="lead", status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertEqual(result["calls"], 2)
+        self.assertEqual(result["workflow_usage"], dict(tokens=28, microcredits=18, elapsed_ms=400))
+        self.assertEqual(result["recorded_final"], dict(tokens=28, microcredits=18))
+        self.assertEqual(result["available"]["tokens"], 2)
+        self.assertEqual(self.op("status")["accounting"]["by_stage"]["coordinator"]["calls"], 1)
+        self.assertTrue(self.op("finish", complete=True, retain=True)["allowed"])
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["workflow_usage"], result["workflow_usage"])
+
+    def test_unknown_owner_counters_and_partial_overrun_stay_visible(self):
+        limits = dict(require_coordinator=True, max_tokens=10)
+        self.assertTrue(self.reserve("owner", "coordinator", limits=limits, estimate=dict(tokens=10))["allowed"])
+        card, _ = self.owner_card()
+        self.op("settle", launch_id="owner", status="completed", usage=dict(cached_input_tokens=13))
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "blocked")
+        self.assertEqual(result["over_budget"], ["tokens"])
+        self.assertIsNone(result["workflow_usage"]["tokens"])
+        self.assertFalse(self.op("finish", complete=True)["allowed"])
+        self.op("reconcile", launch_id="owner", status="completed", usage=dict(COUNTS, input_tokens=14,
+                cached_input_tokens=13, reasoning_included=False))
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "blocked")
+        self.assertEqual(result["workflow_usage"]["tokens"], 21)
+
+    def test_parent_totals_including_children_do_not_become_a_workflow_total(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True))
+        card, _ = self.owner_card()
+        self.reserve("check", "verification")
+        self.op("settle", launch_id="check", status="completed", usage=COUNTS)
+        self.op("settle", launch_id="lead", status="completed", usage=COUNTS, aggregate=True)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["observed"], dict(tokens=14, microcredits=9))
+        self.assertIsNone(result["workflow_usage"]["tokens"])
+        self.assertIsNone(result["workflow_usage"]["microcredits"])
+
+    def test_unconfirmed_coordinator_cannot_admit_child_or_owner(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True))
+        self.op("reconcile", launch_id="lead", status="unresolved")
+        self.assertIn("unresolved_launch", self.owner_card()[1]["stop_reasons"])
+        self.assertFalse(self.reserve("child")["allowed"])
+        self.op("reconcile", launch_id="lead", status="cancelled", usage=COUNTS)
+        self.assertFalse(self.owner_card()[1]["allowed"])
+
+    def test_v063_receipt_keeps_limits_and_cannot_claim_owner_coverage(self):
+        self.op("init", limits=dict(max_calls=2))
+        with closing(sqlite3.connect(next(self.root.rglob("*.sqlite3")))) as db, db:
+            policy = json.loads(db.execute("SELECT settings FROM policy").fetchone()[0])
+            del policy["limits"]["require_coordinator"]
+            db.execute("UPDATE policy SET settings=?", (json.dumps(policy),))
+        self.assertTrue(self.reserve("a", limits=dict(max_calls=2))["allowed"])
+        with self.assertRaisesRegex(ValueError, "fixed"):
+            self.op("init", limits=dict(max_calls=2, require_coordinator=True))
+        row = self.op("status")
+        self.assertEqual(row["accounting_scope"], "controlled_launches")
+        self.assertEqual(row["available"]["calls"], 1)
+
+    def test_coordinator_can_reopen_checks_but_cannot_race_a_child(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True),
+                     holds=dict(verification=dict(calls=1)))
+        self.assertTrue(self.owner_card()[1]["allowed"])
+        self.assertTrue(self.reserve("check", "verification")["allowed"])
+        with self.assertRaisesRegex(ValueError, "idle"):
+            self.owner_card(reopen_checks=True)
+        self.op("settle", launch_id="check", status="completed", usage=COUNTS)
+        card, again = self.owner_card(reopen_checks=True)
+        self.assertTrue(again["allowed"])
+        self.assertEqual(again["remaining_holds"]["verification"]["calls"], 1)
+        self.assertTrue(again["launches"][1]["invalidated"])
+        self.assertTrue(self.reserve("recheck", "verification")["allowed"])
+        for launch in ("recheck", "lead"):
+            self.op("settle", launch_id=launch, status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertEqual(result["workflow_usage"]["tokens"], 42)
+
+    def test_owner_ending_before_child_requires_recovery_and_cannot_infer_a_total(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True))
+        card, _ = self.owner_card()
+        self.reserve("check", "verification")
+        for launch in ("lead", "check"):
+            self.op("settle", launch_id=launch, status="completed", usage=COUNTS)
+        self.op("reconcile", launch_id="lead", status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertTrue(result["coordinator_recovery_required"])
+        self.assertEqual(result["outcome"], "blocked")
+        self.assertIn("coordinator_ended_early", self.op("finish", complete=True)["stop_reasons"])
+        self.assertTrue(self.reserve("resume", "coordinator")["allowed"])
+        self.assertTrue(self.owner_card(reopen_checks=True)[1]["allowed"])
+        self.op("settle", launch_id="resume", status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertFalse(result["coordinator_recovery_required"])
+        self.assertTrue(result["coordinator_gap"])
+        self.assertEqual(result["recorded_final"]["tokens"], 42)
+        self.assertIsNone(result["workflow_usage"]["tokens"])
+
+    def test_cancelled_parent_cannot_leave_stale_owner_clearance_after_retry(self):
+        self.reserve("lead", "coordinator", limits=dict(require_coordinator=True))
+        card, _ = self.owner_card()
+        self.op("settle", launch_id="lead", status="cancelled", usage=COUNTS)
+        self.reserve("retry", "coordinator", assignment="lead")
+        self.op("settle", launch_id="retry", status="completed", usage=COUNTS)
+        result = outcome(self.root, "task", card, PROOF)
+        self.assertEqual(result["outcome"], "blocked")
+        self.assertTrue(result["owner_preflight_missing"])
+        self.assertEqual(result["recorded_final"]["tokens"], 28)
 
     def test_brief_status_respects_host_ceiling_holds_and_child_capacity(self):
         self.root = self.root.parent / "laneorchestrator"

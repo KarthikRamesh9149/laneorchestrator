@@ -8,6 +8,8 @@ Use `select --card` for a planned assignment. It reserves a worker or reviewer l
 
 When the question is simply whether two jobs fit, compare free child slots with available calls after holds. A predicted finish time never frees a slot. See [compact status](ledger.md#check-capacity-quickly) for the current task.
 
+If you control the entire task and receive exclusive counters, [include the coordinator](ledger.md#include-the-coordinator) from the first turn. Otherwise report recorded launches only. A direct edit with no recorded calls has unknown total usage.
+
 The ledger defaults to eight controlled calls, two concurrent children and one retry per assignment. Failures and cancellations consume calls. Use [the task report](ledger.md#read-the-task-report) to inspect per-agent usage, missing counters and retry costs. An estimate is separate from final measured usage. A missing counter remains unknown.
 
 The optional [host adapter](host-adapter.md) reads events from a connection supplied by the caller. A running call can exceed its estimate. A hard cap requires host enforcement. The ledger covers only the launches it records and cannot establish account-wide spending.

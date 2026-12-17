@@ -20,7 +20,7 @@ from .usage import COUNTERS, IDENTIFIER, _integer, counted_output, validate_coun
 
 
 LIMITS = dict(max_calls=8, max_concurrent=2, max_retries=1, max_tokens=None,
-              max_microcredits=None, deadline_ms=None, hard_cap_required=False)
+              max_microcredits=None, deadline_ms=None, hard_cap_required=False, require_coordinator=False)
 COSTS = ("tokens", "microcredits")
 CHECKS = ("verification", "review")
 ACTIVE = ("reserved", "running", "unresolved")
@@ -76,9 +76,9 @@ def _validate_reserve(data, init):
     for key, value in data.get("limits", {}).items():
         if LIMITS[key] is None and value is None:
             continue
-        if key == "hard_cap_required":
+        if key in ("hard_cap_required", "require_coordinator"):
             if type(value) is not bool:
-                raise ValueError("hard_cap_required must be boolean")
+                raise ValueError(key + " must be boolean")
         else:
             _integer(value, key, maximum.get(key, 10**12))
     _fields(data.get("holds", {}), optional=CHECKS)
@@ -373,6 +373,8 @@ def _attempt_report(row, attempt, now):
         issues.append("settings_mismatch")
     if row.get("review_identity_issue"):
         issues.append(row["review_identity_issue"])
+    if row.get("children_outstanding"):
+        issues.append("coordinator_ended_early")
     known = _measured(row)[2]
     issues.extend(key + "_usage_unknown" for key in COSTS if _usage_unknown(row, known[key]))
     return dict(attempt=attempt, elapsed_ms=_elapsed([row], now), issues=issues,
@@ -446,6 +448,8 @@ def status_summary(status):
     checks = sum(stage in CHECKS for stage in children)
     issues = Counter(issue for attempt in report["attempts"].values() for issue in attempt["issues"])
     issues.update(report["hold_blockers"])
+    if limits["require_coordinator"] and not any(r["stage"] == "coordinator" for r in status["launches"]):
+        issues["coordinator_required"] = 1
     issues.update(key + "_shortfall" for key in report["shortfall"])
     issues.update(key + "_over_budget" for key in report["over_budget"])
     deadline = report["deadline_remaining_ms"]
@@ -457,6 +461,7 @@ def status_summary(status):
     inputs, cached = counters["input_tokens"], counters["cached_input_tokens"]
     tokens = task["final"]["tokens"]
     return dict(view="task_status", closed=status["closed"], calls=status["calls"],
+                accounting_scope=status["accounting_scope"],
                 launch_limit=status["launch_limit"], active=status["active"],
                 active_children=len(children), active_checks=checks,
                 free_slots=max(0, limits["max_concurrent"] - len(children)),
@@ -499,7 +504,7 @@ def _launch_reasons(data, launches, limits, holds):
     return reasons
 
 
-def _admit(data, launches, limits, holds, *, owners=()):
+def _admit(data, launches, limits, holds, *, owners=(), owner=False):
     now = _now()
     reasons = []
     row = None
@@ -509,6 +514,11 @@ def _admit(data, launches, limits, holds, *, owners=()):
         row.setdefault("estimate", {})
         row.update(status="reserved", accepted=None, observed=None, mismatch=False, usage=None,
                    final_usage=False, aggregate=False, reserved_ms=now, updated_ms=now)
+    if limits["require_coordinator"] and (row or owner) and data.get("stage") != "coordinator":
+        # The host reserves the owner turn first, then admits any children.
+        # A completed parent cannot cover subsequent unrecorded owner edits.
+        if not any(r["stage"] == "coordinator" and r["status"] in ("reserved", "running") for r in launches):
+            reasons.append("coordinator_required")
     if any(r["status"] == "unresolved" for r in launches):
         reasons.append("unresolved_launch")
     if any(r["mismatch"] for r in launches):
@@ -602,6 +612,12 @@ def _event(row, data, operation):
 
 def _finish_reasons(snapshot, request):
     reasons = []
+    if snapshot["limits"]["require_coordinator"]:
+        coordinators = [r for r in snapshot["launches"] if r["stage"] == "coordinator"]
+        if not coordinators:
+            reasons.append("coordinator_required")
+        elif coordinators[-1].get("children_outstanding"):
+            reasons.append("coordinator_ended_early")
     if snapshot["active"]:
         reasons.append("active_launch")
     if any(row["mismatch"] for row in snapshot["launches"]):
@@ -711,10 +727,12 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             saved = json.loads(policy[0]) if policy else {}
             closed = saved.get("closed", False)
             owners = saved.get("owner_threads", [])
-            limits = dict(LIMITS, **request["limits"]) if "limits" in request else saved.get("limits", LIMITS)
+            # Older receipts predate explicit coordinator coverage.
+            prior_limits = dict(LIMITS, **saved.get("limits", {}))
+            limits = dict(LIMITS, **request["limits"]) if "limits" in request else prior_limits
             existing = saved.get("holds", {})
             holds = request.get("holds", existing)
-            if policy and saved["limits"] != limits:
+            if policy and prior_limits != limits:
                 raise ValueError("task limits are fixed by the first reservation")
             adding_review = bool(policy and existing != holds)
             if adding_review and not (
@@ -733,10 +751,15 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                 # approval and restore holds without resetting spend or retries.
                 reopening = request.get("reopen_checks", False)
                 proposed = launches
+                # A covered coordinator is the host directing this correction.
+                # Its own reservation stays live while the children must be idle.
+                busy = any(r["status"] in ACTIVE and not (
+                    limits["require_coordinator"] and r["stage"] == "coordinator"
+                    and r["status"] != "unresolved") for r in launches)
                 if reopening:
                     completed = any(r["stage"] in CHECKS and r["status"] == "completed"
                                     and not r.get("invalidated") for r in launches)
-                    if not policy or not (holds or completed) or any(r["status"] in ACTIVE for r in launches):
+                    if not policy or not (holds or completed) or busy:
                         raise ValueError("reopening checks requires an idle task with holds or completed checks")
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
@@ -747,11 +770,11 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     if len(owners) >= 8:
                         raise ValueError("owner thread history is full")
                     proposed_owners = owners + [owner_thread_digest]
+                binding = operation == "init" and owner_scope is not None
                 row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds,
-                                     owners=proposed_owners)
+                                     owners=proposed_owners, owner=binding)
                 if row is not None:
                     reasons.extend(_route_reasons(row, proposed, saved, _route))
-                binding = operation == "init" and owner_scope is not None
                 if binding:
                     # A new owner edit cannot overlap workers or checks, or spend a check
                     # that was completed against an earlier version of the work.
@@ -764,7 +787,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         reasons.append("reopen_checks_required")
                 if operation == "reserve" and owner_scope is not None and owner_scope != saved.get("owner_scope"):
                     reasons.append("owner_preflight_missing")
-                if adding_review and any(r["status"] in ACTIVE or r["stage"] in CHECKS for r in launches):
+                if adding_review and (busy or any(r["stage"] in CHECKS for r in launches)):
                     reasons.append("review_requires_idle_unchecked_task")
                 if (not policy and request.get("stage") == "review" and request.get("review_required")
                         and "review_not_reserved" not in reasons):
@@ -816,6 +839,14 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     raise ValueError("unknown launch")
                 row = _event(launches[index], request, operation)
                 if row != launches[index]:
+                    if (limits["require_coordinator"] and row["stage"] == "coordinator"
+                            and row["status"] in FINAL and launches[index]["status"] in ACTIVE):
+                        # Persist the real transition and spend even if the parent
+                        # died first. A later receipt must not rewrite the order.
+                        if any(r["stage"] != "coordinator" and r["status"] in ACTIVE for r in launches):
+                            row["children_outstanding"] = True
+                        if row["status"] != "completed" or row.get("children_outstanding"):
+                            _clear_owner_scope(db, saved)
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
             now = _now()
@@ -823,7 +854,12 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
             if operation in ("status", "finish"):
                 snapshot["accounting"] = _accounting(snapshot, holds, now)
+            scope = "controlled_launches"
+            if limits["require_coordinator"]:
+                scope = ("includes_coordinator" if any(r["stage"] == "coordinator" for r in launches)
+                         else "coordinator_required")
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
+                        accounting_scope=scope,
                         policy_admitted=bool(policy) or (admission and not reasons), owner_scope=saved.get("owner_scope"),
                         retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:

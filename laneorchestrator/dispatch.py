@@ -178,7 +178,19 @@ def outcome(root, task, payload, proof):
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
     owner_missing = _requires_owner(card, workers) and report["owner_scope"] != _owner_scope(card)
-    if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
+    recorded = report["accounting"]["task"]["final"]
+    covered = report["limits"]["require_coordinator"]
+    coordinators = [r for r in launches if r["stage"] == "coordinator"]
+    coordinator_missing = covered and not coordinators
+    gap = any(r.get("children_outstanding") for r in coordinators)
+    needs_recovery = bool(covered and coordinators and coordinators[-1].get("children_outstanding"))
+    # Numeric subtotals can be zero when nothing was measured. Only a host
+    # tracking the whole workflow from its first turn can attest a total.
+    workflow = dict(tokens=None, microcredits=None, elapsed_ms=None)
+    if covered and coordinators and not gap and not report["active"]:
+        workflow.update(recorded, elapsed_ms=report["elapsed_ms"])
+    if (not report["policy_admitted"] or owner_missing or coordinator_missing or needs_recovery or report["active"]
+            or capped_gap or over_budget
             or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):
         state = "blocked"
@@ -195,7 +207,9 @@ def outcome(root, task, payload, proof):
         state = "accepted"
     return dict(outcome=state, review=verdict, evidence="host_supplied", diff_id=proof["diff_id"],
                 policy_admitted=report["policy_admitted"], owner_preflight_missing=owner_missing,
-                over_budget=over_budget,
+                over_budget=over_budget, accounting_scope=report["accounting_scope"],
+                recorded_final=recorded, workflow_usage=workflow, coordinator_missing=coordinator_missing,
+                coordinator_gap=gap, coordinator_recovery_required=needs_recovery,
                 investigation_only=investigate,
                 runtime_unconfirmed=sum(not r["observed"] or not r["observed"].get("effort") for r in launches),
                 **{k: report[k] for k in ("calls", "observed", "unknown", "counter_coverage",
