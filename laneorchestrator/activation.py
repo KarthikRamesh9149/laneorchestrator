@@ -28,6 +28,7 @@ from .profiles import _ensure_private_child, _identity_hash, _locked_roots, _obs
 from .security import (
     SecurityError, create_private_file_at_locked, open_owned_directory_nofollow,
     open_parent_directory_nofollow, parse_json_object, platform_mutation_supported,
+    read_directory_nofollow,
 )
 from .voltagent import (
     PACK_AGENT_COUNT, PACK_PREFIX, UPSTREAM_COMMIT, UPSTREAM_REPOSITORY, PackError,
@@ -247,7 +248,29 @@ def status(state: Path, agents: Path, project: Optional[Path] = None) -> Command
         "upstream_commit": UPSTREAM_COMMIT,
     }
     if not supported:
-        return command_result("activate", data=dict(data, reason=reason, installed=None, missing=None))
+        # The bundle can be verified without POSIX mutation support. Only a
+        # missing or empty destination establishes counts without inspecting
+        # existing user profiles or trusting unavailable ownership evidence.
+        available = _ids(_render_versions())
+        data.update(available_ids=sorted(available), groups=GROUPS, reason=reason)
+        empty = False
+        opened = False
+        try:
+            with read_directory_nofollow(agents) as parent:
+                opened = True
+                with os.scandir(parent) as entries:
+                    empty = next(entries, None) is None
+        except FileNotFoundError:
+            empty = not opened
+        except (OSError, SecurityError):
+            empty = False
+        if empty:
+            data.update(installed=0, legacy=0, conflicts=0, missing=len(available),
+                        installed_ids=[], legacy_ids=[], conflict_ids=[])
+        else:
+            data.update(installed=None, legacy=None, conflicts=None, missing=None,
+                        reason=reason + ". Installed profile counts are unavailable")
+        return command_result("activate", data=data)
     _check_roots(state, agents)
     available = _ids(_render_versions())
     recommended, _, signals = _recommendations(project)

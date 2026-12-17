@@ -41,7 +41,7 @@ from .profiles import (
     TEMPLATE_VERSION,
     render_profiles,
 )
-from .security import SecurityError, read_regular_nofollow
+from .security import SecurityError, read_bundled_asset
 
 
 CODEX_TIMEOUT_SECONDS = 5.0
@@ -109,7 +109,7 @@ def _root_state(path: Path, kind: str) -> Tuple[bool, str]:
         if not stat.S_ISDIR(metadata.st_mode):
             return False, "not_directory"
         final = index == len(parts) - 1
-        if not final:
+        if not final and os.name == "posix":
             writable = metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
             if writable and not metadata.st_mode & stat.S_ISVTX:
                 return False, "unsafe_ancestor_mode"
@@ -712,7 +712,7 @@ def check_codex_cli(env: Optional[Mapping[str, str]] = None) -> Diagnostic:
 
 def _read_repo_file(path: Path, max_bytes: int) -> bytes:
     try:
-        return read_regular_nofollow(path, max_bytes)
+        return read_bundled_asset(path, max_bytes)
     except (FileNotFoundError, OSError, SecurityError) as error:
         raise _InspectionError("repository file is missing or unsafe") from error
 

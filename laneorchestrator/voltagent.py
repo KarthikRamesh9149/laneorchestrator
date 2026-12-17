@@ -8,6 +8,7 @@ namespaced profiles through a short-lived approved plan.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 import hashlib
 import os
@@ -32,6 +33,8 @@ from .security import (
     open_owned_lock_at,
     parse_json_object,
     private_temporary_name,
+    read_bundled_asset,
+    read_directory_nofollow,
     read_regular_nofollow,
     validate_destination_at,
     write_all,
@@ -171,11 +174,14 @@ def _source_files() -> Tuple[Path, ...]:
             info = directory.lstat()
             if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
                 raise PackError("bundled VoltAgent source contains an unsafe directory")
-            with os.scandir(directory) as entries:
+            # On portable hosts a junction can look like a regular directory.
+            # Check the whole chain before enumerating its contents.
+            checked = nullcontext(directory) if hasattr(os, "O_NOFOLLOW") else read_directory_nofollow(directory)
+            with checked as parent, os.scandir(parent) as entries:
                 listed = sorted(entries, key=lambda entry: entry.name)
         except PackError:
             raise
-        except OSError as error:
+        except (OSError, SecurityError) as error:
             raise PackError("bundled VoltAgent source cannot be traversed") from error
         for entry in reversed(listed):
             path = Path(entry.path)
@@ -183,7 +189,8 @@ def _source_files() -> Tuple[Path, ...]:
                 info = path.lstat()
             except OSError as error:
                 raise PackError("bundled VoltAgent source cannot be inspected") from error
-            if stat.S_ISLNK(info.st_mode):
+            if (stat.S_ISLNK(info.st_mode)
+                    or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
                 raise PackError("bundled VoltAgent source contains a symbolic link")
             if stat.S_ISDIR(info.st_mode):
                 pending.append(path)
@@ -209,7 +216,7 @@ def verified_license() -> bytes:
         for directory in (root.parent, root):
             if not stat.S_ISDIR(directory.lstat().st_mode):
                 raise PackError("bundled VoltAgent source directory is unsafe")
-        license_bytes = read_regular_nofollow(root / "LICENSE", MAX_PACK_FILE_BYTES)
+        license_bytes = read_bundled_asset(root / "LICENSE", MAX_PACK_FILE_BYTES)
     except PackError:
         raise
     except (OSError, SecurityError) as error:
@@ -226,7 +233,7 @@ def _verified_source() -> Mapping[Path, bytes]:
     contents: Dict[Path, bytes] = {}
     for path in _source_files():
         try:
-            content = read_regular_nofollow(path, MAX_PACK_FILE_BYTES)
+            content = read_bundled_asset(path, MAX_PACK_FILE_BYTES)
         except (OSError, SecurityError) as error:
             raise PackError("bundled VoltAgent profile cannot be read safely") from error
         relative = path.relative_to(root).as_posix()

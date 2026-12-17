@@ -775,6 +775,14 @@ def read_regular_nofollow(path: Path, max_bytes: int) -> bytes:
     return content
 
 
+def read_bundled_asset(path: Path, max_bytes: int) -> bytes:
+    """Inspect a shipped asset without relaxing the general no-follow reader."""
+    if hasattr(os, "O_NOFOLLOW"):
+        return read_regular_nofollow(path, max_bytes)
+    with read_directory_nofollow(path.parent) as parent:
+        return read_checked_child(parent, path.name, max_bytes)
+
+
 def sha256_bytes(content: bytes) -> str:
     """Return the exact lowercase hexadecimal SHA-256 digest of bytes."""
 

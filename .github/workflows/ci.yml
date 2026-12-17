@@ -66,6 +66,7 @@ jobs:
           tests.test_plugin_manifests tests.test_repository
           tests.test_paired_evidence tests.test_operating_modes.ContextTests
           tests.test_operating_modes.CapabilityTests
+          tests.test_portable_essential
 
   candidate-evidence:
     name: Verify candidate distribution
