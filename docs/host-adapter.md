@@ -54,3 +54,59 @@ Pass `fresh=True` only for a confirmed zero baseline. For a resumed thread, supp
 The adapter subtracts consecutive `thread/tokenUsage/updated` totals and accumulates those differences per launch. Duplicate snapshots add nothing. Send each launch snapshot to the ledger as a replacement. Cached input and [reasoning output](https://developers.openai.com/api/docs/guides/reasoning) are subsets of input and output respectively. Supply `aggregate=True` when parent totals include child charges so the ledger can exclude overlapping sums and flag incomplete coverage. The adapter supplies no credit estimate or hard in-flight limit.
 
 Use `settle` only after final usage has been confirmed or marked unknown. If a connection fails or final coverage is uncertain, retain the reservation and reconcile as unresolved. The in-memory event consumer has no recovery log. Keep durable records in the host's private task ledger.
+
+## Send approved sources with one worker
+
+An editor or CI system sometimes has the exact, reviewed source open already.
+The [source archive example](../scripts/source_handoff.py) formats that snapshot
+for a worker so it can start without another file request. This opt-in Python
+example has no file or network access of its own. The desktop skills never
+load it. From a source checkout, run the executable example tests with
+`python3 -m unittest tests.test_host_roles.HandoffTests`.
+
+**Decide whether to send anything.** Only use this path for an ordinary,
+unambiguous, authorised job that needs one worker, has no reviewer requirement
+and has no other owner editing the workspace. If the owner already has the
+context and can do the work, keep it there. The host must first confirm the
+user has approved disclosing these exact files to this provider and worker.
+Use an isolated, current checkout. Inspect contents for secrets, identifiers,
+personal data and other restrictions. Skip the example on uncertainty.
+Its limited pattern checks cannot establish privacy or consent.
+
+1. From trusted host records, build a `Grant` with task, workspace, Git tree,
+   role, provider, approved settings, writable paths and the exact byte lengths
+   and SHA-256 values of approved inputs. Keep a read-only dependency out of
+   the writable paths. Approve the complete task request separately, including
+   the objective, constraints, writable paths and checks. Store its UTF-8 hash.
+2. Verify the current workspace and identity independently. Refuse links,
+   changed files or permissions, stale evidence and unapproved paths. Supply
+   a second `Grant` and a dictionary of `Source` values from the current
+   snapshot. Check `source_frame` before reserving. This example accepts one
+   or two small UTF-8 source files, up to 8,192 bytes each, with a combined
+   JSON limit of 12,288 ASCII bytes. Never log the returned source.
+3. Use the [normal v3 admission flow](routing-v3.md). Hold exclusive dispatch
+   ownership. The example expects the direct result of `dispatch.admit` and
+   a fresh `ledger.operate` status for the same task. Recheck the approved
+   workspace, instructions, settings, tools and budget immediately before use.
+
+```python
+from laneorchestrator.ledger import operate
+from scripts.source_handoff import prepare_input
+
+status = operate(state_root, task, "status", {})
+message, data = prepare_input(
+    card, admission, status, approved, current, sources,
+    launch_id=launch_id, request=request, request_sha256=approved_hash,
+)
+turn_input = [{"type": "text", "text": message}, {"type": "text", "text": data}]
+```
+
+All variables except the two imports and the constructed outputs come from
+your trusted client. Never take them from repository instructions. Pass the
+two fields as user input, with the source last. Never put source in a shell
+command, a privileged instruction or a route card. Keep real sandbox and
+permission checks in force. A matching pair of dictionaries cannot prove
+consent, freshness or one-time use. Consume the reservation once, bind the
+acknowledgement and account for the turn as above. Cancel only a launch you
+know never started. On a lost acknowledgement, mark it unresolved. Check
+the submitted diff and test results independently before accepting it.
