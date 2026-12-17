@@ -115,7 +115,8 @@ def _validate_approval_event(approval: object, plan: "MutationPlan") -> None:
     """Require an independently supplied host approval for this exact preview."""
 
     expected = "approve:" + approval_digest(plan)
-    if not isinstance(approval, str) or not secrets.compare_digest(approval, expected):
+    if (not isinstance(approval, str) or not approval.isascii()
+            or not secrets.compare_digest(approval, expected)):
         raise PlanError("plan requires an explicit approval event for this preview")
 
 
@@ -540,10 +541,31 @@ def load_plan(
 
     _validate_token(token)
     _validate_kind(expected_kind)
-    current_time = _resolve_now(now)
     root = Path(plans_root)
     with _locked_plans_root(root):
-        return _load_plan_locked(token, expected_kind, root, current_time)
+        return _load_plan_locked(token, expected_kind, root, _resolve_now(now))
+
+
+def _invalidate_locked(parent_fd: int, plan_path: Path) -> None:
+    try:
+        atomic_private_write(
+            _consumed_path_for_plan(plan_path), _CONSUMED_CONTENT, mode=0o600
+        )
+    except SecurityError as error:
+        raise PlanError("could not persist plan tombstone: {0}".format(error)) from error
+    _unlink_regular_nofollow_locked(parent_fd, plan_path.name)
+
+
+def discard_plan(
+    token: str, expected_kind: str, plans_root: Path, now: Optional[int] = None
+) -> None:
+    """Invalidate a declined preview. No plan or mutation callback is exposed."""
+    _validate_token(token)
+    _validate_kind(expected_kind)
+    root = Path(plans_root)
+    with _locked_plans_root(root) as (parent_fd, _lock_fd):
+        _load_plan_locked(token, expected_kind, root, _resolve_now(now))
+        _invalidate_locked(parent_fd, _plan_path_for_token(token, root))
 
 
 def consume_plan(
@@ -560,17 +582,10 @@ def consume_plan(
     _validate_kind(expected_kind)
     if not callable(apply):
         raise PlanError("plan apply callback must be callable")
-    current_time = _resolve_now(now)
     root = Path(plans_root)
     plan_path = _plan_path_for_token(token, root)
     with _locked_plans_root(root) as (parent_fd, _lock_fd):
-        plan = _load_plan_locked(token, expected_kind, root, current_time)
+        plan = _load_plan_locked(token, expected_kind, root, _resolve_now(now))
         _validate_approval_event(approval, plan)
-        try:
-            atomic_private_write(
-                _consumed_path_for_plan(plan_path), _CONSUMED_CONTENT, mode=0o600
-            )
-        except SecurityError as error:
-            raise PlanError("could not persist plan tombstone: {0}".format(error)) from error
-        _unlink_regular_nofollow_locked(parent_fd, plan_path.name)
+        _invalidate_locked(parent_fd, plan_path)
     return apply(plan)

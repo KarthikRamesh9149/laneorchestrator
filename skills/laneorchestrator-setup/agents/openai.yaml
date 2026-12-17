@@ -1,0 +1,4 @@
+interface:
+  display_name: "LaneOrchestrator Setup"
+  short_description: "Check setup and review optional specialist profiles"
+  default_prompt: "Use $laneorchestrator-setup to check my installation and explain any optional profile changes."

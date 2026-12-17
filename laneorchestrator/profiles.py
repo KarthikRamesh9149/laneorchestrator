@@ -315,7 +315,7 @@ def _read_at(
         return None
     if required_mode is not None and stat.S_IMODE(metadata.st_mode) != required_mode:
         raise SecurityError("destination mode must be {0:04o}".format(required_mode))
-    flags = os.O_RDONLY | os.O_NOFOLLOW
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
     try:

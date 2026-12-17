@@ -19,9 +19,10 @@ from .profiles import (
     apply_profiles,
     ensure_agents_root,
     preview_profiles,
+    _read_optional,
     _write_at_locked,
 )
-from .security import open_parent_directory_nofollow, open_private_lock_at, close_private_lock
+from .security import SecurityError, open_parent_directory_nofollow, open_private_lock_at, close_private_lock
 from .voltagent import (
     PACK_AGENT_COUNT,
     PACK_PREFIX,
@@ -53,6 +54,7 @@ class SetupPreview:
     fingerprint: str
     review_path: str = ""
     profile_action: str = "install"
+    review_sha256: str = ""
 
     @property
     def total_changes(self) -> int:
@@ -207,6 +209,7 @@ def build_preview(
         fingerprint=fingerprint,
         review_path=os.fspath(review_path),
         profile_action=profile_action,
+        review_sha256=hashlib.sha256(review).hexdigest(),
     )
 
 
@@ -366,6 +369,20 @@ def run_interactive(
                 "cancelled": True,
                 "combined_preview_fingerprint": preview.fingerprint,
             },
+        )
+
+    try:
+        review = _read_optional(
+            state_root, "setup-review-" + preview.fingerprint + ".json",
+            4 * 1024 * 1024, required_mode=0o600,
+        )
+        if review is None or hashlib.sha256(review).hexdigest() != preview.review_sha256:
+            raise SecurityError("setup review changed after preview")
+    except (OSError, SecurityError):
+        return _error(
+            "SETUP_REVIEW_CHANGED",
+            "the exact setup review is no longer available or has changed",
+            recovery="rerun setup and inspect the newly generated review",
         )
 
     try:
