@@ -269,7 +269,10 @@ def _read_file_identity(info: os.stat_result, private: bool) -> tuple:
             raise SecurityError("private read input must be user-owned with mode 0600")
         if info.st_uid not in (0, os.geteuid()) or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
             raise SecurityError("read input has unsafe ownership or permissions")
-    return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # CPython on Windows can expose creation time through path st_ctime
+    # and change time through descriptor st_ctime. Compare the same clock.
+    stamp = getattr(info, "st_birthtime_ns", info.st_ctime_ns) if os.name == "nt" else info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_size, info.st_mtime_ns, stamp
 
 
 def read_checked_child(
@@ -295,7 +298,8 @@ def read_checked_child(
             descriptor = os.open(name, flags, dir_fd=parent)
         else:
             descriptor = os.open(parent / name, flags)
-        if _read_file_identity(os.fstat(descriptor), private) != identity:
+        opened = os.fstat(descriptor)
+        if _read_file_identity(opened, private) != identity:
             raise SecurityError("read input changed while opening")
         data = bytearray()
         while len(data) < before.st_size:
@@ -303,7 +307,9 @@ def read_checked_child(
             if not chunk:
                 raise SecurityError("read input was truncated")
             data.extend(chunk)
-        if _read_file_identity(inspect_child(), private) != identity:
+        final = os.fstat(descriptor)
+        if (final.st_ctime_ns != opened.st_ctime_ns or _read_file_identity(final, private) != identity
+                or _read_file_identity(inspect_child(), private) != identity):
             raise SecurityError("read input changed while reading")
         return bytes(data)
     except OSError as error:

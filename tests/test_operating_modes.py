@@ -319,7 +319,10 @@ class ContextTests(unittest.TestCase):
                      "No code changes. Explain the failure.", "Check filters. Do not make changes.",
                      "Don't make any edits, just investigate", "Review sort, no modifications.",
                      "No changes to files. Trace the UI.", "Read only: check the cache",
-                     "Don’t touch the files. Explain sorting.", "Do not change the code, trace the cache"):
+                     "Don’t touch the files. Explain sorting.", "Do not change the code, trace the cache",
+                     "Do not change any files yet. Inspect the filter.",
+                     "Do not modify files until I approve. Inspect the filter.",
+                     "Do not change anything for now. Review the request."):
             with self.subTest(text=text):
                 result = card("auto", facts=RouteFacts(text, True, True, 1, "normal"))
                 self.assertEqual(result["execution"]["path"], "investigate")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,19 @@ def portable_reads():
 
 
 class PortableEssentialTests(unittest.TestCase):
+    def test_windows_compares_birth_time_across_apis_and_change_time_within_one_api(self):
+        attrs = dict(st_mode=stat.S_IFREG | 0o600, st_nlink=1, st_ctime_ns=23, st_mtime_ns=19,
+                     st_birthtime_ns=17, st_uid=0, st_dev=1, st_size=32, st_ino=5)
+        def identity(**override):
+            return security._read_file_identity(SimpleNamespace(**dict(attrs, **override)), False)
+
+        with mock.patch.object(os, "name", "nt"):
+            self.assertEqual(identity(), identity(st_ctime_ns=17))
+            for key in ("st_birthtime_ns", "st_ino", "st_dev", "st_size", "st_mtime_ns"):
+                self.assertNotEqual(identity(), identity(**{key: 401}))
+        with mock.patch.object(os, "name", "posix"), mock.patch.object(os, "geteuid", return_value=0, create=True):
+            self.assertNotEqual(identity(), identity(st_ctime_ns=17))
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
