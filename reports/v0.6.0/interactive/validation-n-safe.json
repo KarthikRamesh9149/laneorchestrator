@@ -1,0 +1,410 @@
+{
+ "actual_charges_available": false,
+ "archive_sha256": "6fae2181b1dbb0114abc581856f901e01c0107fbe3f751fb7a5bff444340399b",
+ "author_lock": "f4207b8612a09bfaf8893e392943ddc297ad769a2cae5e10844a514455a73a87",
+ "candidate": "N",
+ "cohort": "N",
+ "commit": "b6dea9caebeb3c478f93ed8108e2101cfc49ebaa",
+ "concurrency": 2,
+ "effort": "high",
+ "elapsed_seconds": 342.80232,
+ "estimated_credits_if_complete": {
+  "lane": null,
+  "native": null
+ },
+ "first_per_arm": 4,
+ "independent_grades_rechecked": 16,
+ "inspection": {
+  "lane_faster": 4,
+  "lane_pairs_with_excerpts": 0,
+  "median_difference_seconds": -0.00676,
+  "preflight_seconds": {
+   "lane": {
+    "median": 1.07177,
+    "total": 8.52762
+   },
+   "native": {
+    "median": 1.07072,
+    "total": 9.74037
+   }
+  },
+  "total_difference_seconds": -1.21275,
+  "totals": {
+   "lane": {
+    "distinct_matching_nonblank_lines": 0,
+    "duplicate_view_commands": 0,
+    "file_change_events": 0,
+    "focus_matched_characters": 0,
+    "focus_requests": 0,
+    "focus_responses": 0,
+    "focus_truncations": 0,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "repeated_line_appearances": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 40949,
+    "shell_characters": 40949,
+    "shell_commands": 16,
+    "source_view_commands": 8,
+    "symbol_requests": 0,
+    "symbol_responses": 0,
+    "text_requests": 0,
+    "text_responses": 0,
+    "unique_observed_source_lines": 838,
+    "whole_module_outputs": 8
+   },
+   "native": {
+    "distinct_matching_nonblank_lines": 0,
+    "duplicate_view_commands": 0,
+    "file_change_events": 9,
+    "focus_matched_characters": 0,
+    "focus_requests": 0,
+    "focus_responses": 0,
+    "focus_truncations": 0,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "repeated_line_appearances": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 44879,
+    "shell_characters": 44878,
+    "shell_commands": 17,
+    "source_view_commands": 8,
+    "symbol_requests": 0,
+    "symbol_responses": 0,
+    "text_requests": 0,
+    "text_responses": 0,
+    "unique_observed_source_lines": 838,
+    "whole_module_outputs": 8
+   }
+  }
+ },
+ "lane_configuration_refusals": 0,
+ "lane_direct": 8,
+ "lane_functional": 8,
+ "lane_guide_rereads": 0,
+ "lane_invocations": 8,
+ "lane_mode": "Essential, Auto, fixed binding",
+ "lane_strict": 8,
+ "lane_typed_triggers": 8,
+ "manifest_sha256": "be9e6036d276a829c2c78ef619f62a4b84c104946381de2c53da96f04dc54f7d",
+ "model": "GPT-6.3 Astra",
+ "mutant_failures": 8,
+ "native_functional": 8,
+ "native_invocations": 0,
+ "native_strict": 8,
+ "order_change_percent": {
+  "lane": {
+   "process_seconds": -14.490848973646477,
+   "standard_equivalent": -23.179939289716913,
+   "total_tokens": -30.007319857288376,
+   "turn_seconds": -15.31715603520989,
+   "uncached_plus_output": -29.199785025316096
+  },
+  "native": {
+   "process_seconds": 0.4990547044937443,
+   "standard_equivalent": 21.064985122997037,
+   "total_tokens": -19.48803674047282,
+   "turn_seconds": 1.5394764224016704,
+   "uncached_plus_output": 49.368061896294876
+  }
+ },
+ "paired_sensitivity": {
+  "process_seconds": {
+   "change_percent": -8.067310709611007,
+   "fewer": 5,
+   "median_pair_percent": -4.116480645815134,
+   "percentile_interval": [
+    -15.365854187146873,
+    0.7567199265539911
+   ]
+  },
+  "standard_equivalent": {
+   "change_percent": -5.345060679310353,
+   "fewer": 4,
+   "median_pair_percent": 1.1624697637223314,
+   "percentile_interval": [
+    -22.893475403654723,
+    19.80901223211545
+   ]
+  },
+  "total_tokens": {
+   "change_percent": -25.142176378498693,
+   "fewer": 8,
+   "median_pair_percent": -20.03511402159528,
+   "percentile_interval": [
+    -31.571167415904117,
+    -19.435923705065235
+   ]
+  },
+  "turn_seconds": {
+   "change_percent": -8.231635252433557,
+   "fewer": 6,
+   "median_pair_percent": -5.027828073058235,
+   "percentile_interval": [
+    -16.051154759986506,
+    1.7503594834207512
+   ]
+  },
+  "uncached_plus_output": {
+   "change_percent": -0.08902816851251737,
+   "fewer": 3,
+   "median_pair_percent": 9.251838637209087,
+   "percentile_interval": [
+    -30.79040503342509,
+    49.05870936438622
+   ]
+  }
+ },
+ "pairs": 8,
+ "positive_harness_passes": 8,
+ "preserved_baseline_passes": 8,
+ "prior_exposure_count": 194,
+ "prior_inventory_sha256": "c502455d75d52800c1ed10e4846aaf96f2e89497d45a385f576db2fd79070217",
+ "prior_rewording_incidents_excluded": 2,
+ "protocol_lock_sha256": "5784441b9a3c5bf81f50949f3e053f4cfbf7525421949c2645f8e32f6726bdeb",
+ "protocol_sha256": "499547daebed375d04640d37238a276a15251a5365f606eee33a9a53e031128b",
+ "reconciled_usage": 16,
+ "relative_change": {
+  "process_seconds": "8.07% lower",
+  "standard_equivalent": "5.35% lower",
+  "total_tokens": "25.14% lower",
+  "turn_seconds": "8.23% lower",
+  "uncached_plus_output": "0.09% lower"
+ },
+ "routing": {
+  "exception_rows": 0,
+  "summary_rows": 16,
+  "totals": {
+   "lane": {
+    "blocked": 0,
+    "decision_requests": 8,
+    "direct": 8,
+    "help_commands": 0,
+    "investigate": 0,
+    "nonzero_shell": 0,
+    "objective_changes_after_block": 0,
+    "other_routes": 0,
+    "parsed_responses": 8,
+    "require_direct_requests": 8,
+    "router_commands": 8
+   },
+   "native": {
+    "blocked": 0,
+    "decision_requests": 0,
+    "direct": 0,
+    "help_commands": 0,
+    "investigate": 0,
+    "nonzero_shell": 0,
+    "objective_changes_after_block": 0,
+    "other_routes": 0,
+    "parsed_responses": 0,
+    "require_direct_requests": 0,
+    "router_commands": 0
+   }
+  },
+  "workflow_failures": 0
+ },
+ "scope": "eight maintenance edits in short and large Python modules",
+ "setting": "Restricted macOS task-only environment",
+ "source_lines": [
+  57,
+  59,
+  62,
+  73,
+  186,
+  196,
+  202,
+  206
+ ],
+ "stage_status": {
+  "all_shell_commands": 33,
+  "host_action_statuses": 0,
+  "nonzero_compound_direct": 0,
+  "router_shell_commands": 8,
+  "source_after_direct_chain": 7,
+  "standalone_statuses": 0,
+  "unattributed_router_statuses": 8
+ },
+ "starter_failures": 8,
+ "strata": {
+  "change_percent": {
+   "All eight": {
+    "process_seconds": -8.067310709611007,
+    "standard_equivalent": -5.345060679310353,
+    "total_tokens": -25.142176378498693,
+    "turn_seconds": -8.231635252433557,
+    "uncached_plus_output": -0.08902816851251737
+   },
+   "Lane first": {
+    "process_seconds": -14.490848973646477,
+    "standard_equivalent": -23.179939289716913,
+    "total_tokens": -30.007319857288376,
+    "turn_seconds": -15.31715603520989,
+    "uncached_plus_output": -29.199785025316096
+   },
+   "Large modules": {
+    "process_seconds": -8.348925736733499,
+    "standard_equivalent": -9.507071892658589,
+    "total_tokens": -25.856360020311442,
+    "turn_seconds": -7.66432234484791,
+    "uncached_plus_output": -6.5922160180015
+   },
+   "Native first": {
+    "process_seconds": 0.4990547044937443,
+    "standard_equivalent": 21.064985122997037,
+    "total_tokens": -19.48803674047282,
+    "turn_seconds": 1.5394764224016704,
+    "uncached_plus_output": 49.368061896294876
+   },
+   "Omit Arcade token exchanges": {
+    "process_seconds": -5.186838999329779,
+    "standard_equivalent": -4.04877935260573,
+    "total_tokens": -23.147282422960608,
+    "turn_seconds": -4.9601300288070815,
+    "uncached_plus_output": -0.08841022343674651
+   },
+   "Omit Board captures": {
+    "process_seconds": -8.228615765939958,
+    "standard_equivalent": -6.439027927227977,
+    "total_tokens": -25.86397481199039,
+    "turn_seconds": -8.341633638587892,
+    "uncached_plus_output": -1.3309810839949034
+   },
+   "Omit Collection ordering": {
+    "process_seconds": -5.425610543887676,
+    "standard_equivalent": 1.0643682089248456,
+    "total_tokens": -22.61569455854164,
+    "turn_seconds": -5.613552867454338,
+    "uncached_plus_output": 9.123352454350396
+   },
+   "Omit Dice sum frequencies": {
+    "process_seconds": -9.652485349313778,
+    "standard_equivalent": -6.512833251517535,
+    "total_tokens": -25.905029106774276,
+    "turn_seconds": -9.82756795606591,
+    "uncached_plus_output": -1.5701970443349753
+   },
+   "Omit Knockout opening draw": {
+    "process_seconds": -8.925740408183653,
+    "standard_equivalent": 0.9725055911125287,
+    "total_tokens": -25.802140292780035,
+    "turn_seconds": -8.960360056747078,
+    "uncached_plus_output": 15.591297446192632
+   },
+   "Omit Local sensor anomalies": {
+    "process_seconds": -7.641417650145,
+    "standard_equivalent": -5.824837166773616,
+    "total_tokens": -25.748198548796104,
+    "turn_seconds": -7.7256668158794755,
+    "uncached_plus_output": -0.9151983264944887
+   },
+   "Omit Mixed product offers": {
+    "process_seconds": -10.003548069979074,
+    "standard_equivalent": -13.984688478216441,
+    "total_tokens": -25.880054392847654,
+    "turn_seconds": -10.806001562179008,
+    "uncached_plus_output": -16.298117922376694
+   },
+   "Omit Planar boundary centre": {
+    "process_seconds": -9.039558594909568,
+    "standard_equivalent": -6.93566789211117,
+    "total_tokens": -25.99028949182086,
+    "turn_seconds": -9.102609063439427,
+    "uncached_plus_output": -1.9021108791463697
+   },
+   "Short modules": {
+    "process_seconds": -7.792754650638729,
+    "standard_equivalent": 0.25832048262188406,
+    "total_tokens": -24.367979541401713,
+    "turn_seconds": -8.776268928131048,
+    "uncached_plus_output": 11.519960327299778
+   }
+  },
+  "leave_one_max": {
+   "process_seconds": -5.186838999329779,
+   "standard_equivalent": 1.0643682089248456,
+   "total_tokens": -22.61569455854164,
+   "turn_seconds": -4.9601300288070815,
+   "uncached_plus_output": 15.591297446192632
+  },
+  "leave_one_min": {
+   "process_seconds": -10.003548069979074,
+   "standard_equivalent": -13.984688478216441,
+   "total_tokens": -25.99028949182086,
+   "turn_seconds": -10.806001562179008,
+   "uncached_plus_output": -16.298117922376694
+  }
+ },
+ "tasks_sha256": "205a67d53cbef0294c01279a2a8788bcee0789d6f64da8de07bb084196afe1c6",
+ "thread_credit_estimates": {
+  "lane": 0,
+  "native": 0
+ },
+ "thread_estimates": 0,
+ "totals": {
+  "lane": {
+   "cached_input_tokens": 215964,
+   "commands": 16,
+   "diff_commands": 8,
+   "direct_responses": 8,
+   "errors": 0,
+   "focus_commands": 0,
+   "functional": 8,
+   "grade_seconds": 3.5906,
+   "guide_reads": 0,
+   "input_tokens": 262592,
+   "nonzero": 0,
+   "output_tokens": 9484,
+   "patch_events": 0,
+   "preflight_seconds": 8.52762,
+   "process_seconds": 292.46825,
+   "process_seconds_per_functional_pass": 36.55853125,
+   "process_seconds_per_strict_pass": 36.55853125,
+   "python_checks": 8,
+   "reasoning_tokens": 795,
+   "route_attempts": 8,
+   "shell_output_characters": 40949,
+   "standard_equivalent": 20.96924,
+   "standard_equivalent_per_functional_pass": 2.621155,
+   "standard_equivalent_per_strict_pass": 2.621155,
+   "strict": 8,
+   "tokens_per_functional_pass": 34009.5,
+   "tokens_per_strict_pass": 34009.5,
+   "total_tokens": 272076,
+   "turn_seconds": 271.61061,
+   "warnings": 8
+  },
+  "native": {
+   "cached_input_tokens": 307295,
+   "commands": 17,
+   "diff_commands": 9,
+   "direct_responses": 0,
+   "errors": 0,
+   "focus_commands": 0,
+   "functional": 8,
+   "grade_seconds": 3.6284,
+   "guide_reads": 0,
+   "input_tokens": 353647,
+   "nonzero": 0,
+   "output_tokens": 9810,
+   "patch_events": 9,
+   "preflight_seconds": 9.74037,
+   "process_seconds": 318.13303,
+   "process_seconds_per_functional_pass": 39.76662875,
+   "process_seconds_per_strict_pass": 39.76662875,
+   "python_checks": 9,
+   "reasoning_tokens": 993,
+   "route_attempts": 0,
+   "shell_output_characters": 44878,
+   "standard_equivalent": 22.15335,
+   "standard_equivalent_per_functional_pass": 2.76916875,
+   "standard_equivalent_per_strict_pass": 2.76916875,
+   "strict": 8,
+   "tokens_per_functional_pass": 45432.125,
+   "tokens_per_strict_pass": 45432.125,
+   "total_tokens": 363457,
+   "turn_seconds": 295.97412,
+   "warnings": 8
+  }
+ }
+}

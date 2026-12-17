@@ -1,0 +1,14 @@
+sample,pairs,native_passes,lane_passes,native_strict,lane_strict,native_total_tokens,lane_total_tokens,total_tokens_change,native_uncached_plus_output,lane_uncached_plus_output,uncached_plus_output_change,native_standard_equivalent,lane_standard_equivalent,standard_equivalent_change,native_turn_seconds,lane_turn_seconds,turn_seconds_change,native_process_seconds,lane_process_seconds,process_seconds_change
+All eight,8,8,8,8,8,363457,272076,25.14% lower,56162,56112,0.09% lower,22.15335,20.96924,5.35% lower,295.97412,271.61061,8.23% lower,318.13303,292.46825,8.07% lower
+Short modules,4,4,4,4,4,174401,131903,24.37% lower,20165,22488,11.52% higher,9.44176,9.46615,0.26% higher,151.0054,137.75276,8.78% lower,161.0854,148.53241,7.79% lower
+Large modules,4,4,4,4,4,189056,140173,25.86% lower,35997,33624,6.59% lower,12.71159,11.50309,9.51% lower,144.96872,133.85785,7.66% lower,157.04763,143.93584,8.35% lower
+Native first,4,4,4,4,4,168098,135339,19.49% lower,20809,31082,49.37% higher,8.92989,10.81097,21.06% higher,124.40983,126.32509,1.54% higher,136.32774,137.00809,0.50% higher
+Lane first,4,4,4,4,4,195359,136737,30.01% lower,35353,25030,29.20% lower,13.22346,10.15827,23.18% lower,171.56429,145.28552,15.32% lower,181.80529,155.46016,14.49% lower
+Omit Planar boundary centre,7,7,7,7,7,323567,239471,25.99% lower,51732,50748,1.90% lower,20.11515,18.72003,6.94% lower,265.84367,241.64496,9.10% lower,285.36327,259.56769,9.04% lower
+Omit Board captures,7,7,7,7,7,322058,238761,25.86% lower,51015,50336,1.33% lower,19.85983,18.58105,6.44% lower,261.34581,239.5453,8.34% lower,281.11727,257.98521,8.23% lower
+Omit Arcade token exchanges,7,7,7,7,7,310166,238371,23.15% lower,49768,49724,0.09% lower,18.90718,18.14167,4.05% lower,236.18151,224.4666,4.96% lower,255.82614,242.55685,5.19% lower
+Omit Dice sum frequencies,7,7,7,7,7,323636,239798,25.91% lower,51968,51152,1.57% lower,20.28948,18.96806,6.51% lower,269.52009,243.03282,9.83% lower,289.14004,261.23084,9.65% lower
+Omit Mixed product offers,7,7,7,7,7,319895,237106,25.88% lower,50423,42205,16.30% lower,19.76812,17.00361,13.98% lower,265.92343,237.18774,10.81% lower,284.18267,255.75432,10.00% lower
+Omit Collection ordering,7,7,7,7,7,306756,237381,22.62% lower,45674,49841,9.12% higher,18.37522,18.5708,1.06% higher,253.0328,238.82867,5.61% lower,271.89364,257.14175,5.43% lower
+Omit Knockout opening draw,7,7,7,7,7,319489,237054,25.80% lower,42838,49517,15.59% higher,18.24771,18.42517,0.97% higher,261.77207,238.31635,8.96% lower,281.88978,256.72903,8.93% lower
+Omit Local sensor anomalies,7,7,7,7,7,318632,236590,25.75% lower,49716,49261,0.92% lower,19.51076,18.37429,5.82% lower,258.19946,238.25183,7.73% lower,277.5184,256.31206,7.64% lower

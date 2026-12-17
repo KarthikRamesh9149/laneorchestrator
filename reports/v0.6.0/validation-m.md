@@ -29,7 +29,7 @@ All 16 usage records reconciled. The host returned 0 per-thread credit estimates
 
 ## What a completion cost
 
-[Per-pass calculations](interactive/validation-m-completion.csv) retain all attempts. Per workflow pass Lane used 0.77% more tokens, 29.62% more estimated credits and 25.30% more process time. Per external pass it used 13.62% fewer tokens, 11.11% more estimated credits and 7.40% more time. A stop without delivery contributed to the lower raw totals.
+[Per-pass calculations](interactive/validation-m-completion.csv) retain all attempts. Per workflow pass Lane used 0.77% more tokens, 29.62% more estimated credits and 25.30% more process time. Per external pass it used 13.62% fewer tokens, 11.11% more estimated credits and 7.40% more time. A stop without delivery contributed to the lower raw totals. Tokens per pass were registered in advance. The estimates and time per pass are supplemental calculations. In the sensitivity check omitting the blocked task, the changes in the remaining totals were 19.78% fewer tokens, 11.84% more estimated credits and 0.58% more process time.
 
 ## Routing decisions and exceptions
 
@@ -48,7 +48,7 @@ Two earlier cases with changed objectives after a block were excluded from this 
 
 The first failure involved a direct response, a source display and an optional search in one shell command. The chain reached the source display, but the combined exit status was 1. The independent grader accepted the edit. The strict workflow check still failed. The observer could not independently attest the router's exit status in that chain.
 
-In the second case the request said to preserve audit history. The planner flagged the topic for review. With no reviewer available, the guarded command stopped, no file changed and the external checks failed. That is a missed implementation. M became development evidence. A subsequent change recognises a limited set of explicit invariants in one-file views and calculations. Detailed or ambiguous requests can still stop for review. The original results stand.
+In the second case the request said to preserve audit history. The planner flagged the topic for review. With no reviewer available, the guarded command stopped, no file changed and the external checks failed. That is a missed implementation. M became development evidence. A subsequent change recognises a limited set of explicit invariants in one-file views and calculations. Detailed or ambiguous requests can still stop for review. Both the original long request and the original routing objective still require review when replayed on N. The original results stand.
 
 ## How task mix affected the results
 

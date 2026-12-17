@@ -79,9 +79,9 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 ## Measured results
 
-On [eight tasks with a coordinator and a worker](reports/v0.6.0/economy-i.md), **both workflows passed all eight**. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated standard credits. It used 0.25% more tokens. Total time fell 7.5%, though this sample is too small to establish a speed advantage.
+On [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Almost all the difference came from cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
 
-On [six single-owner edits](reports/v0.6.0/direct-i.md), both passed all six. Lane used 6.2% fewer tokens, took 9.6% longer and used 24.5% more estimated credits. Cache hits and model rates matter. These studies measured earlier v0.6.0 candidates. [Compare the interactive runs](reports/v0.6.0/interactive.md).
+In an [earlier eight-task comparison with a coordinator and a worker](reports/v0.6.0/economy-i.md), both passed all eight. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated credits, 0.25% more tokens and 7.5% less time. On [six earlier single-owner edits](reports/v0.6.0/direct-i.md), estimated credits rose 24.5%. [Compare all the interactive runs](reports/v0.6.0/interactive.md).
 
 [Economy on 12 prepared tasks](docs/evaluation-0.6.0.md) matched native Astra High on all 12 while using 2.5% more tokens. With permission to change model and reasoning, it cut elapsed time by 29.5% and estimated standard credits by 79.7%. The comparison starts with the relevant files already selected.
 

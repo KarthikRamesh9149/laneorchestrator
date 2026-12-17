@@ -1,0 +1,34 @@
+task,arm,functional,workflow,command_number,kind,router_response,command_shape,shell_status,host_actions,actions_with_exit,router_exit_source,router_exit,source_after_direct_chain
+Planar boundary centre,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Planar boundary centre,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Planar boundary centre,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Planar boundary centre,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Board captures,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Board captures,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Board captures,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Board captures,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Arcade token exchanges,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Arcade token exchanges,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Arcade token exchanges,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Arcade token exchanges,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Dice sum frequencies,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Dice sum frequencies,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Dice sum frequencies,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Dice sum frequencies,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Mixed product offers,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Mixed product offers,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Mixed product offers,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Mixed product offers,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Collection ordering,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Collection ordering,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Collection ordering,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Collection ordering,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Collection ordering,native,True,True,3,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Knockout opening draw,lane,True,True,1,route request,direct,unresolved,0,1,0,unavailable,unavailable,False
+Knockout opening draw,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Knockout opening draw,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Knockout opening draw,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Local sensor anomalies,native,True,True,1,source view,,compound,0,1,0,not applicable,not applicable,False
+Local sensor anomalies,native,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False
+Local sensor anomalies,lane,True,True,1,route request,direct,compound,0,1,0,unavailable,unavailable,True
+Local sensor anomalies,lane,True,True,2,checks or diff,,unresolved,0,1,0,not applicable,not applicable,False

@@ -115,8 +115,24 @@ class PublishedEvidenceTests(unittest.TestCase):
                                            + float(row["child_" + key]), places=4)
                 self.assertLessEqual(float(row["child_seconds_within_parent"]), float(row["team_process_seconds"]))
 
+    def test_final_confirmation_uses_all_turns_and_keeps_cached_input_separate(self):
+        actors = read_csv("interactive/validation-n-actors.csv")
+        totals = read_csv("interactive/validation-n-arms.csv")
+        self.assertEqual(["lane", "native"], sorted(r["arm"] for r in totals))
+        for total in totals:
+            rows = [r for r in actors if r["arm"] == total["arm"]]
+            self.assertEqual(8, len(rows))
+            for field in ("strict", "functional"):
+                self.assertEqual(8, sum(r[field] == "True" for r in rows))
+                self.assertEqual("8", total[field])
+            for field in ("total_tokens", "input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens"):
+                self.assertEqual(int(total[field]), sum(int(r[field]) for r in rows))
+            uncached = int(total["input_tokens"]) - int(total["cached_input_tokens"])
+            estimate = (200 * uncached + 10 * int(total["cached_input_tokens"]) + 1000 * int(total["output_tokens"])) / 1e6
+            self.assertAlmostEqual(estimate, float(total["standard_equivalent"]))
+
     def test_interactive_pairs_reconcile_with_reported_counters(self):
-        for prefix in ("release-i", "context-i", "validation-k", "validation-l", "validation-m"):
+        for prefix in ("release-i", "context-i", "validation-k", "validation-l", "validation-m", "validation-n"):
             study = json.loads((REPORT / "interactive" / f"{prefix}-safe.json").read_text(encoding="utf-8"))
             pairs = read_csv(f"interactive/{prefix}-safe.csv")
             count = study["pairs"]

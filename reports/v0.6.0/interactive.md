@@ -2,11 +2,34 @@
 
 For a single, well-defined edit, native Codex is a good default. The plugin adds a routing decision. Its main value is making ownership, settings, limits and verification explicit when those decisions matter.
 
+## What did a verified completion cost?
+
+The table counts all attempts, including stops and failures, then divides each arm’s resource totals by its own strict workflow passes. A negative change means Lane used less per pass. The comparison keeps each version and task set separate. Standard credits are estimates. The host did not supply attributable charges or weekly usage. Time is the sum of the measured process durations, with child waits included only once.
+
+| Study | Passes, native / Lane | Tokens per pass | Estimated credits per pass | Seconds per pass |
+| --- | ---: | ---: | ---: | ---: |
+| H delegated | 8 / 7 | +24.11% | -37.96% | +8.84% |
+| I delegated | 8 / 8 | +0.25% | -39.38% | -7.48% |
+| I direct | 6 / 6 | -6.20% | +24.51% | +9.62% |
+| I context | 6 / 6 | -0.39% | -2.00% | -10.60% |
+| K maintenance | 6 / 6 | +10.98% | -3.36% | +0.62% |
+| L maintenance | 8 / 7 | +1.28% | +25.55% | +15.13% |
+| M maintenance | 8 / 6 | +0.77% | +29.62% | +25.30% |
+| N confirmation | 8 / 8 | -25.14% | -5.35% | -8.07% |
+
+The release objective was 20% fewer tokens and estimated credits per verified completion, with equal or better time and quality. The stronger targets were 40% fewer tokens, 50% lower estimates and 25% less time. These are engineering targets. They do not replace earlier registered thresholds or grades. Estimated credits and time per pass are additional descriptive calculations.
+
+## What held up on fresh tasks?
+
+In the [final confirmation](validation-n.md), both arms passed all eight independent grades and all eight workflow checks on GPT-6.3 Astra High. Each Lane run used the guarded direct route once. Reported tokens fell 25.14% across all eight tasks, but uncached input plus output fell just 50 tokens (0.09%). Estimated standard credits fell 5.35% in aggregate and rose 1.16% for the median pair. Lane was faster on five tasks and took 8.07% less summed process time.
+
+The four pairs where native ran first cost Lane an estimated 21.06% more. The four where Lane ran first cost it 23.18% less. With different tasks in the two groups, the sample cannot isolate a cache or order effect. It gives no reliable estimate of weekly allowance savings. The narrow calculation rule still sends longer or ambiguous record changes for review.
+
 ## Account for unfinished work
 
 On [eight fresh tasks with M](validation-m.md) all eight Lane sessions requested a single guarded decision. Seven edits passed the external checks. One session stopped for independent review without delivering a change. One working edit failed the strict workflow check because the combined command returned a nonzero status. Native passed all eight checks. Lane used 24.42% fewer total tokens but 0.77% more per workflow pass.
 
-For offline replay, run `python3 scripts/interactive_outcomes.py` from the repository root. Each study stands alone. The calculation divides every attempt's combined cost by the number of verified workflows. A missing counter or zero denominator gives an unknown result. The output includes task medians, nearest-rank p95, wins, ties and losses. With eight tasks, p95 is the slowest case.
+For offline replay, run `python3 scripts/interactive_outcomes.py` from the repository root. Each study stands alone. The calculation divides every attempt's combined cost by the number of verified workflows. A missing counter or zero denominator gives an unknown result. The output covers H and I delegated teams, I direct and context studies, and K through N maintenance edits. It includes medians, nearest-rank p95, wins, ties and losses. On six or eight tasks p95 is the largest observed value of each metric.
 
 ## Lower token counts can still cost more
 

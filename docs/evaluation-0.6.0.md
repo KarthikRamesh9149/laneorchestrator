@@ -8,6 +8,7 @@ For an isolated fix with a clear check, try native Codex first. If work needs se
 
 | Experiment | Native Codex | LaneOrchestrator | Takeaway |
 | --- | --- | --- | --- |
+| [Eight fresh maintenance tasks on N](../reports/v0.6.0/validation-n.md) | 8 functional and workflow passes | 8 functional and workflow passes | Reported tokens fell 25.14%, estimated standard credits fell 5.35% and summed process time fell 8.07%. Cached input accounted for 91,331 of the 91,381 tokens saved. |
 | [Eight maintenance tasks on M](../reports/v0.6.0/validation-m.md) | 8 passed | 6 workflow passes, 7 functional passes | One blocked task received no edit. Total tokens fell 24.42% but tokens per workflow pass rose 0.77%. |
 | [Eight maintenance tasks on L](../reports/v0.6.0/validation-l.md) | 8 passed | 7 workflow passes, 8 functional passes | Reported tokens fell 11.38% overall but rose 1.28% per workflow pass. One session changed the objective after a block. |
 | [Six maintenance tasks on K](../reports/v0.6.0/validation-k.md) | 6 passed | 6 passed | After a focused excerpt, all six Lane sessions needed surrounding lines. Reported tokens rose 10.98%. |

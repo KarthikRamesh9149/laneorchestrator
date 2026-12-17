@@ -16,7 +16,8 @@ from statistics import median
 
 ROOT = Path(__file__).resolve().parents[1] / "reports" / "v0.6.0" / "interactive"
 STUDIES = ("release-h-economy", "release-i-economy", "release-i-actors",
-           "context-i-actors", "validation-k-actors", "validation-l-actors", "validation-m-actors")
+           "context-i-actors", "validation-k-actors", "validation-l-actors", "validation-m-actors",
+           "validation-n-actors")
 ARMS = ("native", "lane")
 METRICS = ("total_tokens", "standard_equivalent", "process_seconds")
 

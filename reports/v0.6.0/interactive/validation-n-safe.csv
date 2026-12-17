@@ -1,0 +1,9 @@
+task,first,native_functional,lane_functional,native_workflow,lane_workflow,lane_route,lane_invocations,native_process_seconds,lane_process_seconds,native_standard_equivalent,lane_standard_equivalent,total_tokens_vs_native,uncached_plus_output_vs_native,standard_equivalent_vs_native,turn_seconds_vs_native,process_seconds_vs_native,source_lines
+Planar boundary centre,native,True,True,True,True,direct,1,32.76976,32.90056,2.0382,2.24921,18.26% lower,21.08% higher,10.35% higher,0.55% lower,0.40% higher,57
+Board captures,lane,True,True,True,True,direct,1,37.01576,34.48304,2.29352,2.38819,19.53% lower,12.22% higher,4.13% higher,7.40% lower,6.84% lower,73
+Arcade token exchanges,lane,True,True,True,True,direct,1,62.30689,49.9114,3.24617,2.82757,36.75% lower,0.09% lower,12.90% lower,21.15% lower,19.89% lower,62
+Dice sum frequencies,native,True,True,True,True,direct,1,28.99299,31.23741,1.86387,2.00118,18.94% lower,18.26% higher,7.37% higher,8.03% higher,7.74% higher,59
+Mixed product offers,native,True,True,True,True,direct,1,33.95036,36.71393,2.38523,3.96563,19.72% lower,142.32% higher,66.26% higher,14.55% higher,8.14% higher,202
+Collection ordering,lane,True,True,True,True,direct,1,46.23939,35.3265,3.77813,2.39844,38.81% lower,40.21% lower,36.52% lower,23.66% lower,23.60% lower,196
+Knockout opening draw,lane,True,True,True,True,direct,1,36.24325,35.73922,3.90564,2.54407,20.35% lower,50.50% lower,34.86% lower,2.65% lower,1.39% lower,186
+Local sensor anomalies,native,True,True,True,True,direct,1,40.61463,36.15619,2.64259,2.59495,20.83% lower,6.28% higher,1.80% lower,11.69% lower,10.98% lower,206
