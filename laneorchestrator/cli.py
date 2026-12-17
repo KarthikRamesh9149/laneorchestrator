@@ -807,6 +807,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         args = parser.parse_args(raw_arguments)
         as_json = bool(getattr(args, "json", False))
+    except SystemExit as exit_request:
+        # argparse can print help and exit before validating any other option.
+        # No route was evaluated, so a guarded shell chain must not continue.
+        if exit_request.code == 0 and any(
+            arg.startswith("--require-d") and "--require-direct".startswith(arg.partition("=")[0])
+            for arg in raw_arguments
+        ):
+            return 2
+        raise
     except _ArgumentError:
         # argparse can include an entire unparsed suffix, even duplicated
         # approvals and data accidentally pasted into an unrelated command.

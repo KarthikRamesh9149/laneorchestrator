@@ -132,6 +132,18 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(self.cli(*args)["summary"]["path"], "direct")
         self.cli(*args, "--session", self.session, status=2)
 
+    def test_help_cannot_succeed_as_a_guarded_route(self):
+        for options in (["--help", "--require-direct"], ["--require-direct", "-h"],
+                        ["--require-d", "--hel"], ["--json", "--require-direct", "--help"],
+                        ["--help", "--require-direct=false"]):
+            with self.subTest(options=options), redirect_stdout(io.StringIO()):
+                self.assertEqual(main([*self.scope, "Change permissions", "--brief", *options]), 2)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--help", "orchestrate", "--require-direct"]), 2)
+            with self.assertRaises(SystemExit) as normal:
+                main(["orchestrate", "--help"])
+            self.assertEqual(normal.exception.code, 0)
+
     @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
     def test_guarded_skill_read_runs_only_for_direct_edits(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
@@ -139,6 +151,7 @@ class CLIV3Tests(unittest.TestCase):
             ("Rename the theme label", [], 0),
             ("Adjust payment amounts", [], 1),
             ("Change sorting", ["--read-only-task"], 1),
+            ("Review invoices", ["--read-only-task", "--help"], 2),
         ]:
             with self.subTest(goal=goal):
                 run = subprocess.run(
