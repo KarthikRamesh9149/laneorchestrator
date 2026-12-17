@@ -52,6 +52,24 @@ def inputs(case):
     return facts, session, models, packets, config
 
 
+class ObjectiveIntegrityTests(unittest.TestCase):
+    def test_reuse_the_approved_objective_without_adding_or_removing_risks(self):
+        config = EffectiveConfig(2, DEFAULT_ROLES, "defaults")
+        change = "Calculate the latest revision per item, leaving the list unchanged."
+        facts = RouteFacts(change, True, True, 1, "normal")
+        self.assertEqual(owner_summary(facts, config)["path"], "direct")
+        for clause in ("No deletion.", "Also purge older versions.", "Apply the database changes."):
+            with self.subTest(clause=clause):
+                stated = RouteFacts(change + " " + clause, True, True, 1, "normal")
+                self.assertEqual(owner_summary(stated, config)["path"], "blocked")
+        required = RouteFacts(change, True, True, 1, "normal", require_review=True)
+        self.assertEqual(owner_summary(required, config)["path"], "blocked")
+        skill = (BENCHMARKS.parent / "skills/laneorchestrator/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Preserve the user's objective", skill)
+        self.assertIn("Keep every real risk and constraint", skill)
+        self.assertIn("Never retry with reworded facts", skill)
+
+
 class CorpusIntegrityTests(unittest.TestCase):
     def test_frozen_inputs_and_labels_are_complete(self):
         # Changing a label requires an explicit explanation and a new digest.

@@ -8,7 +8,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_NAME = "laneorchestrator"
-PLUGIN_VERSION = "0.6.0"
+PLUGIN_VERSION = "0.6.1"
 PLUGIN_SKILLS = ["laneorchestrator", "laneorchestrator-setup"]
 README_COMMANDS = (
     "codex plugin marketplace add .",

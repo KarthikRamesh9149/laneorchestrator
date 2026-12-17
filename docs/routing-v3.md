@@ -1,6 +1,6 @@
 # Routing v3
 
-The v0.6.0 coding skill uses routing v3 by default. Start a Codex task with a plain request.
+The coding skill uses routing v3 by default. Start a Codex task with a plain request.
 
 > `$laneorchestrator Add a filter to the reports page and verify empty results.`
 
@@ -87,8 +87,15 @@ JSON and full cards reject both `--focus` and `--focus-symbol`. Omit both for al
 
 ## Separate the edit from its checks
 
-Describe the operation, its consequences and any properties that must remain
-unchanged. In a known one-file calculation or display task, a simple list of
+Use the user's actual objective and constraints. Add risks you found while
+inspecting the project. For example, if the request is to compute a list
+and keep the input unchanged, keep that wording. Adding unrelated operations
+in a disclaimer can change the review decision. If the user mentions those
+operations or the code performs them, preserve that evidence. Pass the
+objective as one argument using a safe argument list or correct shell quoting.
+Never interpolate untrusted text as code or rewrite a blocked decision to pass.
+
+In a known one-file calculation or display task, a simple list of
 properties to preserve can turn an incidental mention of audit history into
 a verification check. Confirm that the history is identical after the change.
 A request to modify records, an additional sensitive operation, high risk or

@@ -8,16 +8,19 @@ Choose **Set up** in a host that supports [plugin onboarding](https://developers
 
 ## Check what is available
 
-The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](../skills/laneorchestrator-setup/scripts/onboard.py). It resolves the plugin relative to that script. You can run the helper from any project with Python's `-IB` flags and its absolute path, followed by one command below. From a trusted source checkout, append the same commands to `python3 -m laneorchestrator`. The helper also accepts `first-task` for a read-only routing example.
+The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](../skills/laneorchestrator-setup/scripts/onboard.py). It resolves the plugin relative to that script. You can run the helper from any project with Python's `-IB` flags and its absolute path, followed by one command below. The combined check and the read-only `first-task` example are helper-only commands. From a trusted source checkout, run `python3 -IB skills/laneorchestrator-setup/scripts/onboard.py check --json`. The other table entries also work after `python3 -m laneorchestrator` in the checkout.
 
 | Command | What to check |
 | --- | --- |
+| `check --json` | Run the Essential checks and first-task example together. No project inspection or profile changes. Unknown entitlements or loaded roles remain unknown. |
 | `version --json` | Compare the package and installed manifest versions. |
 | `doctor --essential --json` | Inspect Python, platform, package and state without probing the CLI or requiring global profiles. |
 | `doctor --json` | For legacy control installations, also check the Codex CLI and installed control profiles. |
 | `status --essential --json` | Check configuration and existing controls. A fresh install or recorded uninstall can have no control profiles. Investigate broken receipts, partial installs and unsafe paths before activation. |
 | `activate status --project "<absolute-project>" --json` | Inspect the proposed destination, current, legacy and conflicting IDs, available groups and recommended IDs. |
 | `policy --host-models "<trusted-catalogue-file>" --json` | Check only capabilities supplied by the host. Leave unknown settings unverified if no catalogue is available. |
+
+For Essential, start with `check --json`. A successful result covers this local installation. Read the reported warnings, unknowns and conflict counts before deciding on any optional activation. A legacy server declaration or model pin merits inspection. Use the individual commands above for details or a failed check.
 
 If a shared project fails the recommendation check, use `activate status --json` without `--project` for an independent inventory. Keep existing project permissions. Resolve home or profile errors separately before making changes.
 
@@ -47,7 +50,7 @@ Approval expires after ten minutes. The CLI validates the exact digest and consu
 
 ### Upgrading specialists from an earlier release
 
-Version 0.6.0 limits installed TOML to the role name, description, sandbox mode and instructions. It removes bundled server configuration, preserves the requested sandbox level and makes the security roles defensive and read-only. The visual asset specialist prepares a design brief without installing packages or calling generators. The original VoltAgent files and licence remain in the plugin for attribution and exact migration checks.
+Starting with version 0.6.0, the plugin limits installed TOML to the role name, description, sandbox mode and instructions. It removes bundled server configuration, preserves the requested sandbox level and makes the security roles defensive and read-only. The visual asset specialist prepares a design brief without installing packages or calling generators. The original VoltAgent files and licence remain in the plugin for attribution and exact migration checks.
 
 Inspect `legacy_ids` in `activate status --json`. Older managed copies of `browser-debugger` and `docs-researcher` can contain MCP server settings. Status calls these out under `legacy_mcp_ids`. Avoid using those roles until you have reviewed an update or removal. The plugin does not change existing profiles when it is installed. If both are present, a scoped preview is `activate preview --tier custom --id browser-debugger --id docs-researcher --action update --summary --json`. Omit absent IDs to avoid adding them. Check `removes_mcp_from` and `removes_model_pins_from`, then follow the same approval steps. A full earlier installation can show all 172 as legacy because the role instructions also changed.
 

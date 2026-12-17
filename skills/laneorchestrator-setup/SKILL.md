@@ -13,16 +13,15 @@ Locate [onboard.py](scripts/onboard.py) beside this installed skill. Use its abs
 
 Use an available, trusted Python 3.9 to 3.14 interpreter. If Python is missing or too old, explain the requirement, suggest a supported local interpreter and stop before activation. Do not install software or edit shell settings. Native Windows users can try the read-only workflow. Profile changes require macOS, Linux or WSL.
 
-Run each command with the same interpreter and environment. Pass the actual script path and the user's intended project root as separate literal arguments. Omit `--project` if unknown. If only the project check fails, retry `activate status` without `--project` for inventory. Skip recommendations and keep permissions intact.
+For **Essential** and initial inspection, run this one read-only check. It includes the version, Essential diagnostics, control and specialist state, a zero-change preview and the first-task example. It needs no project path.
 
 ```sh
-python3 -IB "<skill>/scripts/onboard.py" version --json
-python3 -IB "<skill>/scripts/onboard.py" doctor --essential --json
-python3 -IB "<skill>/scripts/onboard.py" status --essential --json
-python3 -IB "<skill>/scripts/onboard.py" activate status --project "<absolute-project>" --json
+python3 -IB "<skill>/scripts/onboard.py" check --json
 ```
 
-Check Python, visible host and package versions, manifest consistency, destination, prior controls, exact specialists, legacy files and conflicts. Distinguish optional missing profiles from unsafe paths, config errors or package drift. Stop changes on unsafe or inconsistent evidence. If the host supplies a trusted model catalogue file, inspect it with `policy --host-models "<absolute-file>" --json` using the same helper. Otherwise use the host's observed settings and report unknown capabilities honestly. Do not probe accounts or launch a model.
+Report the version, readiness, changes and any warnings. For Essential, finish here. Do not repeat passing checks, inspect project files or enumerate the catalogue. Keep unknown host loading and model availability unknown. For a failure, explain the failed step and stop before activation. For legacy or conflicting profiles, flag them and offer inspection without changing them.
+
+For optional specialists, use `activate status --json` with this helper to inspect IDs, groups and destination. For recommendations only, add `--project "<absolute-project>"` as separate literal arguments. If the project check fails, omit that option and skip recommendations. Keep permissions intact. Stop changes on unsafe or inconsistent evidence. If a trusted catalogue is available, use `policy --host-models "<absolute-file>" --json`. Do not probe accounts or launch a model.
 
 ## Choose the smallest useful scope
 
@@ -36,4 +35,4 @@ For the chosen scope, follow [the activation guide](../../docs/onboarding.md). R
 
 ## Finish
 
-Run `first-task` with the same helper for a read-only routing example. Say what was checked, changed or skipped. After changes, ask the user to open a fresh Codex task and check host-loaded roles and inherited settings. A successful file check alone gives no proof of a worker launch. Suggest a first request such as “Use $laneorchestrator to review the README installation steps without editing files.”
+For optional activation, say what was checked, changed or skipped. After changes, ask the user to open a fresh Codex task and check host-loaded roles and inherited settings. A successful file check alone gives no proof of a worker launch. Suggest a first request such as “Use $laneorchestrator to review the README installation steps without editing files.”

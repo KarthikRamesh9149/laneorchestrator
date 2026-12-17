@@ -96,6 +96,12 @@ def _smoke(plugin: Path, version: str) -> None:
         or essential.get("change_count") != 0
     ):
         raise PluginError("essential setup proposed profile changes")
+    compact = json.loads(run(onboard, "check", "--json"))["data"]
+    if (compact.get("version") != versions["package_version"] or compact.get("changes") != 0
+            or compact.get("specialists", {}).get("available") != 172
+            or compact.get("specialists", {}).get("installed") != 0
+            or compact.get("example", {}).get("path") != "investigate"):
+        raise PluginError("unexpected Essential check")
     example = json.loads(run(onboard, "first-task"))["data"]["summary"]
     if example.get("path") != "investigate" or "no edits" not in example.get("checks", []):
         raise PluginError("onboarding example is not read-only")

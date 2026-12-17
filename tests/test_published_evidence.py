@@ -1,4 +1,4 @@
-"""Reconcile the public, anonymised v0.6.0 measurements without model access."""
+"""Reconcile the public, anonymised measurements without model access."""
 import csv
 import json
 import unittest
@@ -236,3 +236,67 @@ class PublishedEvidenceTests(unittest.TestCase):
         self.assertEqual(sum(int(r["direct"]) for r in rows), 7)
         self.assertEqual(Counter((r["sequence"], r["functional"]) for r in rows if r["workflow"] == "False"),
                          Counter({("direct", "True"): 1, ("blocked", "False"): 1}))
+
+
+class ProjectReceiptTests(unittest.TestCase):
+    def test_shell_diagnostic_reconciles_exact_credit_totals(self):
+        from decimal import Decimal
+        from scripts.interactive_outcomes import PROJECTS
+        table = PROJECTS.read_text(encoding="utf-8").split("### Shell portability check", 1)[1]
+        lines = [line for line in table.splitlines() if line.startswith(("| W0", "| All |"))]
+        self.assertEqual(len(lines), 10)
+        rows = [[s.strip().replace(",", "") for s in line.strip("|").split("|")] for line in lines]
+        for arm in ("P", "B"):
+            cases = [row for row in rows if row[1] == arm and row[0] != "All"]
+            self.assertEqual([row[0] for row in cases], ["W01", "W02", "W03", "W04"])
+            total, = [row for row in rows if row[:2] == ["All", arm]]
+            for col in (2, 3, 4, 5, 8, 9):
+                self.assertEqual(int(total[col]), sum(int(row[col]) for row in cases))
+            for row in cases + [total]:
+                inputs, cached, output, tokens = map(int, row[2:6])
+                self.assertEqual(tokens, inputs + output)
+                self.assertTrue(0 <= cached <= inputs)
+                estimate = Decimal(200 * (inputs - cached) + 10 * cached + 1000 * output) / 1_000_000
+                self.assertEqual(Decimal(row[6]), estimate if row == total else round(estimate, 4))
+
+    def test_first_submission_scope_cache_and_per_pass_denominator(self):
+        from scripts.interactive_outcomes import PROJECTS, project_records, replay_projects
+        text = PROJECTS.read_text(encoding="utf-8")
+        records = project_records(text)
+        self.assertEqual(176, sum(map(len, records.values())))
+        self.assertEqual(set(records["X01"]), set("NPB"))
+        self.assertEqual({r["B"]["order"] for k, r in records.items() if k.startswith("X")},
+                         {"NPB", "BNP", "BPN", "PNB", "NBP", "PBN"})
+        self.assertEqual(0, records["S05"]["S"]["strict"])
+        self.assertEqual(19950, records["S05"]["S"]["total_tokens"])
+        self.assertAlmostEqual(2.4705, records["S05"]["S"]["standard_equivalent"])
+        self.assertEqual(0, records["S05"]["S"]["first"])
+        replay = replay_projects(text, draws=100)
+        self.assertEqual(replay["S"]["SN"]["S"]["verified"], 11)
+        self.assertAlmostEqual(replay["S"]["SN"]["S"]["total_tokens"]["per_verified"], 426075 / 11)
+        self.assertAlmostEqual(replay["T"]["SN"]["standard_equivalent_change_pct"]["per_verified"],
+                               20.37, places=2)
+        self.assertEqual(replay["T"]["AP"]["total_tokens_change_pct"]["lower"], 8)
+        self.assertEqual(replay["J"]["AP"]["pairs"], 8)
+        self.assertEqual(replay["T"]["AL"]["L"], replay["T"]["LP"]["L"])
+        self.assertEqual(replay["J"]["PN"]["P"], replay["J"]["AP"]["P"])
+        self.assertNotIn("native", replay["T"]["AL"])
+        self.assertEqual(set(replay["X"]), {"BP", "BN", "PN"})
+        self.assertEqual(replay["X"]["BP"]["pairs"], 12)
+        self.assertEqual(replay["X"]["BN"]["B"], replay["X"]["BP"]["B"])
+        self.assertEqual(replay["T"]["AP"]["total_tokens_change_pct"]["defined_draws"], 100)
+
+    def test_corrupt_project_rows_fail_closed(self):
+        from scripts.interactive_outcomes import PROJECTS, project_records
+        text = PROJECTS.read_text(encoding="utf-8")
+        line = next(s for s in text.splitlines() if s.startswith("S05,") and ",S,AH," in s)
+        for wrong in ("", line + "\n" + line, line.replace(",AH,", ",TM,"),
+                      line.replace(",0,0,", ",0,1,"), line.replace(",9610,", ",9999999,"),
+                      line.replace(",9610,", ",,"), line.replace(",9610,", ",-2,"),
+                      line.replace("NSAPL", "NNAPL"), line.replace(",383,96,", ",383,384,")):
+            with self.subTest(value=wrong), self.assertRaises(ValueError):
+                project_records(text.replace(line, wrong, 1))
+        for part, replacement in (("X01,NPB", "X01,BPN"), ("X01,NPB,1,B,TM", "X01,NPB,1,B,AH"),
+                                  ("X07,NPB,2,B,AH", "X07,NPB,2,B,TM")):
+            with self.subTest(field=part), self.assertRaises(ValueError):
+                project_records(text.replace(part, replacement))

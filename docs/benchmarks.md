@@ -2,7 +2,9 @@
 
 ## Live comparisons
 
-Start with the [v0.6.0 findings](evaluation-0.6.0.md). The [study index](../reports/v0.6.0/README.md) separates interactive Codex sessions from prepared inputs, lists the public benchmarks and provides an offline replay. All public runs used adapted protocols.
+The [v0.6.1 comparisons](releases/v0.6.1.md#what-do-the-comparisons-show) separate the skill from an optional editor integration. They cover 12 development projects and two fresh sets of eight. A [separate confirmation](releases/v0.6.1.md#can-a-client-balance-time-and-usage) tests an optional editor policy on 12 new JavaScript projects. The offline replay checks all 176 attempts, including unsuccessful work.
+
+The [v0.6.0 findings](evaluation-0.6.0.md) cover earlier builds. The [study index](../reports/v0.6.0/README.md) separates interactive Codex sessions from prepared inputs, lists the public benchmarks and provides an offline replay. All public runs used adapted protocols.
 
 The [new routing scenarios](../tests/test_routing_scenarios.py) add 200 representative decisions and 100 edge cases. They complement the earlier 300 offline cases. A passing route does not establish a successful implementation.
 

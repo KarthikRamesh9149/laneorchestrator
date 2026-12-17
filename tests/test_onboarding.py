@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,68 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
         self.assertEqual(sorted(path.name for path in self.project.iterdir()),
                          ["laneorchestrator.py", "pyproject.toml"])
+
+    def test_compact_check_skips_project_and_preserves_counts_and_uncertainty(self):
+        result = self.command("check")
+        data = result["data"]
+        self.assertEqual(data["version"], __version__)
+        self.assertEqual(data["manifest"], __version__)
+        self.assertEqual(data["specialists"]["available"], 172)
+        self.assertEqual(data["specialists"]["installed"], 0)
+        self.assertEqual(data["specialists"]["host_loaded"], "unknown")
+        if os.name == "posix":
+            self.assertEqual(data["specialists"]["legacy_mcp"], 0)
+            self.assertEqual(data["specialists"]["legacy_model_pinned"], 0)
+        self.assertEqual(data["settings"], "defaults")
+        self.assertEqual(data["changes"], 0)
+        self.assertEqual(data["example"]["path"], "investigate")
+        self.assertIn("no edits", data["example"]["checks"])
+        self.assertFalse(any("Clarify" in r for r in data["example"]["reasons"]))
+        self.assertIn("MODEL_ENTITLEMENT", data["checks"]["UNKNOWN"])
+        self.assertNotIn("pyproject.toml", str(result))
+        self.assertNotIn("available_ids", str(result))
+        self.assertNotIn("python-pro", str(result))
+        self.assertNotIn(str(self.root), str(result))
+        self.assertLess(len(json.dumps(result)), 1800)
+        self.assertEqual(list(self.home.iterdir()), [])
+        for extra in ("--project", "apply", "--approval"):
+            denied = self.execute("check", extra, "untrusted", "--json")
+            self.assertNotEqual(denied.returncode, 0)
+            self.assertNotIn("untrusted", denied.stderr + denied.stdout)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_compact_check_stops_on_unsafe_state_without_returning_private_data(self):
+        self.environment["CODEX_HOME"] = ""
+        result = self.command("check", success=False)
+        self.assertTrue(result["errors"])
+        self.assertNotIn("example", result["data"])
+        self.assertNotIn(str(self.root), str(result))
+        self.assertFalse((self.root / ".codex").exists())
+
+    def test_damaged_package_check_does_not_reveal_paths_or_fall_back_to_project(self):
+        plugin = self.root / "local plugin"
+        helper = plugin / SCRIPT.relative_to(ROOT)
+        helper.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, helper)
+        shutil.copyfile(ROOT / "plugin.json", plugin / "plugin.json")
+        package = plugin / "laneorchestrator"
+        package.mkdir()
+        for source in (ROOT / "laneorchestrator").glob("*.py"):
+            if source.name != "diagnostics.py":
+                shutil.copyfile(source, package / source.name)
+        self.assertEqual(self.execute("check", "--json", script=helper).returncode, 3)
+        for relative in ("skills/laneorchestrator/SKILL.md", "skills/laneorchestrator/scripts/orchestrate.py",
+                         "skills/laneorchestrator-setup/SKILL.md"):
+            (plugin / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, plugin / relative)
+        result = self.execute("check", "--json", script=helper)
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual(result.stderr, "")
+        self.assertNotIn(str(self.root), result.stdout)
+        doc = json.loads(result.stdout)
+        self.assertFalse(doc["ok"])
+        self.assertEqual(doc["errors"][0]["code"], "PACKAGE_UNAVAILABLE")
+        self.assertEqual(list(self.home.iterdir()), [])
 
     def test_essential_needs_neither_legacy_controls_nor_a_shell_cli(self):
         result = self.command("doctor", "--essential")
