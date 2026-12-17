@@ -400,6 +400,41 @@ class CLIV3Tests(unittest.TestCase):
         self.cli(*args, "--request", self.save("req", dict(request, hard_cap_confirmed=True)))
         self.assertEqual(outcome(), "accepted")
 
+    def test_advice_alone_cannot_satisfy_a_write_task_after_owner_refusal(self):
+        advice = dict(PACKETS[0], work="diagnosis", paths=[])
+        card = self.cli(*self.scope, "Add filters", *self.host, "--assignments",
+                        self.save("packets", [advice]))["route_card"]
+        path = self.save("card", card)
+        select = ["select", *self.host, "--task", "sample", "--card", path]
+        req = dict(launch_id="read", limits={"hard_cap_required": True}, hard_cap_confirmed=True)
+        result = self.cli(*select, "--assignment", "api", "--request", self.save("req", req))
+        self.assertFalse(result["assignment"]["write"])
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="read", status="completed")))
+        owner = [*select, "--assignment", "owner", "--request"]
+        self.assertFalse(self.cli(*owner, self.save("req", {}), status=1)["allowed"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        assess = ["usage", "outcome", "--task", "sample", "--card", path, "--request", self.save("proof", proof)]
+        self.assertTrue(self.cli(*assess)["owner_preflight_missing"])
+        self.assertEqual(self.cli(*assess)["outcome"], "blocked")
+        self.assertTrue(self.cli(*owner, self.save("req", {"hard_cap_confirmed": True}))["allowed"])
+        self.assertEqual(self.cli(*assess)["outcome"], "accepted")
+
+    def test_large_card_round_trips_via_select_and_usage(self):
+        packets = [dict(p, work="code", paths=[
+            p["id"] + "/" + ("界" * 60 + "/") * 3 + str(n) + ".py" for n in range(64)]) for p in PACKETS]
+        route = self.cli(*self.scope, "Apply translations", "--files", "128", *self.host,
+                         "--assignments", self.save("packets", packets))["route_card"]
+        path = self.save("card", route)
+        self.assertGreater(Path(path).stat().st_size, 256 * 1024)
+        args = ["--task", "sample", "--card", path, "--request"]
+        self.assertTrue(self.cli("select", *self.host, "--assignment", "api", *args,
+                                 self.save("req", {"launch_id": "work"}))["allowed"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        self.assertNotEqual(self.cli("usage", "outcome", *args, self.save("proof", proof))["outcome"], "accepted")
+        Path(path).write_bytes(b" " * (2 * 1024 * 1024 + 1))
+        self.cli("usage", "outcome", *args, self.save("proof", proof), status=1)
+
     def test_investigation_cannot_pay_for_a_denied_owner_preflight(self):
         packet = dict(PACKETS[0], work="diagnosis", paths=[])
         read = self.cli("orchestrate", "--v3", "--objective", "Trace the issue",

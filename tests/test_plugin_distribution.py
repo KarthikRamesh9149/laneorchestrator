@@ -228,6 +228,7 @@ class DirectoryArtifactTests(unittest.TestCase):
             self.assertEqual((cache / name).read_bytes(), body, name)
         onboard = str(cache / "skills/laneorchestrator-setup/scripts/onboard.py")
         primary = str(cache / "skills/laneorchestrator/scripts/orchestrate.py")
+        self.assertEqual(run(sys.executable, "-IB", onboard, "status", "--essential", "--json")["data"]["effective_roles"], {})
         self.assertEqual(run(sys.executable, "-IB", onboard, "activate", "status", "--json")["data"]["missing"], 172)
         self.assertEqual(run(sys.executable, "-IB", onboard, "first-task")["data"]["summary"]["path"], "investigate")
         route = run(

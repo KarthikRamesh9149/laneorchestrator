@@ -264,6 +264,11 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
                     notes.append(str(error))
                 owners.append(packet["id"])
         path = ("parallel" if len(workers) == 2 else "delegate" if workers else "direct")
+    if workers and not investigate and not any(w["write"] for w in workers) and not owners:
+        # Read-only advice cannot deliver an implementation. Keep a distinct
+        # owner obligation even when all proposed assignments were delegated.
+        owners.append("owner")
+        notes.append("Preflight the owner for implementation after read-only advice")
     if workers:
         notes.extend(w["benefit"] for w in workers)
     if not notes and not workers:

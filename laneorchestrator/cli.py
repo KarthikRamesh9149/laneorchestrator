@@ -391,7 +391,7 @@ def handle_catalog(args: argparse.Namespace) -> CommandResult:
             "INVALID_ARGUMENTS", "combined --context must not exceed {0} characters".format(MAX_CONTEXT_CHARS)
         )
     _home, _state, managed_agents_root = _runtime_paths()
-    cwd = Path(args.cwd).resolve()
+    cwd = Path(args.cwd).absolute()
     skill_roots = roots_for(cwd, args.skills_root, args.no_default_roots)
     agent_roots = list(dict.fromkeys(Path(item).expanduser() for item in args.agents_root)) or [managed_agents_root]
     skills, skill_warnings, _skill_counters = _collect_skills(skill_roots, DEFAULT_LIMITS)
@@ -572,6 +572,12 @@ def _read_json(path, limit=256 * 1024):
     return parse_config_bytes(read_regular_nofollow(Path(path), limit))
 
 
+def _read_card(path):
+    # The bounded packet file and the resulting assignments both contain
+    # the owned paths. ASCII-escaped Unicode can further expand a saved card.
+    return _read_json(path, 2 * 1024 * 1024)
+
+
 def _host_inputs(args):
     session = _read_json(args.session) if args.session else {}
     if not isinstance(session, dict):
@@ -616,7 +622,7 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
                 not all((args.session, args.assignment, args.task, args.request))):
             raise ValueError("card selection requires session, assignment, task and request without v2 flags")
         session, models = _host_inputs(args)
-        data = admit(state, args.task, _read_json(args.card), args.assignment,
+        data = admit(state, args.task, _read_card(args.card), args.assignment,
                      _read_json(args.request), session, models, config, user_preference=args.user_preference)
         return _admission_result("select", data)
     if args.user_preference is not None or any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
@@ -662,7 +668,7 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
         _home, state, _agents = _runtime_paths()
         if args.operation == "outcome":
             from .dispatch import outcome
-            return command_result("usage", data=outcome(state, args.task, _read_json(args.card), request))
+            return command_result("usage", data=outcome(state, args.task, _read_card(args.card), request))
         return _admission_result("usage", operate(state, args.task, args.operation, request))
     if args.task or args.request or args.card or not args.ledger or not args.packet:
         raise ValueError("usage requires --ledger and --packet or an operation")
