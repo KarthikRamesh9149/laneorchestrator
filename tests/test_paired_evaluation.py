@@ -57,6 +57,39 @@ class PairedEvaluationTests(unittest.TestCase):
         self.add_pair()
         self.assertFalse(paired.scorecard(self.data)["preflight"]["can_start_pair"])
 
+    def test_efficiency_counts_failed_attempts_and_disjoint_input_counters_once(self):
+        first = self.add_pair()
+        first["attempts"][0].update(status="failed", cached_input_tokens=70, output_tokens=12)
+        before = paired.scorecard(self.data)
+        self.assertEqual(before["arms"]["native"]["total_tokens"], 132)
+        self.assertIsNone(before["arms"]["native"]["tokens_per_accepted"])
+        self.assertIsNone(before["arms"]["native"]["ms_per_accepted"])
+        self.assertIsNone(before["paired_deltas"])
+        for _ in range(5):
+            self.add_pair()
+        score = paired.scorecard(self.data)
+        native = score["arms"]["native"]
+        self.assertEqual(native["total_tokens"], 132 + 5 * 57)
+        self.assertEqual(native["tokens_per_accepted"], (132 + 5 * 57) / 5)
+        self.assertEqual(native["ms_per_accepted"], 60 / 5)
+        self.assertEqual(score["paired_deltas"], dict(accepted=1, total_tokens=-75,
+                                                      elapsed_ms=0, workflow_spend=0))
+        self.assertFalse(score["promotion_allowed"])
+
+    def test_paired_deltas_distinguish_missing_counters_and_unmatched_attempts(self):
+        for _ in range(6):
+            self.add_pair()
+        row = self.data["pairs"][0]["attempts"][1]
+        row.update(uncached_input_tokens=None, elapsed_ms=None, work=38)
+        score = paired.scorecard(self.data)
+        self.assertIsNone(score["arms"]["installed_skill"]["total_tokens"])
+        self.assertIsNone(score["arms"]["installed_skill"]["tokens_per_accepted"])
+        self.assertIsNone(score["arms"]["installed_skill"]["ms_per_accepted"])
+        self.assertEqual(score["paired_deltas"], dict(accepted=0, total_tokens=None,
+                                                      elapsed_ms=None, workflow_spend=3))
+        row["context_sha256"] = "0" * 64
+        self.assertIsNone(paired.scorecard(self.data)["paired_deltas"])
+
     def test_unfunded_pair_is_visible_even_if_actual_spend_fits(self):
         self.data["budget"]["total"] = 90
         self.schedule = paired.scorecard(self.data)["schedule"]

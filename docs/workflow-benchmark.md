@@ -71,6 +71,18 @@ Research judging counts separately towards total spend. Unknown cost or zero
 acceptances leaves the ratio unavailable. Median and nearest-rank p95 use
 attempted elapsed times. Missing timing leaves both unavailable.
 
+Compare `tokens_per_accepted` and `ms_per_accepted` alongside the number
+accepted. Both ratios include failed attempts. A missing counter or zero
+acceptances leaves the affected ratio null. Split input into uncached and
+cached tokens first. Count reasoning once within output. `total_tokens`
+adds those three disjoint counters.
+
+After all six pairs meet the budget and evidence checks, `paired_deltas`
+shows the installed skill's totals minus native Codex's totals. A negative
+token delta means fewer tokens. Check `accepted`, `elapsed_ms` and actual
+`workflow_spend` separately. Token counts alone cannot establish savings
+against an account's weekly limit.
+
 Six pairs are diagnostic. Promotion stays disabled. For stronger claims, freeze
 unseen repositories separately, size the study from pilot variance and repeat
 paired trials with task-clustered 95% intervals. Predeclare the acceptance and
