@@ -27,6 +27,73 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_capacity_questions_never_launch_a_worker_to_find_out(self):
+        read = dict(id="inspect", work="diagnosis", agent=BACK, reason="Investigate", checks=["Inspect"])
+        for objective in (
+            "Use $laneorchestrator to check whether two coding tasks can run in parallel within my budget.",
+            "$laneorchestrator:laneorchestrator Can these two workers run at the same time?",
+            "Could we run both changes concurrently?",
+            "Please assess if these jobs fit the remaining budget.",
+            "Do we have enough slots for a reviewer?",
+            "Is there enough capacity to assign a second worker?",
+            "How many launches are left?",
+            "Check whether we can run the tests and docs in parallel",
+            "Can the API and UI work overlap?",
+            "Would these tasks fit our token budget? Then implement the change.",
+            "Can we safely parallelise these tasks?",
+            "Ｃａｎ we run both jobs in pa\u200brallel?",
+        ):
+            with self.subTest(objective=objective):
+                facts = RouteFacts(objective, True, True, 2, "normal")
+                for proposal in (PACKETS, [read], []):
+                    result = route(facts, proposal)
+                    self.assertEqual(result["execution"]["path"], "investigate")
+                    self.assertFalse(result["assignments"])
+                    self.assertFalse(result["owner_assignments"])
+                    self.assertIn("no edits", result["verification"]["checks"])
+                    self.assertIn("confirm capacity before launch", result["verification"]["checks"])
+
+    def test_capacity_question_keeps_future_review_and_explicit_override_constraints(self):
+        facts = RouteFacts("Can two payment migration jobs run in parallel?", True, True, 2, "high")
+        answer = route(facts, PACKETS)
+        self.assertTrue(answer["verification"]["future_review"])
+        self.assertFalse(answer["verification"]["independent_review_required"])
+        self.assertFalse(answer["assignments"])
+        with self.assertRaisesRegex(ValueError, "explicit assignment unavailable"):
+            route(facts, [dict(PACKETS[0], override=SESSION["active"])])
+
+    def test_manifest_planning_requests_do_not_create_implementation_assignments(self):
+        from pathlib import Path
+        import json
+        portable = json.loads((Path(__file__).resolve().parents[1] / "plugin.json").read_text(encoding="utf8"))
+        _, migration, parallel = portable["extensions"]["com.openai"]["interface"]["defaultPrompt"]
+        for objective, later_review in ((migration, True), (parallel, False)):
+            for slots in (0, 1, 2):
+                result = route(RouteFacts(objective, True, True, 2, "normal"), PACKETS,
+                               session=dict(SESSION, launches=slots))
+                self.assertEqual(result["execution"]["path"], "investigate")
+                self.assertEqual(result["verification"]["future_review"], later_review)
+                self.assertFalse(result["assignments"])
+                self.assertFalse(result["owner_assignments"])
+
+    def test_parallel_implementation_requests_and_local_budget_copy_keep_their_intent(self):
+        for text in (
+            "Run the two independent fixes in parallel.",
+            "Can you run these two fixes in parallel?",
+            "Can you implement a worker budget?",
+            "Implement a check for whether two tasks can run in parallel.",
+            "Show remaining slots in the worker budget panel.",
+            "Add a 'Can these jobs overlap?' tooltip.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(route(RouteFacts(text, True, True, 2, "normal"), PACKETS)["execution"]["path"],
+                                 "parallel")
+        change = route(RouteFacts("Use $laneorchestrator to add a concurrency limit to the batch exporter.",
+                                  True, True, 2, "normal"), PACKETS)
+        self.assertFalse(change["execution"]["investigation_only"])
+        self.assertTrue(change["verification"]["independent_review_required"])
+        self.assertTrue(change["execution"]["reserve_before_edit"])
+
     def test_stream_recovery_requires_fresh_review_even_at_normal_declared_risk(self):
         for text in ("Fix event-stream recovery after reconnect", "Change checkpoint recovery on restart"):
             facts = RouteFacts(text, True, True, 1, "normal")

@@ -114,6 +114,16 @@ def _smoke(plugin: Path, version: str) -> None:
         or card["execution"]["runtime_observed"] is not False or card["assignments"] != []
     ):
         raise PluginError("unexpected extracted first route")
+    interface = json.loads((plugin / "plugin.json").read_bytes())["extensions"]["com.openai"]["interface"]
+    _, migration, parallel = interface["defaultPrompt"]
+    for text, future in ((migration, True), (parallel, False)):
+        probe = json.loads(run(
+            primary, "--objective", text, "--known-area", "--acceptance-criteria",
+            "--files", "2", "--risk-assessment", "normal", "--brief", "--require-direct", "--json",
+            codes=(1,),
+        ))["data"]["summary"]
+        if probe["path"] != "investigate" or "no edits" not in probe["checks"] or probe["future_review"] is not future:
+            raise PluginError("planning starter did not preserve read-only scope and future review")
     if list(home.iterdir()) != [codex] or any(codex.iterdir()) or any(project.iterdir()):
         raise PluginError("read-only startup modified the home or workspace")
 

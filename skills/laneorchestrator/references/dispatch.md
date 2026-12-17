@@ -4,6 +4,14 @@ The managed profiles omit `model` and `model_reasoning_effort`. Codex applies th
 
 ## Default skill workflow
 
+For a feasibility question, stop at a read-only plan. Use the stated constraints.
+If the user wants a live task balance and authorises access, run
+`usage status --task ID --brief` from the installed plugin root with
+`python3 -m laneorchestrator`. Check the full report for missing counters,
+unresolved launches or policy conflicts. A projected finish time cannot free
+a slot. Verify the prior launch has settled and its output meets the
+requirements before scheduling dependent work.
+
 Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
 
 Use a separate assignment when it has a specific benefit, such as checking a failure independently or sharing work across disjoint components. If a scoped implementation is already understood and verifiable, keep it with the owner. Do not start a worker just to change the model. Preserve requested delegation and mandatory review.

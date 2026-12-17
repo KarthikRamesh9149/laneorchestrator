@@ -275,6 +275,32 @@ _ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|provide|create|make|draft|ou
 _GLOBAL_TARGET = r"(?:anything|(?:(?:any|the) )?(?:files?|code|repo|repository))"
 _INVOCATION = re.compile(r"^\s*(?:(?:please )?use )?\$laneorchestrator(?::laneorchestrator)?(?: to)?[\s,:]+")
 
+# A feasibility question can mention workers, writable paths and a budget
+# without asking to start anything. Match the request itself, not terms in
+# UI copy or an instruction such as "implement a budget check".
+_CAPACITY_REQUEST = re.compile(
+    r"^(?:please )?(?:(?:(?:can|could|would) you (?:please )?)?"
+    r"(?:check|assess|determine|explain|tell (?:me|us)|find out) (?:if|whether|how many|how much) "
+    r"|(?:can|could|would|should|will) (?!you\b)"
+    r"|(?:do|does|did) (?:we|i|the team) have |(?:is|are) there "
+    r"|how (?:many|much) |(?:is|would) it (?:possible|safe|feasible) )")
+_CAPACITY_TERM = re.compile(
+    r"\b(?:in parallel|parallelis[em]|parallelize|simultaneously|at (?:the )?same time|"
+    r"concurrently|overlap|concurrency|slots?|capacity|budget|launches|remaining credits)\b")
+
+
+def capacity_question(objective: str) -> bool:
+    """Recognise a requested assessment, without granting any permission."""
+    request = _INVOCATION.sub("", " ".join(_adaptive_text(objective).split()))
+    clause = re.split(r"[?!;]|\.(?: |$)", request, maxsplit=1)[0]
+    return bool(_CAPACITY_REQUEST.match(clause) and _CAPACITY_TERM.search(clause))
+
+
+_PLAN_REQUEST = re.compile(
+    r"^(?:(?:can|could|would) you )?(?:please )?plan "
+    r"(?:(?:a|an|the|our|my|this|these|how|what|for)\b)")
+
+
 # Anchor requests for a plan to their own clause. An edit to the plan, a
 # read-only field or a quoted label is not a request to defer implementation.
 _PLAN_ONLY = re.compile(
@@ -304,7 +330,7 @@ def workflow_scope_uncertain(objective: str) -> bool:
         return True
     # A standalone trailing qualifier applies to the task. A narrower
     # clause like "without editing the schema" may allow other files.
-    if _PLAN_ONLY.search(visible):
+    if _PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible):
         return True
     # A time limit or following instruction does not lift a no-edit order.
     # Keep place-specific exclusions ("files in services/") local.

@@ -44,7 +44,15 @@ other single-value inputs fail validation. Context and agent roots may repeat.
 Help with the guard exits with status 2 because no decision was made.
 The CLI cannot prevent a host from issuing a separate command.
 
-Use the full card for a tracked budget, delegation or independent review.
+For questions about a budget or parallel work, use `--read-only-task` and
+omit assignments. The planner also recognises common feasibility questions
+and plan requests when a client omits the flag. That backstop cannot
+understand every wording. A hypothetical schedule grants no authority.
+Check actual worker completion, outputs, dependencies, isolation and
+[remaining capacity](ledger.md#check-capacity-quickly) before any later
+launch. Reassess an explicit implementation request with the current facts.
+
+Use the full card to enforce a tracked budget, delegate or reserve review.
 The brief command rejects discovery, session and assignment inputs. Its output
 cannot be passed to `select` or used as evidence of execution. If the task
 changes, reassess its actual scope before editing. Never drop a review or
