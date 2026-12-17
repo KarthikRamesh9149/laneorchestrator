@@ -9,6 +9,7 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - Keep the actual objective, constraints and observed risks intact when handing a task to the router. Preserve the block on retries that change the facts.
 - Show how a trusted editor or CI client can [pass approved sources to one worker](docs/host-adapter.md#send-approved-sources-with-one-worker). This example ships with the source archive only.
 - Explain [when to use the example](docs/releases/v0.6.1.md) and the checks the host still needs to perform.
+- Compare 28 maintenance projects across five workflows. [Replay the results](docs/releases/v0.6.1.md#what-do-the-comparisons-show) with the raw counters and paired intervals.
 
 ## [0.6.0] - 2026-12-17
 

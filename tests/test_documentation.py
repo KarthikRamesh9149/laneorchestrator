@@ -92,6 +92,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator benchmark --json",
     "python3 -m unittest tests.test_acceptance_100 -v",
     "python3 -m unittest tests.test_host_roles.HandoffTests",
+    "python3 scripts/interactive_outcomes.py --projects --intervals",
     "python3 scripts/evaluate_astra.py --output /tmp/astra-contracts.json",
     "python3 scripts/healthcheck.py",
     "python3 scripts/check_docs.py",
@@ -334,6 +335,14 @@ class DocumentationTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("Ran 100 tests", result.stderr)
                     self.assertIn("OK", result.stderr)
+                    continue
+                if command == "python3 scripts/interactive_outcomes.py --projects --intervals":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    replay = json.loads(result.stdout)
+                    self.assertEqual(set(replay), {"S", "T", "J"})
+                    for data in replay.values():
+                        self.assertEqual(len(data), 7)
+                        self.assertEqual(data["AP"]["total_tokens_change_pct"]["defined_draws"], 20000)
                     continue
                 if command == "python3 -m unittest tests.test_host_roles.HandoffTests":
                     self.assertEqual(result.returncode, 0, result.stderr)

@@ -81,17 +81,18 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 For one small change, start with the current owner. If you already have a local client with permission to share one or two source files, try the [scoped handoff example](docs/host-adapter.md#send-approved-sources-with-one-worker). It is a source archive example. A normal plugin install never sends a file through it.
 
-With v0.6.0 on [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Of the 91,381 fewer tokens, 91,331 were cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
+[Five workflows on 28 projects](docs/releases/v0.6.1.md#what-do-the-comparisons-show) show why **fewer tokens and lower estimated usage can diverge**. In both fresh sets the packaged skill and native Codex passed all eight projects at GPT-6.3 Astra High through the Codex CLI. The table compares the skill with native Codex per verified task.
 
-In an [earlier eight-task comparison with a coordinator and a worker](reports/v0.6.0/economy-i.md), both passed all eight. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated credits, 0.25% more tokens and 7.5% less time. On [six earlier single-owner edits](reports/v0.6.0/direct-i.md), estimated credits rose 24.5%. [Compare all the interactive runs](reports/v0.6.0/interactive.md).
+| Fresh sample | Reported tokens | Estimated credits | Elapsed time |
+| --- | ---: | ---: | ---: |
+| Python | 43.64% fewer | 20.37% more | 3.62% faster |
+| JavaScript | 27.69% fewer | 4.57% fewer | 3.22% slower |
 
-[Economy on 12 prepared tasks](docs/evaluation-0.6.0.md) matched native Astra High on all 12 while using 2.5% more tokens. With permission to change model and reasoning, it cut elapsed time by 29.5% and estimated standard credits by 79.7%. The comparison starts with the relevant files already selected.
+Lower input cache reuse raised the Python estimate. Both 95% time intervals include a slowdown. The v0.6.0 development sample also had one missed task. [See every attempt, interval and failure](docs/releases/v0.6.1.md#recorded-attempts).
+
+For earlier builds, see [interactive runs](reports/v0.6.0/interactive.md), [prepared inputs](docs/evaluation-0.6.0.md) and the [Astra-led orchestration study](reports/2026-12-17-native-comparison.md). Earlier worker-only measurements exclude the parent conversation. Actual charges and weekly allowance savings remain unknown.
 
 Results vary. A larger fixed-setting validation accepted 114 of 121 for LaneOrchestrator and 117 for native Codex. [Review the evidence across 1,101 tasks](reports/v0.6.0/README.md), including failures, earlier candidates and the limits of each comparison.
-
-The earlier **v0.5.0 comparison** tested Astra-led orchestration against native Codex. Each pair used GPT-6.3 Astra at the same reasoning effort. Both workflows solved 15 of 16 public exercises on the first attempt and fixed the same failure on the next attempt. The focused specialist brief used 19.8% fewer reported tokens on those first attempts. An earlier design that repeated the full skill in each worker used 16.9% more tokens in a separate trial.
-
-Worker measurements include local routing and exclude the parent conversation. Actual weekly allowance savings remain unknown.
 
 [Read the earlier comparison](reports/2026-12-17-native-comparison.md) · [Inspect all 156 attempts](reports/2026-12-17-native-comparison.csv) · [Explore the benchmarks](docs/benchmarks.md)
 

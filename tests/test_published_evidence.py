@@ -1,4 +1,4 @@
-"""Reconcile the public, anonymised v0.6.0 measurements without model access."""
+"""Reconcile the public, anonymised measurements without model access."""
 import csv
 import json
 import unittest
@@ -236,3 +236,37 @@ class PublishedEvidenceTests(unittest.TestCase):
         self.assertEqual(sum(int(r["direct"]) for r in rows), 7)
         self.assertEqual(Counter((r["sequence"], r["functional"]) for r in rows if r["workflow"] == "False"),
                          Counter({("direct", "True"): 1, ("blocked", "False"): 1}))
+
+
+class ProjectReceiptTests(unittest.TestCase):
+    def test_first_submission_scope_cache_and_per_pass_denominator(self):
+        from scripts.interactive_outcomes import PROJECTS, project_records, replay_projects
+        text = PROJECTS.read_text(encoding="utf-8")
+        records = project_records(text)
+        self.assertEqual(140, sum(map(len, records.values())))
+        self.assertEqual(0, records["S05"]["S"]["strict"])
+        self.assertEqual(19950, records["S05"]["S"]["total_tokens"])
+        self.assertAlmostEqual(2.4705, records["S05"]["S"]["standard_equivalent"])
+        self.assertEqual(0, records["S05"]["S"]["first"])
+        replay = replay_projects(text, draws=100)
+        self.assertEqual(replay["S"]["SN"]["S"]["verified"], 11)
+        self.assertAlmostEqual(replay["S"]["SN"]["S"]["total_tokens"]["per_verified"], 426075 / 11)
+        self.assertAlmostEqual(replay["T"]["SN"]["standard_equivalent_change_pct"]["per_verified"],
+                               20.37, places=2)
+        self.assertEqual(replay["T"]["AP"]["total_tokens_change_pct"]["lower"], 8)
+        self.assertEqual(replay["J"]["AP"]["pairs"], 8)
+        self.assertEqual(replay["T"]["AL"]["L"], replay["T"]["LP"]["L"])
+        self.assertEqual(replay["J"]["PN"]["P"], replay["J"]["AP"]["P"])
+        self.assertNotIn("native", replay["T"]["AL"])
+        self.assertEqual(replay["T"]["AP"]["total_tokens_change_pct"]["defined_draws"], 100)
+
+    def test_corrupt_project_rows_fail_closed(self):
+        from scripts.interactive_outcomes import PROJECTS, project_records
+        text = PROJECTS.read_text(encoding="utf-8")
+        line = next(s for s in text.splitlines() if s.startswith("S05,") and ",S,AH," in s)
+        for wrong in ("", line + "\n" + line, line.replace(",AH,", ",TM,"),
+                      line.replace(",0,0,", ",0,1,"), line.replace(",9610,", ",9999999,"),
+                      line.replace(",9610,", ",,"), line.replace(",9610,", ",-2,"),
+                      line.replace("NSAPL", "NNAPL"), line.replace(",383,96,", ",383,384,")):
+            with self.subTest(value=wrong), self.assertRaises(ValueError):
+                project_records(text.replace(line, wrong, 1))
