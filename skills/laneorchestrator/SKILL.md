@@ -13,7 +13,7 @@ Answer questions directly. Unknown scope means investigate first. Keep bounded w
 
 Aim for two operations where safe.
 
-1. Check instructions and status. Route once. State the actual operation, consequences and unchanged properties. For example, “Correct grouping, preserving labels and order.” Chain one necessary source read with `&&`. Read a small module once or a definition with callers. Skip sensitive or visible content. Keep optional searches separate so their exit codes stay clear.
+1. Check instructions and status. Route once. Preserve the user's objective. Keep every real risk and constraint, including those found in the project. Avoid inventing exclusions or hypothetical hazards. Pass the goal as quoted data. Chain one necessary source read with `&&`. Read a small module once or a definition with callers. Skip sensitive or visible content. Keep optional searches separate so their exit codes stay clear.
 
 ```sh
 python3 -IB "<skill>/scripts/orchestrate.py" --brief --require-direct --objective 'goal and risks' --known-area --acceptance-criteria --files 1 --risk-assessment normal
