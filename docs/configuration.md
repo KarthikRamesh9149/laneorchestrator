@@ -8,7 +8,7 @@ LaneOrchestrator reads versioned JSON under the `laneorchestrator` directory in 
 
 Schema 2 stores a preset and preferences for `router`, `small_task_executor`, `main_implementer` and `independent_reviewer`. The next reviewed update to a schema-1 configuration writes schema 2 and preserves explicit role values.
 
-The v0.6.1 skill uses [routing v3](routing-v3.md) with every preset. Workers and reviewers inherit both active settings by default. The host can supply `adapt_model` and `adapt_effort` separately when authorised. Host restrictions still apply.
+The v0.6.2 skill uses [routing v3](routing-v3.md) with every preset. Workers and reviewers inherit both active settings by default. The host can supply `adapt_model` and `adapt_effort` separately when authorised. Host restrictions still apply.
 
 | Preset | Effect on new assignments |
 | --- | --- |

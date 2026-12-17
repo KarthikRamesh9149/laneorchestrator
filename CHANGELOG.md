@@ -4,6 +4,14 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-17
+
+- Keep explicit planning and deferred edits read-only, even when a caller supplies a known scope, acceptance criteria and a writable worker.
+- Keep planning lightweight by checking the relevant sources alongside the routing decision. Include successful and failing scenarios in the proposed checks.
+- Identify conflicting options in a brief routing request without printing file names or task details.
+- Show the [cost of an uncached request](docs/ledger.md#estimate-before-dispatch) alongside the estimate based on reported usage. Missing cache counts stay unknown.
+- See the [patch notes and evidence](docs/releases/v0.6.2.md) for upgrade and verification steps.
+
 ## [0.6.1] - 2026-12-17
 
 - Combine Essential setup checks in one read-only command without scanning the project.

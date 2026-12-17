@@ -2,7 +2,7 @@
 
 ## Current workflow
 
-[v0.6.1](releases/v0.6.1.md) provides two desktop skills. Start with [Essential](onboarding.md) without installing global profiles, or review a selection of the 172 specialists. [Operating modes](operating-modes.md) set a priority for one request while the model and reasoning effort remain locked by default.
+[v0.6.2](releases/v0.6.2.md) provides two desktop skills. Start with [Essential](onboarding.md) without installing global profiles, or review a selection of the 172 specialists. [Operating modes](operating-modes.md) set a priority for one request while the model and reasoning effort remain locked by default.
 
 The coding skill uses [routing v3](routing-v3.md). It can keep a change with the owner, propose separate assignments or require fresh review. The [task ledger](ledger.md) records controlled launches and reports missing usage evidence. The [host adapter](host-adapter.md) is optional. Unversioned CLI integrations retain schema 2.
 

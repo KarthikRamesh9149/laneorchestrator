@@ -66,10 +66,10 @@ class CliIntegrationTests(unittest.TestCase):
         self.assertEqual(
             self.payload(version)["data"],
             {
-                "manifest_version": "0.6.1",
-                "package_version": "0.6.1",
+                "manifest_version": "0.6.2",
+                "package_version": "0.6.2",
                 "schema_version": 1,
-                "version": "0.6.1",
+                "version": "0.6.2",
             },
         )
         self.assertEqual(benchmark.returncode, 0, benchmark.stderr)

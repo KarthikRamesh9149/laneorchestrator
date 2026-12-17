@@ -14,7 +14,7 @@
 
 A typo stays with one owner. A report filter can split between API and frontend specialists. A change to payment retries needs a fresh independent review. LaneOrchestrator checks the scope, available agents and budget before proposing a handoff.
 
-[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.1](docs/releases/v0.6.1.md)
+[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.2](docs/releases/v0.6.2.md)
 
 > `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
@@ -35,10 +35,10 @@ Codex inspects the project, makes authorised changes and reports which checks ra
 
 Use Codex desktop with plugin support, a local executor and Python 3.9–3.14. The commands below use Git and the Codex CLI. Already installed? [Review the specialist updates](docs/upgrading.md) for older profiles, including two that could declare MCP servers.
 
-Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.1`. Register the repository's marketplace and install the plugin.
+Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.2`. Register the repository's marketplace and install the plugin.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.1
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.2
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
@@ -81,14 +81,14 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 For one small change, start with the current owner. If you already have a local client with permission to share one or two source files, try the [scoped handoff example](docs/host-adapter.md#send-approved-sources-with-one-worker). It is a source archive example. A normal plugin install never sends a file through it.
 
-[Five workflows on 28 projects](docs/releases/v0.6.1.md#what-do-the-comparisons-show) show why **fewer tokens and lower estimated usage can diverge**. In both fresh sets the packaged skill and native Codex passed all eight projects at GPT-6.3 Astra High through the Codex CLI. The table compares the skill with native Codex per verified task.
+[Five workflows on 28 projects](docs/releases/v0.6.1.md#what-do-the-comparisons-show) show why **fewer tokens and lower estimated usage can diverge**. In both fresh sets the v0.6.1 candidate skill and native Codex passed all eight projects at GPT-6.3 Astra High through the Codex CLI. The table compares the skill with native Codex per verified task.
 
 | Fresh sample | Reported tokens | Estimated credits | Elapsed time |
 | --- | ---: | ---: | ---: |
 | Python | 43.64% fewer | 20.37% more | 3.62% faster |
 | JavaScript | 27.69% fewer | 4.57% fewer | 3.22% slower |
 
-Lower input cache reuse raised the Python estimate. Both 95% time intervals include a slowdown. The v0.6.0 development sample also had one missed task. [See every attempt, interval and failure](docs/releases/v0.6.1.md#recorded-attempts).
+Native reused more cached input in Python. You can now [check what a cache miss would cost](docs/ledger.md#estimate-before-dispatch) with your own counters and rates. Both 95% time intervals include a slowdown. The v0.6.0 development sample also had one missed task. [See every attempt, interval and failure](docs/releases/v0.6.1.md#recorded-attempts).
 
 An [optional editor integration](docs/releases/v0.6.1.md#can-a-client-balance-time-and-usage) also passed **12/12 new JavaScript projects**, as did native Codex with the same source. It used 54.54% fewer reported tokens, 33.09% fewer estimated credits and 2.29% less time. The client could change model and effort on self-contained work. Native was faster and used fewer estimated credits on the shared-contract group. Both overall estimates for time and credits remain uncertain.
 

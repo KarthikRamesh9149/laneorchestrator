@@ -2,7 +2,7 @@
 
 ## Which interface to use
 
-For a v0.6.1 task with delegation, a tracked budget or required review, use [routing v3](routing-v3.md) and one [task ledger](ledger.md). A short owner decision can cover bounded work without a ledger. It provides no reservation.
+For a v0.6.2 task with delegation, a tracked budget or required review, use [routing v3](routing-v3.md) and one [task ledger](ledger.md). A short owner decision can cover bounded work without a ledger. It provides no reservation.
 
 Use `select --card` for a planned assignment. It reserves a worker or reviewer launch before returning settings. For tracked owner edits, run the owner preflight first. Preserve the same task ID, limits and review holds across corrections. Reconcile uncertain launches against host evidence before retrying.
 
