@@ -53,8 +53,8 @@ def _options(values):
     return list(values)
 
 
-def catalogue_metadata(payload, *, required_inputs=("text",)):
-    """Extract launch settings from a complete CLI or App Server catalogue."""
+def catalogue_snapshot(payload, *, required_inputs=("text",)):
+    """Reduce a complete snapshot to its format, provider and launch metadata."""
     result = _result(payload)
     cli = "models" in result
     if cli == ("data" in result) or result.get("nextCursor") is not None:
@@ -63,7 +63,7 @@ def catalogue_metadata(payload, *, required_inputs=("text",)):
     if not isinstance(rows, list) or len(rows) > _MAX_ROWS:
         raise ValueError("invalid model list")
     required = set(_options(required_inputs))
-    provider = _provider(None, result)
+    provider = _provider(_provider(None, payload), result)
     catalogue = {}
     seen = set()
     for row in rows:
@@ -73,6 +73,7 @@ def catalogue_metadata(payload, *, required_inputs=("text",)):
                 continue
             model = row.get("slug")
             inputs = row.get("input_modalities", ["text"])
+            input_source = "advertised" if "input_modalities" in row else "cli_text_default"
             default = row.get("default_reasoning_level")
             options = row.get("supported_reasoning_levels")
             field = "effort"
@@ -83,6 +84,7 @@ def catalogue_metadata(payload, *, required_inputs=("text",)):
                 continue
             model = row.get("model")
             inputs = row.get("inputModalities", ["text", "image"])
+            input_source = "advertised" if "inputModalities" in row else "legacy_model_list_default"
             default = row.get("defaultReasoningEffort")
             options = row.get("supportedReasoningEfforts")
             field = "reasoningEffort"
@@ -97,8 +99,16 @@ def catalogue_metadata(payload, *, required_inputs=("text",)):
             continue
         if default is not None and default not in efforts:
             raise ValueError("default effort is not advertised")
-        catalogue[model] = dict(efforts=efforts, default=default, inputs=inputs)
-    return catalogue
+        catalogue[model] = dict(efforts=efforts, default=default, inputs=inputs, input_source=input_source)
+    source = "codex_debug_models" if cli else "app_server_model_list"
+    return source, provider, catalogue
+
+
+def catalogue_metadata(payload, *, required_inputs=("text",)):
+    """Extract launch settings from a complete CLI or App Server catalogue."""
+    rows = catalogue_snapshot(payload, required_inputs=required_inputs)[2]
+    return {model: {key: row[key] for key in ("efforts", "default", "inputs")}
+            for model, row in rows.items()}
 
 
 def parse_catalogue(payload, *, required_inputs=("text",)):
@@ -120,11 +130,15 @@ def discover_catalogue(request, *, provider=None):
         except (OSError, ValueError, RuntimeError):
             raise ValueError("model/list request failed") from None
         page = _result(response)
-        provider = _provider(provider, page)
+        provider = _provider(_provider(provider, response), page)
         data = page.get("data")
         if ("models" in page or not isinstance(data, list) or len(rows) + len(data) > _MAX_ROWS
                 or "nextCursor" not in page):
             raise ValueError("invalid model/list page")
+        for row in data:
+            provider = _provider(provider, _object(row))
+        if provider is not None:
+            params["modelProvider"] = provider
         rows.extend(data)
         cursor = page["nextCursor"]
         if cursor is None:

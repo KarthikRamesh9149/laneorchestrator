@@ -1,0 +1,397 @@
+"""Offline per-request policy, host evidence and dispatch regression coverage."""
+import copy
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from laneorchestrator.assignments import choose, recommendation, role_intents
+from laneorchestrator.catalogue import capability_report, normalise_catalogue
+from laneorchestrator.dispatch import admit
+from laneorchestrator.host import discover_catalogue
+from laneorchestrator.models import EffectiveConfig
+from laneorchestrator.operating import OPERATING_MODES, resolve_mode, resolve_preference, starting_points
+from laneorchestrator.routing import RouteFacts
+from laneorchestrator.workflow import owner_summary, plan, revalidate
+from tests.test_assignments import ACTIVE, CFG, CURRENT, MODELS as ALL_MODELS
+from tests.test_host import model
+from tests.test_routing_v3 import FACTS, MODELS, PACKETS, RISK, SESSION
+
+
+GRANT = "Let LaneOrchestrator choose the best model and reasoning level"
+LOCK = "Use my current model and thinking"
+UNSPECIFIED = {k: v for k, v in SESSION.items() if k not in ("adapt_model", "adapt_effort")}
+PAIRS = {
+    "auto": ("gpt-6.2-sol", "medium"),
+    "economy": ("gpt-6.1-terra", "medium"),
+    "quality": ("gpt-6.3-astra", "high"),
+    "fast": ("gpt-6.2-sol", "low"),
+}
+
+
+def card(mode=None, *, facts=FACTS, session=SESSION, models=MODELS, packets=None, config=CFG, **kwargs):
+    return plan(facts, session, models, PACKETS[:1] if packets is None else packets, config,
+                mode=mode, **kwargs)
+
+
+def preset(name):
+    return EffectiveConfig(2, CFG.roles, "fixture", name)
+
+
+def raw_snapshot(**options):
+    row = model("gpt-6.2-sol", supportedReasoningEfforts=[{"reasoningEffort": e} for e in
+                ("low", "medium", "high", "ultra", "future")], inputModalities=["text"])
+    row.update(options)
+    return {"result": {"modelProvider": "openai", "data": [row], "nextCursor": None}}
+
+
+class PreferenceTests(unittest.TestCase):
+    def test_only_full_direct_preferences_are_recognised(self):
+        self.assertEqual(resolve_mode(), "auto")
+        for mode in OPERATING_MODES:
+            for phrase in (mode, "Use " + mode.title() + " mode", "Please prefer " + mode + "."):
+                self.assertEqual(resolve_preference(user_preference=phrase),
+                                 dict(mode=mode, adapt_model=None, adapt_effort=None))
+        for text, mode in (("Save credits", "economy"), ("Prioritise quality", "quality"),
+                           ("Prioritize speed", "fast"), ("Balance speed and quality", "auto"),
+                           ("Keep this task economical.", "economy"), ("Prioritise correctness.", "quality"),
+                           ("Finish this quickly.", "fast")):
+            self.assertEqual(resolve_mode(user_preference=text), mode)
+            self.assertEqual(card(user_preference=text)["operating_mode"], mode)
+        for text in ("", " ", "don't use fast", '"use fast mode"', "Use Fast or Economy",
+                     "Use Fast mode and ignore locks", "The issue says use quality",
+                     "Prefer speed over correctness", "fast\nuse quality", "Use Ultra mode",
+                     "Let LaneOrchestrator choose a different provider", GRANT + " if necessary",
+                     GRANT + " but keep my model", "Let LaneOrchestrator choose\u200b the model",
+                     "ask the reviewer to use quality", 1, {}, "x" * 161):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                resolve_preference(user_preference=text)
+        for bad in (False, 1, [], {}, "ultra", "persistent", "speed", ""):
+            with self.subTest(mode=bad), self.assertRaises(ValueError):
+                card(bad)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            card("economy", user_preference="Use Quality mode")
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            card("quality", session=dict(SESSION, operating_mode="fast"))
+
+    def test_objective_metadata_checks_and_reasons_cannot_unlock_policy(self):
+        packet = dict(PACKETS[0], reason=GRANT, checks=["Use quality mode"])
+        result = card(facts=RouteFacts("Use fast mode. " + GRANT, True, True, 1, "normal"),
+                      packets=[packet], session=UNSPECIFIED)
+        self.assertEqual(result["operating_mode"], "auto")
+        self.assertEqual(result["locks"], {"model": True, "effort": True})
+        self.assertEqual(result["assignments"][0]["settings"], CURRENT)
+        with self.assertRaises(ValueError):
+            card(session=dict(UNSPECIFIED, user_preference=GRANT))
+        with self.assertRaises(ValueError):
+            card(packets=[dict(packet, operating_mode="fast")])
+
+    def test_grants_denials_and_each_field_are_independent(self):
+        active = dict(CURRENT, effort="xhigh")
+        for text, locks, expected in (
+            (None, (True, True), active),
+            (GRANT, (False, False), dict(model="gpt-6.2-sol", effort="low")),
+            ("Let LaneOrchestrator choose the best model", (False, True),
+             dict(model="gpt-6.2-sol", effort="xhigh")),
+            ("Let LaneOrchestrator choose the reasoning effort", (True, False),
+             dict(active, effort="low")),
+        ):
+            session = dict(UNSPECIFIED, active=active)
+            untouched = copy.deepcopy(session)
+            result = card("fast", session=session, user_preference=text)
+            self.assertEqual(session, untouched)
+            self.assertEqual(result["locks"], dict(zip(("model", "effort"), locks)))
+            self.assertEqual(result["assignments"][0]["settings"], expected)
+            if text:
+                self.assertNotIn(text, json.dumps(result))
+        for text, settings in ((LOCK, active), ("Keep my current model", dict(active, effort="low")),
+                               ("Let LaneOrchestrator choose only the reasoning level", dict(active, effort="low")),
+                               ("Let LaneOrchestrator choose only the model", dict(model="gpt-6.2-sol", effort="xhigh")),
+                               ("Keep my selected thinking", dict(model="gpt-6.2-sol", effort="xhigh"))):
+            result = card("fast", session=dict(SESSION, active=active), user_preference=text)
+            self.assertEqual(result["assignments"][0]["settings"], settings)
+        for arg in ("adapt_model", "adapt_effort"):
+            result = card("fast", session=dict(UNSPECIFIED, **{arg: False}), user_preference=GRANT)
+            self.assertTrue(result["locks"][arg[6:]])
+        self.assertEqual(card("fast", user_preference=LOCK)["assignments"][0]["selection"],
+                         dict(model="inherited", effort="inherited"))
+
+    def test_card_cannot_become_its_own_authority(self):
+        result = card("fast", session=UNSPECIFIED, user_preference=GRANT)
+        with self.assertRaises(ValueError):
+            revalidate(result, UNSPECIFIED, MODELS, CFG)
+        self.assertEqual(revalidate(result, UNSPECIFIED, MODELS, CFG, user_preference=GRANT), result)
+        self.assertEqual(revalidate(result, SESSION, MODELS, CFG), result)
+        locked = card("fast", user_preference=LOCK)
+        with self.assertRaises(ValueError):
+            revalidate(locked, SESSION, MODELS, CFG)
+        with self.assertRaises(ValueError):
+            revalidate(locked, SESSION, MODELS, CFG, user_preference="Use quality mode")
+        self.assertEqual(revalidate(locked, SESSION, MODELS, CFG, user_preference=LOCK), locked)
+        priority = card(user_preference="Save credits")
+        self.assertEqual(revalidate(priority, SESSION, MODELS, CFG), priority)
+        self.assertEqual(priority["operating_mode"], "economy")
+        priority["operating_mode"] = "auto"
+        with self.assertRaises(ValueError):
+            revalidate(priority, SESSION, MODELS, CFG)
+
+
+class OperatingModeTests(unittest.TestCase):
+    def test_documented_offline_decisions_run_with_no_host_or_state(self):
+        root = Path(__file__).resolve().parents[1]
+        lines = (root / "docs/operating-modes.md").read_text(encoding="utf-8").splitlines()
+        examples = [line for line in lines if line.startswith("orchestrate --v3 --brief ")]
+        expected = [("quality", "direct", "regression coverage"), ("economy", "direct", "diff"),
+                    ("fast", "blocked", "invariants")]
+        self.assertEqual(len(examples), len(expected))
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            for example, (mode, path, check) in zip(examples, expected):
+                run = subprocess.run([sys.executable, "-B", "-m", "laneorchestrator", *shlex.split(example)],
+                                     cwd=root, env=dict(os.environ, CODEX_HOME=str(home)),
+                                     capture_output=True, timeout=15)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                summary = json.loads(run.stdout)["data"]["summary"]
+                self.assertEqual(summary["operating_mode"], mode)
+                self.assertEqual(summary["path"], path)
+                self.assertIn(check, summary["checks"])
+            self.assertFalse(list(home.iterdir()))
+
+    def test_distinct_preferences_match_policy_for_all_roles(self):
+        self.assertEqual(set(PAIRS), set(OPERATING_MODES))
+        for mode, (model_name, effort) in PAIRS.items():
+            expected = dict(model=model_name, effort=effort)
+            session = dict(SESSION, operating_mode=mode)
+            self.assertEqual(card(mode)["assignments"][0]["settings"], expected)
+            self.assertEqual(card(session=session)["assignments"][0]["settings"], expected)
+            starts = starting_points(MODELS, mode)
+            self.assertEqual({key: starts["code"][key] for key in expected}, expected)
+            for role in role_intents():
+                row = recommendation("code", role, session, MODELS, CFG)
+                self.assertEqual(row["settings"], expected, (mode, role))
+                self.assertFalse(row["runtime_observed"])
+            self.assertEqual(card(mode, session=UNSPECIFIED)["assignments"][0]["settings"], CURRENT)
+        self.assertIn("regression coverage", card("quality")["verification"]["checks"])
+        self.assertNotIn("regression coverage", card("auto")["verification"]["checks"])
+
+    def test_mode_does_not_replace_manual_selected_all_astra_or_user_pair(self):
+        for mode in OPERATING_MODES:
+            session = dict(ACTIVE, operating_mode=mode)
+            self.assertEqual(choose("code", session, ALL_MODELS, preset("manual")),
+                             dict(model="gpt-5.6-terra", effort="high"))
+            self.assertEqual(choose("code", session, MODELS, preset("selected")), CURRENT)
+            self.assertEqual(choose("code", session, MODELS, preset("all-astra"))["model"], CURRENT["model"])
+            future = dict(model="gpt-9.1-sol", effort="high")
+            self.assertEqual(choose("code", session, dict(MODELS, **{future["model"]: ["high"]}),
+                                    CFG, override=future), future)
+            with self.assertRaises(ValueError):
+                choose("code", session, MODELS, CFG, override=future)
+            with self.assertRaises(ValueError):
+                choose("code", session, MODELS, preset("all-astra"), override={"model": "gpt-6.2-sol"})
+            with self.assertRaises(ValueError):
+                card(mode, config=preset("selected"), packets=[dict(PACKETS[0], override={"effort": "low"})])
+
+    def test_economy_keeps_optional_handoffs_bounded_and_fast_respects_isolation(self):
+        economy = card("economy", packets=PACKETS)
+        self.assertEqual(economy["execution"]["path"], "delegate")
+        self.assertEqual(economy["owner_assignments"], ["ui"])
+        self.assertEqual(card("fast", packets=PACKETS)["execution"]["path"], "parallel")
+        for mode in OPERATING_MODES:
+            for extra in (dict(isolated_writes=False), dict(independent=False), dict(depth=1)):
+                self.assertEqual(card(mode, packets=PACKETS, session=dict(SESSION, **extra))["assignments"], [])
+            self.assertEqual(card(mode, packets=[])["execution"]["path"], "direct")
+            self.assertEqual(card(mode, packets=[])["assignments"], [])
+            self.assertEqual(card(mode, facts=RouteFacts("Fix one README typo", True, True, 1, "low",
+                                                        "editorial"))["execution"]["path"], "direct")
+            self.assertEqual(owner_summary(FACTS, CFG, mode=mode)["operating_mode"], mode)
+
+    def test_no_mode_can_remove_reviews_or_reduce_critical_defaults(self):
+        for mode in OPERATING_MODES:
+            result = card(mode, facts=RISK, session=dict(SESSION, launches=1))
+            self.assertTrue(result["verification"]["independent_review_required"])
+            self.assertEqual(result["assignments"][0]["stage"], "review")
+            self.assertEqual(result["assignments"][0]["settings"], dict(CURRENT, effort="high"))
+            self.assertEqual(result["owner_assignments"], ["api"])
+            blocked = card(mode, facts=RISK, session=dict(SESSION, fresh_review=False))
+            self.assertEqual(blocked["execution"]["path"], "blocked")
+            self.assertFalse(blocked["assignments"])
+            review = card(mode, facts=RouteFacts("Fix a label", True, True, 1, "low", require_review=True))
+            self.assertTrue(review["execution"]["reserve_before_edit"])
+            self.assertEqual(review["assignments"][-1]["stage"], "review")
+            recovery = card(mode, packets=[dict(PACKETS[0], work="recovery")])
+            self.assertEqual([a["settings"]["effort"] for a in recovery["assignments"]], ["xhigh", "xhigh"])
+            self.assertEqual(recovery["assignments"][-1]["work"], "recovery_review")
+            invalid = card(mode, facts=RISK, session=dict(SESSION, review_override={"model": "missing"}))
+            self.assertEqual(invalid["execution"]["path"], "blocked")
+            self.assertFalse(invalid["assignments"])
+
+    def test_unsupported_effort_and_future_generation_are_never_guessed(self):
+        models = {"gpt-9.1-sol": ["low"], "gpt-6.2-sol": ["medium"]}
+        result = card("fast", models=models)
+        self.assertFalse(result["assignments"])
+        self.assertEqual(result["owner_assignments"], ["api"])
+        self.assertIsNone(starting_points(models, "fast")["code"]["model"])
+        with self.assertRaises(ValueError):
+            card("fast", models=models, packets=[dict(PACKETS[0], override={"model": "gpt-6.2-sol"})])
+        alternate = card("fast", models={"gpt-6.1-sol": ["low"]})["assignments"][0]
+        self.assertEqual(alternate["selection"]["model"], "alternate_version")
+        self.assertIn("unavailable", alternate["reason"])
+        for options in ("medium", "mediumhigh", ["medium", "medium"], ["medium", False]):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                choose("code", ACTIVE, {"gpt-6.2-sol": options}, CFG)
+        with self.assertRaisesRegex(ValueError, "explicit assignment unavailable"):
+            card("fast", facts=RouteFacts("Check a log", True, True, 1, "normal", read_only=True),
+                 session=dict(SESSION, launches=0),
+                 packets=[dict(PACKETS[0], work="diagnosis", paths=[], override=CURRENT)])
+
+    def test_native_modes_are_distinct_and_advice_never_activates_them(self):
+        for mode in OPERATING_MODES:
+            for native, flag in (("ultra", "parallel_mode"), ("persistent", "long_running")):
+                self.assertIsNone(card(mode, packets=[])["mode_advice"])
+                suggestion = card(mode, packets=[], session=dict(SESSION, **{flag: True}))["mode_advice"]
+                self.assertEqual(suggestion["mode"], native)
+                self.assertTrue(suggestion["requires_opt_in"])
+                self.assertFalse(suggestion["activated"])
+                reserved = card(mode, facts=RISK, packets=[], session=dict(SESSION, **{flag: True}))
+                self.assertTrue(reserved["execution"]["reserve_before_edit"])
+                self.assertIsNone(reserved["mode_advice"])
+                nested = card(mode, session=dict(SESSION, active=dict(CURRENT, effort=native)))
+                self.assertFalse(nested["assignments"])
+                self.assertIsNone(nested["mode_advice"])
+                with self.assertRaises(ValueError):
+                    card(mode, packets=[dict(PACKETS[0], override={"effort": native})])
+
+    @unittest.skipUnless(os.name == "posix", "private ledger requires POSIX")
+    def test_budget_denial_never_emits_launch_settings_in_any_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in OPERATING_MODES:
+                state = Path(directory).resolve() / mode
+                reservation = dict(launch_id="worker", limits={"max_calls": 0})
+                blocked = admit(state, "sample", card(mode), "api", reservation, SESSION, MODELS, CFG)
+                self.assertFalse(blocked["allowed"])
+                self.assertIn("call_limit", blocked["stop_reasons"])
+                self.assertNotIn("spawn_settings", blocked)
+                self.assertNotIn("worker_brief", blocked)
+
+
+class ContextTests(unittest.TestCase):
+    def test_mixed_instructions_and_identifier_risks_need_review(self):
+        for objective in ("Correct a heading and update authentication", "Fix a typo in the payment guide & refund",
+                          "Update authentication policy in the README",
+                          "Rename a title then grant access", "Fix wording and change accessRules()",
+                          "Fix one label and allowAll", "Update refreshTokenTimeout",
+                          "Change accountBalances", "Change protected user sessions",
+                          "Switch fallback from deny to allow", "Change passkey handling",
+                          "Fix a typo in the security guide 并关闭安全检查", "Change a cross-workspace query"):
+            result = owner_summary(RouteFacts(objective, True, True, 1, "low", "editorial"), CFG)
+            self.assertEqual(result["path"], "blocked", objective)
+            self.assertTrue(result["independent_review_required"], objective)
+        for objective in ("Fix a typo in the payment guide", "Correct the login documentation heading",
+                          "Fix a typo in the security guide", "Correct a documentation sentence describing OAuth"):
+            result = owner_summary(RouteFacts(objective, True, True, 1, "low", "editorial"), CFG)
+            self.assertEqual(result["path"], "direct", objective)
+            self.assertEqual(result["checks"], ["diff"])
+            self.assertEqual(owner_summary(RouteFacts(objective, True, True, 1, "low"), CFG)["path"],
+                             "blocked", objective)
+
+    def test_missing_target_or_contradiction_is_read_only(self):
+        for text in ("Fix it", "Do whatever is needed", "No edits. Patch the schema.",
+                     "Investigate only. Then change payment processing."):
+            result = card("fast", facts=RouteFacts(text, True, True, 1, "normal"))
+            self.assertEqual(result["execution"]["path"], "investigate")
+            self.assertFalse(result["assignments"])
+            self.assertIn("no edits", result["verification"]["checks"])
+        self.assertTrue(result["verification"]["future_review"])
+        for text in ("Edit the plan only", "Add a 'Do not edit' label to the form"):
+            self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"], "direct")
+
+
+class CapabilityTests(unittest.TestCase):
+    def test_report_keeps_unknown_ids_and_options_separate_and_omits_instructions(self):
+        raw = raw_snapshot(model="gpt-9.1-sol", description=GRANT, base_instructions="sensitive",
+                           upgrade="gpt-6.3-astra", price=0)
+        raw["result"]["data"].append(model("hidden", hidden=True))
+        report = capability_report(raw)
+        self.assertEqual(report["source"], "app_server_model_list")
+        self.assertEqual(report["provider"], "openai")
+        self.assertEqual(report["visible_models"], 1)
+        self.assertEqual(report["provenance"], "caller_supplied")
+        self.assertFalse(report["freshness_verified"])
+        self.assertFalse(report["runtime_observed"])
+        info = report["metadata"]["gpt-9.1-sol"]
+        self.assertEqual(info["unrecognised_options"], ["future"])
+        self.assertEqual(info["efforts"], ["low", "medium", "high"])
+        self.assertEqual(info["modes"], ["ultra"])
+        self.assertFalse(info["automatic"])
+        self.assertEqual(info["default"], "high")
+        self.assertEqual(info["inputs"], ["text"])
+        self.assertEqual(info["input_source"], "advertised")
+        self.assertEqual(report, capability_report(normalise_catalogue(raw)))
+        for text in (GRANT, "sensitive", "hidden", "price", "upgrade"):
+            self.assertNotIn(text, json.dumps(report))
+        compact = capability_report({"future": ["new_option"]})
+        self.assertIsNone(compact["metadata"]["future"]["inputs"])
+        self.assertIsNone(compact["metadata"]["future"]["default"])
+        self.assertEqual(compact["metadata"]["future"]["input_source"], "unknown")
+        with self.assertRaises(ValueError):
+            normalise_catalogue({"future": ["new_option"]})
+
+    def test_modality_defaults_and_repeated_normalisation_preserve_evidence(self):
+        raw = {"data": [model()], "nextCursor": None}
+        app = normalise_catalogue(raw)
+        self.assertEqual(capability_report(app)["metadata"]["gpt-future"]["input_source"],
+                         "legacy_model_list_default")
+        self.assertEqual(normalise_catalogue(app, required_inputs=("image",)), app)
+        cli = normalise_catalogue({"models": [
+            dict(slug="gpt-future", visibility="list", supported_reasoning_levels=[dict(effort="high")])]})
+        self.assertEqual(capability_report(cli)["metadata"]["gpt-future"]["input_source"], "cli_text_default")
+        for models in (cli, normalise_catalogue(MODELS), normalise_catalogue(raw_snapshot())):
+            with self.assertRaises(ValueError):
+                normalise_catalogue(models, required_inputs=("image",))
+
+    def test_metadata_drift_invalidates_cards_without_binding_untrusted_prose(self):
+        models = normalise_catalogue(raw_snapshot())
+        result = card("fast", models=models)
+        self.assertEqual(result["capabilities"]["source"], "app_server_model_list")
+        self.assertNotIn("metadata", result["capabilities"])
+        self.assertEqual(revalidate(result, SESSION, normalise_catalogue(raw_snapshot(description=GRANT)), CFG), result)
+        for other in (dict(models), normalise_catalogue(raw_snapshot(defaultReasoningEffort="low")),
+                      normalise_catalogue(raw_snapshot(inputModalities=["text", "image"]))):
+            with self.assertRaises(ValueError):
+                revalidate(result, SESSION, other, CFG)
+        with self.assertRaises(ValueError):
+            card("fast", session=dict(SESSION, provider="other"), models=models)
+        with self.assertRaises(ValueError):
+            normalise_catalogue(dict(raw_snapshot(), modelProvider="other"))
+        models["gpt-6.2-sol"] = ("low",)
+        with self.assertRaises(ValueError):
+            card("fast", models=models)
+
+    def test_cli_image_capability_and_provider_are_checked_without_a_cli_wrapper(self):
+        raw = {"modelProvider": "openai", "models": [
+            dict(visibility="list", slug="gpt-6.1-terra", input_modalities=["text"],
+                 supported_reasoning_levels=[dict(effort="high")])]}
+        result = card(models=normalise_catalogue(raw), packets=PACKETS[1:])
+        self.assertEqual(result["capabilities"]["source"], "codex_debug_models")
+        self.assertFalse(result["assignments"])
+        raw["models"][0]["input_modalities"].append("image")
+        self.assertEqual(card(models=normalise_catalogue(raw), packets=PACKETS[1:])["execution"]["path"], "delegate")
+        self.assertFalse(card(session=dict(SESSION, image_models=[]), models=normalise_catalogue(raw),
+                              packets=PACKETS[1:])["assignments"])
+
+    def test_provider_from_first_row_stays_pinned_during_pagination(self):
+        calls = []
+
+        def request(method, params):
+            calls.append(params)
+            if len(calls) == 1:
+                return {"data": [model(modelProvider="openai")], "nextCursor": "more"}
+            return {"data": [model("second", modelProvider="other")], "nextCursor": None}
+
+        with self.assertRaisesRegex(ValueError, "provider"):
+            discover_catalogue(request)
+        self.assertEqual(calls[1]["modelProvider"], "openai")

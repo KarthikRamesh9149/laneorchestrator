@@ -121,6 +121,8 @@ def render_human(result: CommandResult) -> str:
     if result.ok and result.command == "orchestrate" and "summary" in result.data:
         summary = result.data["summary"]
         parts = ["v{} {}".format(summary["schema_version"], summary["path"])]
+        if "operating_mode" in summary:
+            parts.append(summary["operating_mode"])
         if summary["path"] == "blocked":
             parts.append("no edits")
         if summary["independent_review_required"]:
