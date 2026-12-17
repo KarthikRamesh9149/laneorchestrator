@@ -207,6 +207,8 @@ class CLIV3Tests(unittest.TestCase):
         self.assertNotIn("src/form.ts", json.dumps(handoff))
         self.assertNotIn("Apply filters", json.dumps(handoff))
         self.assertIn("Return blockers", handoff["guidance"])
+        self.assertIn("in sequence", handoff["guidance"])
+        self.assertIn("required checks", handoff["guidance"])
         self.assertLess(len(handoff["guidance"]), 320)
         self.assertFalse(handoff["independent_review_required"])
         self.assertFalse(data["runtime_observed"])

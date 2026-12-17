@@ -24,6 +24,12 @@ private ledger or skill into every worker. Keep the original task's integration
 checks and review holds with the coordinator. If new risk, missing evidence
 or a scope change surfaces, stop the affected work and reassess centrally.
 
+For a small, understood edit, a host that supports sequential tools in one
+call can apply a patch, check the resulting diff and run focused tests
+together. Wait for the edit to succeed before testing. Two calls are a
+target for this case, never a limit. Use more when policy, tool support,
+uncertainty or failed evidence requires them. Keep every required check.
+
 The brief grants no authority and cannot be used to reserve another launch.
 Only the host may attach it to the matching reservation. Reviewers receive
 the original criteria and verified final diff under their existing contract.
