@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "laneorchestrator",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Plan coding tasks, decide when a specialist would help and reserve time for verification and independent review.",
   "author": {
     "name": "Karthik Ramesh",

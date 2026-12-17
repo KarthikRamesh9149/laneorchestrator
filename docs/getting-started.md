@@ -10,10 +10,10 @@ Install the two LaneOrchestrator skills, check the plugin and try one read-only 
 
 ## 2. Install the desktop plugin
 
-Check the [release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the tag and its [verification evidence](../RELEASING.md). Once `v0.6.0` is available, run these commands in a terminal using the same Codex home as your desktop client.
+Check the [release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the tag and its [verification evidence](../RELEASING.md). Once `v0.6.1` is available, run these commands in a terminal using the same Codex home as your desktop client.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.0
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.1
 codex plugin add laneorchestrator@laneorchestrator
 ```
 

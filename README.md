@@ -14,7 +14,7 @@
 
 A typo stays with one owner. A report filter can split between API and frontend specialists. A change to payment retries needs a fresh independent review. LaneOrchestrator checks the scope, available agents and budget before proposing a handoff.
 
-[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.0](docs/releases/v0.6.0.md)
+[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.1](docs/releases/v0.6.1.md)
 
 > `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
@@ -35,10 +35,10 @@ Codex inspects the project, makes authorised changes and reports which checks ra
 
 Use Codex desktop with plugin support, a local executor and Python 3.9–3.14. The commands below use Git and the Codex CLI. Already installed? [Review the specialist updates](docs/upgrading.md) for older profiles, including two that could declare MCP servers.
 
-Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.0`. Register the repository's marketplace and install the plugin.
+Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.1`. Register the repository's marketplace and install the plugin.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.0
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.1
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
@@ -79,7 +79,9 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 ## Measured results
 
-On [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Of the 91,381 fewer tokens, 91,331 were cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
+For one small change, start with the current owner. If you already have a local client with permission to share one or two source files, try the [scoped handoff example](docs/host-adapter.md#send-approved-sources-with-one-worker). It is a source archive example. A normal plugin install never sends a file through it.
+
+With v0.6.0 on [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Of the 91,381 fewer tokens, 91,331 were cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
 
 In an [earlier eight-task comparison with a coordinator and a worker](reports/v0.6.0/economy-i.md), both passed all eight. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated credits, 0.25% more tokens and 7.5% less time. On [six earlier single-owner edits](reports/v0.6.0/direct-i.md), estimated credits rose 24.5%. [Compare all the interactive runs](reports/v0.6.0/interactive.md).
 

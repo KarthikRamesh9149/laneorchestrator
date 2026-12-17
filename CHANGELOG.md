@@ -4,6 +4,12 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-17
+
+- Keep the actual objective, constraints and observed risks intact when handing a task to the router. Preserve the block on retries that change the facts.
+- Show how a trusted editor or CI client can [pass approved sources to one worker](docs/host-adapter.md#send-approved-sources-with-one-worker). This example ships with the source archive only.
+- Explain [when to use the example](docs/releases/v0.6.1.md) and the checks the host still needs to perform.
+
 ## [0.6.0] - 2026-12-17
 
 - Combine a direct routing check with a [focused source read](docs/routing-v3.md#read-source-during-a-decision). Keep deferred no-edit requests read-only and avoid asking workers to repeat the assessment.
