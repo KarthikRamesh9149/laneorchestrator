@@ -354,9 +354,18 @@ _PLAN_ONLY = re.compile(
 
 # An explicit hold applies to the entire request. Anchor the instruction so
 # a label or the name of an approval feature does not by itself stop work.
-_APPROVAL = (r"(?:(?:my|our|the|explicit|prior|user|your|final) ){0,3}"
-             r"(?:approval|permission|confirmation|sign[ -]?off|go[ -]?ahead|ok(?:ay)?)")
-_CONFIRM = r"(?:i|we) (?:approve|confirm|agree|give (?:you )?(?:the )?go[ -]?ahead|sign off)"
+_APPROVAL = (r"(?:(?:my|our|the|explicit|prior|user|your|final|owner|team|manager|client|written|manual) ){0,3}"
+             r"(?:approval|permission|confirmation|consent|sign[ -]?off|go[ -]?ahead|green light|ok(?:ay)?)")
+_CONFIRM = (r"(?:(?:i|we|(?:the )?(?:user|owner|team|client|manager)) "
+            r"(?:approves?|confirms?|agrees?|says? yes|reviews? (?:it|the plan)|signs? off|"
+            r"gives? (?:you )?" + _APPROVAL + r"|(?:(?:have|has) )?(?:approved|confirmed|agreed|signed off)))")
+# Trailing conditions can be separated from the verb by an entire object.
+# A bare noun needs a boundary so UI text like "approval status" stays local.
+_CONSENT = (r"(?:(?:receiving|obtaining|getting|securing|awaiting|"
+            r"(?:you|we) (?:get|receive|obtain|have|secure)) )?"
+            + _APPROVAL + r"(?:" + _QUALIFIED + r"|(?= (?:is|has|comes|from|of|on|to|by|for|in)\b))")
+_CONDITION = (r"(?<![\w'\"‘“`])(?<!only )(?:only )?(?:after|once|when|if|upon|pending|subject to|with) "
+              r"(?:" + _CONFIRM + r"|approved|signed off|" + _CONSENT + r")\b")
 _WAIT = re.compile(
     _PRIORITY_REQUEST + r"(?:"
     r"(?:wait|pause|hold|ask|stop)(?: and ask)? (?:for |until )"
@@ -369,9 +378,7 @@ _WAIT = re.compile(
     r"(?:before|until|without)"
     r"|(?:only )?(?:edit|write|implement|start|proceed|make changes) (?:only )?(?:after|with|once) "
     r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
-    r")\b"
-    r"|(?<![\w'\"‘“`])(?:only (?:after|once|with|when|if) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
-    r"|(?<!only )(?:after|once|when|if) (?:" + _CONFIRM + r"|(?:my|our) " + _APPROVAL + r"|approved))\b")
+    r")\b|" + _CONDITION)
 
 
 def _request_text(objective: str) -> str:

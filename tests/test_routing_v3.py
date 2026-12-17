@@ -117,6 +117,30 @@ class RouteTests(unittest.TestCase):
                         self.assertTrue(card["verification"]["future_review"])
                         self.assertIn("no edits", card["verification"]["checks"])
 
+    def test_approval_conditions_are_holds_regardless_of_action_or_subject(self):
+        read = dict(id="probe", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
+        for action in ("Write a plan and implement it", "Fix the bug", "Update scheduler.plan(day)"):
+            for condition in ("after approval", "after sign-off", "after confirmation", "after permission",
+                              "after receiving approval", "only after getting my go-ahead",
+                              "after obtaining explicit approval", "once approval is granted",
+                              "once you have approval", "once I have approved it", "if I approve it",
+                              "when my approval comes through", "upon approval", "subject to my approval",
+                              "pending team approval", "after the owner approves", "after you get approval",
+                              "with my approval", "after I say yes", "when I give you the green light",
+                              "once signed off", "upon my consent", "after I review it",
+                              "only with prior approval", "after getting the green light", "after I sign off"):
+                with self.subTest(action=action, condition=condition):
+                    text = f"{action} {condition}."
+                    for readonly, proposals in ((False, PACKETS), (True, [read])):
+                        facts = RouteFacts(text, True, True, 2, "high", read_only=readonly)
+                        card = route(facts, proposals)
+                        self.assertEqual(card["execution"]["path"], "investigate")
+                        self.assertFalse(card["assignments"])
+                        self.assertTrue(card["verification"]["future_review"])
+                        self.assertIn("no edits", card["verification"]["checks"])
+                    self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"],
+                                     "investigate")
+
     def test_capacity_questions_never_launch_a_worker_to_find_out(self):
         read = dict(id="inspect", work="diagnosis", agent=BACK, reason="Investigate", checks=["Inspect"])
         for objective in (
@@ -272,6 +296,10 @@ class RouteTests(unittest.TestCase):
             "Add a 'Do not launch workers' tooltip.",
             "Add a 'Wait for approval' label.",
             'Add an "Only after approval" tooltip.',
+            'Add an "After approval" button.',
+            'Add the "Send after approval" button.',
+            "Update the approval column after sorting.",
+            "Show the banner after approval status changes.",
             'Add an "Only after I approve" checkbox.',
             "Write a plan then implement the agreed steps.",
             "Write a plan and implement the agreed steps.",
