@@ -13,7 +13,7 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
 from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
 from .operating import request_session
-from .routing import (RouteFacts, capacity_question, owner_assessment, validate_route_facts, workflow_editorial_target,
+from .routing import (RouteFacts, capacity_question, validate_route_facts, worker_prohibited, workflow_editorial_target,
                       workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
@@ -218,6 +218,9 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     notes, workers, owners = [], [], []
     if feasibility:
         notes.append("Assess only. Do not reserve or launch workers")
+    elif worker_prohibited(facts.objective):
+        capacity = 0
+        notes.append("Keep this task with the owner. No worker launches")
     elif uncertain:
         notes.append("Clarify the target or conflicting scope before editing")
     reviewer = None
@@ -236,7 +239,7 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
             path = "blocked"
             notes.append(str(error))
     if (investigate and not feasibility and len(packets) == 1 and packets[0]["work"] in READS
-            and not packets[0].get("paths") and capacity and not owner_assessment(facts.objective)):
+            and not packets[0].get("paths") and capacity):
         try:
             workers.append(_worker(packets[0], session, models, config, critical, advice_by_packet[0]))
             path = "delegate"

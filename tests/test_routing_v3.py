@@ -119,6 +119,9 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(card["execution"]["path"], "delegate")
                 self.assertFalse(card["assignments"][0]["write"])
         for text in ("Do not launch any workers. Diagnose this.",
+                     "Do not dispatch any workers. Review the code.",
+                     "Do not use other agents. Inspect only.",
+                     "Review the API without using a specialist.",
                      "Please don't delegate. Inspect only.",
                      "No subagents. Review the API.",
                      "Investigate without spawning agents.",
@@ -129,6 +132,33 @@ class RouteTests(unittest.TestCase):
                     self.assertEqual(card["execution"]["path"], "investigate")
                     self.assertFalse(card["assignments"])
                     self.assertFalse(card["owner_assignments"])
+
+    def test_worker_prohibition_keeps_explicit_implementation_with_owner_and_preserves_review(self):
+        for text in ("Fix a typo in the README without delegating.",
+                     "Fix a typo in README. Do not delegate.",
+                     "Implement the change without using a worker.",
+                     "Refactor the filter without launching a new agent.",
+                     "No sub-agents. Update both components.",
+                     "Please don't use any other agents. Fix the tests.",
+                     "Do it yourself. Implement the formatter.",
+                     "Implement the formatter without delegation.",
+                     "Update the formatter without delegating to anyone."):
+            for slots in (0, 3):
+                with self.subTest(text=text, slots=slots):
+                    session = dict(SESSION, launches=slots)
+                    for proposed in (PACKETS, []):
+                        result = route(RouteFacts(text, True, True, 2, "normal"), proposed, session)
+                        self.assertEqual(result["execution"]["path"], "direct")
+                        self.assertFalse(result["assignments"])
+                        self.assertEqual(result["owner_assignments"], [p["id"] for p in proposed])
+                    critical = route(RouteFacts(text, True, True, 2, "high"), PACKETS, session)
+                    self.assertEqual(critical["execution"]["path"], "blocked")
+                    self.assertFalse(critical["assignments"])
+                    self.assertTrue(critical["verification"]["independent_review_required"])
+        for text in ("Do not delegate. Plan a change.", "No agents. Do not edit. Fix the typo.",
+                     "Fix the typo without delegating. Check whether both jobs can run in parallel."):
+            self.assertEqual(route(RouteFacts(text, True, True, 1, "normal"),
+                                   PACKETS)["execution"]["path"], "investigate")
 
     def test_parallel_implementation_requests_and_local_budget_copy_keep_their_intent(self):
         for text in (

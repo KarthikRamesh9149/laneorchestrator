@@ -305,12 +305,19 @@ def capacity_question(objective: str) -> bool:
     return False
 
 
-_PLAN_REQUEST = re.compile(r"^(?:(?:can|could|would) you )?(?:please )?plan(?:\s|$)")
-_WORKERS = r"(?:workers?|(?:sub[ -]?)?agents?|specialists?)"
+_PLAN_REQUEST = re.compile(_REQUEST + r"plan(?:\s|$)")
+_WORKERS = (r"(?:(?:any|new|more|other|additional|a|an|the|another|extra|separate|outside|"
+            r"parallel|independent|specialist|read[ -]only) ){0,4}"
+            r"(?:workers?|(?:sub[ -]?)?agents?|specialists?)")
 _NO_LAUNCH = re.compile(
-    _REQUEST + r"(?:(?:do not|don['’]t|never) (?:delegate|(?:launch|start|spawn|use|reserve) "
-    r"(?:(?:any|new|more|additional|a|the) ){0,3}" + _WORKERS + r")|no (?:delegation|" + _WORKERS + r"))\b"
-    r"|\bwithout (?:delegating|(?:launching|starting|spawning|reserving|using) (?:any )?" + _WORKERS + r")\b")
+    _REQUEST + r"(?:(?:do not|don['’]t|never) (?:delegate|(?:dispatch|launch|start|spawn|use|reserve|"
+    r"assign|call|involve|invoke|run) " + _WORKERS + r")|no (?:delegation|" + _WORKERS + r")"
+    r"|do (?:it|this) yourself|work (?:alone|solo))\b"
+    r"|\bwithout (?:delegating|delegation|(?:dispatching|launching|starting|spawning|reserving|using|assigning|calling|"
+    r"involving|invoking|running) " + _WORKERS + r")\b")
+_EDIT_REQUEST = re.compile(
+    _REQUEST + r"(?:add|adjust|apply|build|change|correct|create|delete|edit|fix|implement|modify|move|"
+    r"patch|refactor|remove|rename|replace|repair|update|write)\b")
 
 
 # Anchor requests for a plan to their own clause. An edit to the plan, a
@@ -334,13 +341,14 @@ def _request_text(objective: str) -> str:
     return _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)).strip())
 
 
-def _owner_only(visible: str) -> bool:
-    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible) or _NO_LAUNCH.search(visible))
+def _plan_only(visible: str) -> bool:
+    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.search(visible))
 
 
-def owner_assessment(objective: str) -> bool:
-    """A plan or launch prohibition precludes even a read-only reservation."""
-    return _owner_only(_request_text(objective))
+def worker_prohibited(objective: str) -> bool:
+    """Veto delegation independently of permission to edit."""
+    visible = _request_text(objective)
+    return bool(_plan_only(visible) or _NO_LAUNCH.search(visible))
 
 
 def workflow_scope_uncertain(objective: str) -> bool:
@@ -353,7 +361,7 @@ def workflow_scope_uncertain(objective: str) -> bool:
         return True
     # A standalone trailing qualifier applies to the task. A narrower
     # clause like "without editing the schema" may allow other files.
-    if _owner_only(visible):
+    if _plan_only(visible) or (_NO_LAUNCH.search(visible) and not _EDIT_REQUEST.search(visible)):
         return True
     # A time limit or following instruction does not lift a no-edit order.
     # Keep place-specific exclusions ("files in services/") local.
