@@ -151,6 +151,15 @@ class PluginManifestTests(unittest.TestCase):
         self.assertIn("An Astra implementer cannot approve its own work", skill)
         self.assertIn("Ordinary use does not create project metadata directories", skill)
 
+    def test_helper_path_is_relative_to_the_active_skill_and_git_is_optional(self) -> None:
+        base = ROOT / "skills/laneorchestrator"
+        skill = (base / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("`<skill>` is the installed directory containing this SKILL.md", skill)
+        self.assertIn("only inside a Git worktree", skill)
+        self.assertIn("compare file bytes", skill)
+        self.assertEqual(skill.count('"<skill>/scripts/orchestrate.py"'), 2)
+        self.assertTrue((base / "scripts/orchestrate.py").is_file())
+
     def test_readme_uses_only_the_supported_marketplace_and_token_flow(self) -> None:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(README_COMMANDS[0], readme)
