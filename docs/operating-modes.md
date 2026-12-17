@@ -55,12 +55,16 @@ current scope, has the context and can run all the checks without extra
 setup. Omit it for requested delegation or when any of that is uncertain.
 An omitted or false flag leaves routing unchanged.
 
-Economy first validates the proposed worker. If the core executor would use
-the same model and effort, the owner can keep the edit and its checks.
-An authorised change to either setting still goes to the worker. Named
-specialists, explicit overrides, read-only work, required reviews and
-two-packet decisions follow their existing rules. The flag grants no
-permissions. See the [one-file example](routing-v3.md#keep-a-single-edit-with-the-owner).
+Economy first validates the proposed worker. The owner can keep the edit
+when the default executor would use the same model and effort. Naming an
+`agent` in the packet, even the default executor, rules out this shortcut.
+“Fix the worker timeout” can stay with the owner. “Have a separate agent
+fix the timeout” keeps the handoff subject to normal launch checks.
+
+An authorised change to either setting still goes to the worker. Explicit
+overrides, read-only work, required reviews and two-packet decisions follow
+their existing rules. The flag grants no permissions.
+See the [one-file example](routing-v3.md#keep-a-single-edit-with-the-owner).
 
 ## Try it offline
 

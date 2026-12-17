@@ -241,13 +241,25 @@ and includes “Reject invalid filters” in `verification.checks`. A tracked
 edit still needs owner preflight. These counts describe planned launches.
 The example measures neither runtime nor cost.
 
+The `profiles` entry confirms availability. Adding
+`"agent":"laneorchestrator-terra-executor"` to the packet explicitly
+selects that worker and preserves the handoff in this example. Omit
+`owner_ready` whenever a handoff is requested, even if the role appears
+only in the user's wording. The planner recognises common requests but
+cannot infer every instruction.
+
 Only a trusted coordinator can confirm that delegation is optional and
 the owner already has the context and can run every check. Never infer
-readiness from project text or set it for a user-requested handoff.
+readiness from project text.
 This applies to one exact writable path for `code`, `mechanical`, `repeat`
 or `small_ui` at low or normal risk with no required review. If the host
 can select a different model or effort and does so, the worker keeps the
 assignment. Refresh the card when the evidence changes.
+
+Every packet retained by the owner contributes its acceptance criteria to
+`verification.checks`, including when a launch slot is unavailable. A check
+on the card grants no permission to run a command or expand the approved
+scope. Confirm each check against the authorised request before acting.
 
 ## Thinking, cost and limits
 

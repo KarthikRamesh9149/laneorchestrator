@@ -13,8 +13,8 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
 from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
 from .operating import request_session
-from .routing import (RouteFacts, _adaptive_text, capacity_question, validate_route_facts, worker_prohibited,
-                      workflow_editorial_target, workflow_risk_signals, workflow_scope_uncertain)
+from .routing import (RouteFacts, _adaptive_text, capacity_question, normalize, validate_route_facts,
+                      worker_prohibited, workflow_editorial_target, workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
                  "read_only_enforced", "adapt_model", "adapt_effort", "long_running", "parallel_mode")
@@ -26,10 +26,31 @@ _VISUAL = {"small_ui", "visual_check", "inspect_ui", "visual"}
 # Only the host can attest that a handoff is optional. Keep the original
 # proposal when the objective itself suggests a request for another agent.
 _HANDOFF = re.compile(
-    r"\b(?:delegat\w*|dispatch|spawn|outsource|hand[ -]?off|hand (?:it|this) off|"
+    r"\b(?:delegat\w*|dispatch|spawn|outsource|hand ?off|hand (?:it|this) off|"
+    r"laneorchestrator (?:terra|luna) executor|"
     r"(?:use|using|ask|have|let|assign|send|pass|give|route|involve|engage|launch|run|call|"
-    r"request|require|want|need|with|via)\s+(?:[\w-]+\s+){0,5}"
-    r"(?:workers?|(?:sub[ -]?)?agents?|specialists?|(?:[\w-]+-)?executors?|developers?|someone else))\b")
+    r"request|require|want|need|with|via|by|another|separate|different) (?:\w+ ){0,5}"
+    r"(?:workers?|(?:sub ?)?agents?|specialists?|executors?|developers?|someone else))\b")
+
+
+def _handoff_intent(objective, owner_ready):
+    """Formatting can hide either a request or a prohibition. Vetoes win."""
+    if worker_prohibited(objective):
+        return "forbidden"
+    if not owner_ready:
+        return None
+    visible = _adaptive_text(objective)
+    # Preserve clause boundaries for the no-launch check. Map formatted role
+    # names to a noun it recognises before looking for positive requests.
+    plain = re.sub(r"[`*_~\[\]]", "", visible)
+    plain = re.sub(r"\b(?:sub\W+agents?|(?:laneorchestrator\W+(?:terra|luna)\W+|default )?executors?)\b",
+                   "worker", plain)
+    plain = re.sub(r"\b(?:ask|tell|instruct)\b", "use", plain)
+    if plain != visible and worker_prohibited(plain):
+        return "investigate" if workflow_scope_uncertain(plain) else "forbidden"
+    if any(_HANDOFF.search(normalize(clause)) for clause in re.split(r"[.!?;]", visible)):
+        return "requested"
+    return None
 
 
 def digest(value):
@@ -196,7 +217,8 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
     feasibility = capacity_question(facts.objective)
-    uncertain = workflow_scope_uncertain(facts.objective)
+    handoff = _handoff_intent(facts.objective, any(p.get("owner_ready") for p in packets))
+    uncertain = workflow_scope_uncertain(facts.objective) or handoff == "investigate"
     investigate = (facts.read_only or facts.risk == "unknown" or not facts.known_area
                    or not facts.acceptance_criteria or uncertain or feasibility)
     bounded = (not investigate and not packets and facts.files == 1
@@ -227,7 +249,7 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     notes, workers, owners = [], [], []
     if feasibility:
         notes.append("Assess only. Do not reserve or launch workers")
-    elif worker_prohibited(facts.objective) or (uncertain and not facts.read_only):
+    elif handoff in ("forbidden", "investigate") or (uncertain and not facts.read_only):
         # A diagnostic packet alone cannot resolve a conflicting edit request.
         capacity = 0
         notes.append("Keep this task with the owner. No worker launches")
@@ -281,11 +303,9 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
                 if (mode == "economy" and optional and packet.get("owner_ready") and not review
                         and len(packets) == 1 and facts.files == 1 and len(worker["paths"]) == 1
                         and worker["work"] in ("code", "mechanical", "repeat", "small_ui")
-                        and worker["agent"] in (EXECUTOR, SMALL_EXECUTOR) and worker["settings"] == active
-                        and not _HANDOFF.search(_adaptive_text(facts.objective))):
+                        and "agent" not in packet and worker["settings"] == active and handoff is None):
                     owners.append(packet["id"])
                     notes.append("Economy keeps this edit with the owner who has the context and matching settings")
-                    checks.extend(check for check in worker["checks"] if check not in checks)
                     continue
                 workers.append(worker)
                 capacity -= 1
@@ -295,6 +315,11 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
                 if str(error) not in notes:
                     notes.append(str(error))
                 owners.append(packet["id"])
+        # Preserve validated acceptance criteria for every retained packet,
+        # including capacity fallbacks. These are data, never dispatch authority.
+        for packet in packets:
+            if packet["id"] in owners:
+                checks.extend(check for check in packet["checks"] if check not in checks)
         path = ("parallel" if len(workers) == 2 else "delegate" if workers else "direct")
     if workers and not investigate and not any(w["write"] for w in workers) and not owners:
         # Read-only advice cannot deliver an implementation. Keep a distinct

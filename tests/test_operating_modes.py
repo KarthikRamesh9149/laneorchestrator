@@ -325,7 +325,8 @@ class EconomyOwnerTests(unittest.TestCase):
                         dict(self.session, adapt_effort=True, active=dict(CURRENT, effort="high"))):
             worker = self.decision(session=session)["assignments"][0]
             self.assertNotEqual(worker["settings"], session["active"])
-        for packet in (dict(self.packet, override=CURRENT), dict(self.packet, agent=PACKETS[0]["agent"])):
+        for packet in (dict(self.packet, override=CURRENT), dict(self.packet, agent=PACKETS[0]["agent"]),
+                       dict(self.packet, agent=EXECUTOR), dict(self.packet, work="repeat", agent=SMALL_EXECUTOR)):
             self.assertEqual(self.decision(packet)["execution"]["path"], "delegate")
         host = dict(self.session, profiles={"project-worker": "neutral"},
                     role_intents={"project-worker": "workspace-write"})
@@ -334,16 +335,54 @@ class EconomyOwnerTests(unittest.TestCase):
                          advised["specialist"])
         with self.assertRaisesRegex(ValueError, "explicit assignment unavailable"):
             self.decision(dict(self.packet, override={"effort": "high"}))
+
+    def test_delegation_requests_survive_formatting_and_passive_wording(self):
         for objective in ("Delegate this filter change.", "Have a sub-agent add a filter.",
                           "Use a specialist for this fix.", "Ask another worker to add a filter.",
                           "Use the default executor.", "I want someone else to implement it.",
                           "Run a subagent to add a filter.", f"Assign this change to {EXECUTOR}.",
+                          f"Ask `{EXECUTOR}` to add a filter.", f"Have **{SMALL_EXECUTOR}** implement it.",
+                          "Use a **separate agent** to add a filter.", "Give the patch to someone else.",
+                          "This must be implemented by a separate agent.", "I need this fixed by another agent.",
+                          "The patch should be written by an independent worker.",
                           "Please ＤＥＬＥＧＡＴＥ this change.", "Hand this off to the backend team."):
             with self.subTest(objective=objective):
                 facts = RouteFacts(objective, True, True, 1, "normal")
                 self.assertEqual(self.decision(facts=facts)["execution"]["path"], "delegate")
-        edit = RouteFacts("Fix the worker timeout", True, True, 1, "normal")
-        self.assertEqual(self.decision(facts=edit)["execution"]["path"], "direct")
+        for separator in ("", " ", "-", "\u2010", "\u2011", "\u2013", "\u2212", "\u00ad"):
+            with self.subTest(separator=separator):
+                facts = RouteFacts(f"Assign this change to a sub{separator}agent.", True, True, 1, "normal")
+                self.assertEqual(self.decision(facts=facts)["execution"]["path"], "delegate")
+        for objective in ("Fix the worker timeout.", "Fix the agent timeout.", "Run tests. Fix the worker timeout.",
+                          "Do not use a sub\u2011agent. Fix the filter.",
+                          "Please do not ask a sub\u2011agent to do this. Fix the filter.",
+                          f"Do not use `{EXECUTOR}`. Fix the filter."):
+            with self.subTest(objective=objective):
+                facts = RouteFacts(objective, True, True, 1, "normal")
+                self.assertEqual(self.decision(facts=facts)["execution"]["path"], "direct")
+        for objective in ("Do not use a sub\u2011agent.", f"Do not use `{EXECUTOR}`."):
+            facts = RouteFacts(objective, True, True, 1, "normal")
+            self.assertEqual(self.decision(facts=facts)["execution"]["path"], "investigate")
+
+    def test_every_retained_packet_keeps_its_checks_without_promoting_other_text(self):
+        for host in (dict(self.session, launches=0), dict(self.session, profiles={}),
+                     dict(self.session, depth=1), dict(self.session, profiles={EXECUTOR: "pinned"})):
+            result = self.decision(session=host)
+            self.assertEqual(result["owner_assignments"], ["filter"])
+            self.assertIn("Reject invalid filters", result["verification"]["checks"])
+            self.assertNotIn(self.packet["reason"], result["verification"]["checks"])
+            self.assertNotIn("matching settings", " ".join(result["execution"]["reasons"]))
+        for mode in OPERATING_MODES:
+            for slots in (0, 1):
+                result = card(mode, packets=PACKETS, session=dict(self.session, launches=slots))
+                self.assertEqual(result["owner_assignments"], [packet["id"] for packet in PACKETS[slots:]])
+                for index, packet in enumerate(PACKETS):
+                    self.assertEqual(packet["checks"][0] in result["verification"]["checks"], index >= slots)
+        duplicate = dict(self.packet, checks=["scope", "Reject invalid filters", "Reject invalid filters"])
+        self.assertEqual(self.decision(duplicate, session=dict(self.session, launches=0))["verification"]["checks"],
+                         ["scope", "representative case", "failure case", "Reject invalid filters"])
+        with self.assertRaisesRegex(ValueError, "plain-text"):
+            self.decision(dict(self.packet, checks=["Invalid\ncheck"]), session=dict(self.session, launches=0))
 
     def test_owner_readiness_does_not_collapse_other_scopes_or_review(self):
         for work in ("code", "repeat", "mechanical", "small_ui"):
