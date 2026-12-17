@@ -57,7 +57,15 @@ Input must be UTF-8 text up to 1 MiB. The view stops at 6,000 characters
 with a truncation marker. Characters unavailable in the terminal encoding
 appear as backslash escapes. Source can appear in your terminal and session logs.
 
-The planner never receives source from this option. A blocked decision skips
+For an existing Python function or method, substitute `--focus-symbol render_human`
+for `--focus render_human` in the example. This shows nearby lines, initial
+imports and the matching indented blocks within the same display budget.
+Repeated calls to the function do not expand the view. If no definition is found,
+the helper falls back to a literal search. This is a navigation aid based on
+indentation. Check for missing decorators, multiline strings, other definitions
+and caller contracts when they affect the change.
+
+The planner never receives source from either option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.
 JSON and full cards reject `--focus`. Omit it for already loaded context.
 

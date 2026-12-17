@@ -209,6 +209,51 @@ class CLIV3Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 excerpts(bad, b"hello")
 
+    def test_symbol_view_shows_definition_context_without_expanding_every_use(self):
+        from laneorchestrator.focus import excerpts
+        source = ("from lib import Model\nclass Service:\n"
+                  "    @staticmethod\n    async def compute(x):\n"
+                  + "        x += 1\n" * 23 + "        return x\n\n"
+                  + "    def unrelated(self):\n        return 88\n"
+                  + ("\nresult = compute(1)\n" * 70)).encode()
+        view = excerpts("compute", source, symbol=True)
+        self.assertIn("1: from lib import Model", view)
+        self.assertIn("2: class Service:", view)
+        self.assertIn("3:     @staticmethod", view)
+        self.assertIn("4:     async def compute(x):", view)
+        self.assertIn("28:         return x", view)
+        self.assertNotIn("return 88", view)
+        self.assertLess(len(view), 1100)
+        self.assertNotIn("unrelated", view)
+        self.assertIn("truncated", excerpts("run", b"def run():\n" + b"    abc()\n" * 2000, symbol=True))
+        self.assertIn("truncated", excerpts("run", b"def run():\n    " + b"x" * 12000, symbol=True))
+
+    def test_symbol_fallback_and_safe_rendering(self):
+        from laneorchestrator.focus import excerpts
+        for term, data in (("run", b"const run = value => value + 1;\n"),
+                           ("run", b"void run(void) {\n    log();\n}\n"), ("absent", b"def run(): pass")):
+            self.assertEqual(excerpts(term, data, symbol=True), excerpts(term, data))
+        view = excerpts("run", "def run_all(): return 42\ndef run():\n    # é\x1b[4m\u202e\n    pass\n".encode(),
+                        encoding="ascii", symbol=True)
+        self.assertIn(r"\xe9\x1b[4m\u202e", view)
+        self.assertNotIn("\x1b", view)
+        for name in ("", "*", "one,two", "run()", "x"*81, "run\n"):
+            with self.assertRaises(ValueError):
+                excerpts(name, b"pass", symbol=True)
+
+    def test_symbol_view_respects_the_same_boundaries_as_literal_focus(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        def run(*args):
+            return subprocess.run([sys.executable, "-IB", str(script), *self.scope[2:], "Fix formatter",
+                                   "--focus-symbol", "render", *args], input=b"def render():\n    return 42",
+                                  cwd=self.home, capture_output=True, timeout=10)
+        self.assertIn(b"2:     return 42", run("--brief").stdout)
+        refused = run("--brief", "--require-independent-review")
+        self.assertTrue(refused.stdout.startswith(b"v3 blocked"))
+        self.assertNotIn(b"return 42", refused.stdout)
+        for args in ((), ("--brief", "--json"), ("--brief", "--focus", "render")):
+            self.assertEqual(run(*args).returncode, 2)
+
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
         self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")

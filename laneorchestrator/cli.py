@@ -170,8 +170,11 @@ def build_parser() -> argparse.ArgumentParser:
     versions.add_argument("--v3", action="store_true", help="Use the skill's default schema-3 assignment routing")
     orchestrate.add_argument("--brief", action="store_true",
                              help="Summarise a v3 owner decision without discovery or dispatch inputs")
-    orchestrate.add_argument("--focus", metavar="TERMS",
-                             help="Show source around comma-separated literals from stdin with human --brief")
+    focus = orchestrate.add_mutually_exclusive_group()
+    focus.add_argument("--focus", metavar="TERMS",
+                       help="Show source around comma-separated literals from stdin with human --brief")
+    focus.add_argument("--focus-symbol", metavar="NAME",
+                       help="Prefer a Python definition and its context in source supplied on stdin")
     orchestrate.add_argument("--host-models")
     orchestrate.add_argument("--session")
     orchestrate.add_argument("--mode", choices=OPERATING_MODES, help="priority for this v3 task only")
@@ -436,8 +439,10 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise DomainError("INVALID_ARGUMENTS", "--objective must not exceed {0} characters".format(MAX_QUERY_CHARS))
     _home, state, agents = _runtime_paths()
     config = load_config(state)
-    if args.focus is not None and (not args.brief or getattr(args, "json", False)):
-        raise ValueError("--focus requires human --brief output")
+    symbol = args.focus_symbol is not None
+    selector = args.focus_symbol if symbol else args.focus
+    if selector is not None and (not args.brief or getattr(args, "json", False)):
+        raise ValueError(("--focus-symbol" if symbol else "--focus") + " requires human --brief output")
     if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
                        or args.assignments is not None or args.context or args.agents_root):
         raise ValueError("--brief requires --v3 with scope facts only")
@@ -455,9 +460,9 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
             if args.brief:
                 summary = owner_summary(facts, config, mode=args.mode, user_preference=args.user_preference)
                 data = {"summary": summary}
-                if args.focus is not None and summary["path"] in ("direct", "investigate"):
+                if selector is not None and summary["path"] in ("direct", "investigate"):
                     from .focus import source_view
-                    data["excerpts"] = source_view(args.focus)
+                    data["excerpts"] = source_view(selector, symbol=symbol)
                 return command_result("orchestrate", data=data)
             session, models = _host_inputs(args)
             packets = _read_json(args.assignments) if args.assignments else []

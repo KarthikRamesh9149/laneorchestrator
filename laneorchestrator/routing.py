@@ -252,8 +252,11 @@ def workflow_scope_uncertain(objective: str) -> bool:
     # clause like "without editing the schema" may allow other files.
     boundary = r"(?=\s*(?:$|[.!?,;:\n]))"
     global_target = r"(?:anything|(?:(?:any|the)[ \t]+)?(?:files?|code|repo|repository))"
+    # A time limit or following instruction does not lift a no-edit order.
+    # Keep place-specific exclusions ("files in services/") local.
+    continuation = r"(?=[ \t]+(?:for now|yet|until|and|then|before|unless)\b)"
     if re.search(r"(?:\bwithout[ \t]+(?:editing|(?:editing|changing|modifying)[ \t]+" + global_target +
-                 r")|\(read[ -]only\))" + boundary, visible):
+                 r")|\(read[ -]only\))(?:" + boundary + "|" + continuation + ")", visible):
         return True
     # Require clause boundaries for an instruction. A label, a file attribute
     # or a scoped exclusion such as "without editing the toolbar" can be local.

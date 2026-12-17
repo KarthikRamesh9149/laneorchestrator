@@ -317,6 +317,12 @@ class ContextTests(unittest.TestCase):
             "Trace the failure without   editing   the files.",
             "Explain the API without modifying any file.",
             "Check delivery without changing code.",
+            "Review the guide without editing any files and report back.",
+            "Review the guide without editing files for now.",
+            "Review the guide without editing any files until I approve.",
+            "Assess setup without modifying the repository yet.",
+            "Check the examples without changing code then summarise.",
+            "Check the examples without changing code unless I approve.",
         )
         self.assertEqual(card("auto")["execution"]["path"], "delegate")
         for text in checks:
