@@ -250,15 +250,18 @@ def workflow_scope_uncertain(objective: str) -> bool:
         return True
     # A standalone trailing qualifier applies to the task. A narrower
     # clause like "without editing the schema" may allow other files.
-    if re.search(r"(?:\bwithout (?:editing|(?:changing|modifying) (?:any )?files)|"
-                 r"\(read[ -]only\))\s*(?:$|[.!?,;:])", visible):
+    boundary = r"(?=\s*(?:$|[.!?,;:\n]))"
+    if re.search(r"(?:\bwithout (?:editing|(?:changing|modifying) (?:files|any files|anything))|"
+                 r"\(read[ -]only\))" + boundary, visible):
         return True
-    # An imperative at a clause boundary is different from a quoted UI label
-    # or an object such as "edit the plan only".
+    # Require clause boundaries for an instruction. A label, a file attribute
+    # or a scoped exclusion such as "without editing the toolbar" can be local.
     return bool(re.search(
-        r"(?:^|[.!?,;:\n]|\b(?:but|and)\b)\s*(?:please\s+)?(?:no edits|do not edit|don['’]t edit|"
-        r"do not change any files|without editing|do not modify files|read[ -]only investigation|"
-        r"review only(?=\s*(?:$|[.!?,;:]))|investigate only|plan only|do not implement|don['’]t implement)\b", visible))
+        r"(?:^|[.!?,;:\n]|\b(?:but|and)\b)\s*(?:please\s+)?(?:"
+        r"no (?:edits|writes|file changes)|without editing|"
+        r"(?:do not|don['’]t) (?:edit|implement|write to disk|(?:change|modify) (?:files|any files|anything))|"
+        r"read[ -]only investigation|(?:read[ -]only|review only|inspect only)" + boundary +
+        r"|investigate only|plan only)\b", visible))
 
 
 def has_editorial_target(objective: str) -> bool:

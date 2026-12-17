@@ -310,6 +310,16 @@ class ContextTests(unittest.TestCase):
                              "blocked", objective)
 
     def test_missing_target_or_contradiction_is_read_only(self):
+        for text in ("Do not modify any files. Inspect the filter implementation.",
+                     "Read-only: investigate the sort order.", "Don’t change any files. Explain main.py.",
+                     "Inspect only. Patch the filter.", "Investigate the error, no file changes.",
+                     "Read only, check the billing logic", "Review the code without modifying anything.",
+                     "Do not write to disk. Update the team on the problem.",
+                     "Please don't change files", "No writes. Describe a fix."):
+            with self.subTest(text=text):
+                result = card("auto", facts=RouteFacts(text, True, True, 1, "normal"))
+                self.assertEqual(result["execution"]["path"], "investigate")
+                self.assertFalse(result["assignments"])
         for text in ("Inspect the filter without editing", "Review only. Check the filter",
                      "Review the parser (read-only)", "Explain the failure without changing files",
                      "Fix it", "Do whatever is needed", "No edits. Patch the schema.",
