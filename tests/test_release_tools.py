@@ -43,6 +43,7 @@ from scripts.verify_release import (
     _check_content,
     _validate_name,
     _zip_entry_count,
+    _zip_members,
     _tar_members,
     main as verify_main,
     verify_release,
@@ -338,6 +339,15 @@ class ReleaseToolTests(unittest.TestCase):
         child_output = result.stdout + result.stderr
         self.assertIn("test_fresh_trusted_archive_extracts_and_runs_the_complete_validator", child_output)
         self.assertIn("skipped", child_output)
+
+    def test_zip_central_directory_count_must_match_the_actual_records(self) -> None:
+        archive = build_release(self.root, self.output_one).zip_path.read_bytes()
+        self.assertEqual(archive[-22:-18], b"PK\x05\x06")
+        count = int.from_bytes(archive[-12:-10], "little")
+        for wrong in (0, count - 1, count + 1):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ReleaseVerificationError, "entry count"):
+                adjusted = archive[:-14] + wrong.to_bytes(2, "little") * 2 + archive[-10:]
+                _zip_members(adjusted, "laneorchestrator-0.6.3")
 
     def test_zip_preflight_and_cli_errors_are_bounded_and_structured(self) -> None:
         # A nonempty table cannot fit in a zero-byte central directory.
