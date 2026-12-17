@@ -79,7 +79,7 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 ## Measured results
 
-On [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Almost all the difference came from cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
+On [eight fresh maintenance tasks](reports/v0.6.0/validation-n.md) with GPT-6.3 Astra High, **both workflows passed all eight functional and workflow checks**. LaneOrchestrator used 25.14% fewer reported tokens and 8.07% less total process time. Of the 91,381 fewer tokens, 91,331 were cached input. Estimated standard credits fell 5.35%, with savings on four tasks. Actual charges were unavailable.
 
 In an [earlier eight-task comparison with a coordinator and a worker](reports/v0.6.0/economy-i.md), both passed all eight. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated credits, 0.25% more tokens and 7.5% less time. On [six earlier single-owner edits](reports/v0.6.0/direct-i.md), estimated credits rose 24.5%. [Compare all the interactive runs](reports/v0.6.0/interactive.md).
 

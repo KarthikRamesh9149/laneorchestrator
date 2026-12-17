@@ -130,8 +130,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertTrue(all(name.startswith("laneorchestrator-") for name in names))
 
     def test_dispatch_requires_host_evidence_and_independent_review(self):
-        dispatch = (ROOT / "skills/laneorchestrator/references/dispatch.md").read_text()
-        skill = (ROOT / "skills/laneorchestrator/SKILL.md").read_text()
+        dispatch = (ROOT / "skills/laneorchestrator/references/dispatch.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills/laneorchestrator/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("never an agent's self-description", dispatch)
         self.assertIn("A launch error requires reassessment", dispatch)
         self.assertIn("fresh independent reviewer", skill)
