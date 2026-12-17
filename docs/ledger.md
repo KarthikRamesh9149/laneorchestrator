@@ -70,12 +70,17 @@ can be required with zero calls held.
 - `available` subtracts recorded spend, reservations and remaining holds.
   A null balance means no cap unless the resource appears in `capped`, in
   which case usage evidence is incomplete. A negative balance is a shortfall.
+  An `_over_budget` warning remains visible even if the final total is unknown.
 - `final` uses complete exclusive measurements only. Cached input and reasoning
   are breakdowns. Never add them to the total. `counted_output_tokens` includes
   separately reported reasoning when required by the host.
 - `issues` counts warnings. After an interruption, mismatch or missing counter,
   use the [full report](#read-the-task-report) to find the exact launch to
   reconcile. The short view omits identifiers and per-agent records.
+
+If the first policy was refused, the short view reports that no policy was
+admitted. Use full status to inspect the failed setup. A hold with zero calls
+does not prove a check passed.
 
 This snapshot grants no permission and reserves nothing. The host still
 checks ownership, isolation and current limits at selection. For a hypothetical

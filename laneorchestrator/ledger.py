@@ -391,6 +391,8 @@ def _accounting(snapshot, holds, now):
 
 def status_summary(status):
     """Project a single status read. Free slots are arithmetic, never admission."""
+    if not status["policy_admitted"]:
+        raise ValueError("task has no admitted policy")
     report = status["accounting"]
     task = report["task"]
     limits = status["limits"]
@@ -400,13 +402,12 @@ def status_summary(status):
     issues = Counter(issue for attempt in report["attempts"].values() for issue in attempt["issues"])
     issues.update(report["hold_blockers"])
     issues.update(key + "_shortfall" for key in report["shortfall"])
+    issues.update(key + "_over_budget" for key in report["over_budget"])
     deadline = report["deadline_remaining_ms"]
     if deadline is not None and deadline <= 0:
         issues["deadline"] = 1
     if checks:
         issues["check_active"] = checks
-    if not status["policy_admitted"]:
-        issues["no_admitted_policy"] = 1
     counters = task["counters"]
     inputs, cached = counters["input_tokens"], counters["cached_input_tokens"]
     tokens = task["final"]["tokens"]

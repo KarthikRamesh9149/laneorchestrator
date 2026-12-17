@@ -122,7 +122,7 @@ def _usage_summary(data) -> str:
 
     state = "closed" if data["closed"] else "open"
     available = data["available"]
-    holds = [f"{key} ({'1 call' if value['calls'] else 'local'})"
+    holds = [f"{key} ({'1 call' if value['calls'] else '0 calls held'})"
              for key, value in data["remaining_holds"].items()]
     remaining = [amount(key, value) if key == "calls" or key in data["capped"] else f"{key} uncapped"
                  for key, value in available.items()]

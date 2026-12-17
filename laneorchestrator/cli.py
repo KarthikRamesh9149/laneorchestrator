@@ -712,7 +712,7 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
 
 def handle_usage(args: argparse.Namespace) -> CommandResult:
     from .usage import assess_usage, estimate_usage, forecast
-    if args.brief and (args.operation != "status" or args.request or args.card):
+    if args.brief and (args.operation != "status" or args.request is not None or args.card is not None):
         raise ValueError("--brief requires usage status --task ID without a request or card")
     if args.operation:
         if any(x is not None for x in (args.ledger, args.packet, args.max_calls, args.max_retries, args.max_tokens)):

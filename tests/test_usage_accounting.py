@@ -146,6 +146,34 @@ class TaskAccountingTests(unittest.TestCase):
                     self.assertEqual(main(["usage", op, "--task", "task", "--brief"]), 2)
         self.assertFalse(self.root.exists())
 
+    def test_brief_rejects_unadmitted_defaults_and_extra_options(self):
+        self.root = self.root.parent / "laneorchestrator"
+        first = self.op("init", limits=dict(max_calls=0), holds=dict(review=dict(calls=1)))
+        self.assertFalse(first["allowed"])
+        self.assertFalse(self.op("status")["policy_admitted"])
+        self.assertEqual(self.summary(code=2), {})
+        text = self.summary(as_json=False, code=2)
+        self.assertIn("no admitted policy", text)
+        self.assertNotIn("slots", text)
+        self.assertTrue(self.op("init", holds=dict(review=dict(calls=0)))["allowed"])
+        for flag in ("--request", "--card"):
+            with self.subTest(flag=flag):
+                self.assertEqual(self.summary(flag, "", code=2), {})
+        self.assertIn("review (0 calls held)", self.summary(as_json=False))
+        self.assertIn("review_outstanding", self.op("finish", complete=True,
+                                                  verification_complete=True)["stop_reasons"])
+
+    def test_brief_keeps_known_overrun_when_final_cost_is_unknown(self):
+        self.root = self.root.parent / "laneorchestrator"
+        self.reserve("one", limits=dict(max_tokens=10), estimate=dict(tokens=5))
+        self.op("settle", launch_id="one", status="completed", usage=dict(input_tokens=12))
+        brief = self.summary()
+        self.assertIsNone(brief["final"]["tokens"])
+        self.assertIsNone(brief["available"]["tokens"])
+        self.assertIn("tokens_over_budget", brief["issues"])
+        self.assertIn("tokens_usage_unknown", brief["issues"])
+        self.assertIn("tokens_over_budget", self.summary(as_json=False))
+
     def test_failed_held_verification_is_superseded_by_a_renamed_retry_only(self):
         session = dict(SESSION, task="task")
         card = plan(FACTS, session, MODELS, [], CFG)
