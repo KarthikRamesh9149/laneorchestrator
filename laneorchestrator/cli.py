@@ -127,6 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     usage = _subparser(commands, "usage")
     usage.add_argument("operation", nargs="?", choices=("init", "reserve", "settle", "reconcile", "status",
                                                        "outcome", "finish", "estimate", "forecast"))
+    usage.add_argument("--brief", action="store_true",
+                       help="Summarise an existing task with usage status, without individual launch details")
     usage.add_argument("--task")
     usage.add_argument("--request")
     usage.add_argument("--card")
@@ -710,6 +712,8 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
 
 def handle_usage(args: argparse.Namespace) -> CommandResult:
     from .usage import assess_usage, estimate_usage, forecast
+    if args.brief and (args.operation != "status" or args.request is not None or args.card is not None):
+        raise ValueError("--brief requires usage status --task ID without a request or card")
     if args.operation:
         if any(x is not None for x in (args.ledger, args.packet, args.max_calls, args.max_retries, args.max_tokens)):
             raise ValueError("use request limits for ledger operations")
@@ -731,7 +735,11 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
         if args.operation == "outcome":
             from .dispatch import outcome
             return command_result("usage", data=outcome(state, args.task, _read_card(args.card), request))
-        return _admission_result("usage", operate(state, args.task, args.operation, request))
+        result = operate(state, args.task, args.operation, request)
+        if args.brief:
+            from .ledger import status_summary
+            return command_result("usage", data=status_summary(result))
+        return _admission_result("usage", result)
     if args.task or args.request or args.card or not args.ledger or not args.packet:
         raise ValueError("usage requires --ledger and --packet or an operation")
     result = assess_usage(_read_json(args.ledger, 512 * 1024), args.packet,

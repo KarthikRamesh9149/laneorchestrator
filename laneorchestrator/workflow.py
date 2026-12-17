@@ -13,7 +13,7 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
 from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
 from .operating import request_session
-from .routing import (RouteFacts, validate_route_facts, workflow_editorial_target,
+from .routing import (RouteFacts, capacity_question, validate_route_facts, worker_prohibited, workflow_editorial_target,
                       workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
@@ -186,9 +186,10 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     advice_by_packet = [_packet(packet, extra) for packet in packets]
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
+    feasibility = capacity_question(facts.objective)
     uncertain = workflow_scope_uncertain(facts.objective)
     investigate = (facts.read_only or facts.risk == "unknown" or not facts.known_area
-                   or not facts.acceptance_criteria or uncertain)
+                   or not facts.acceptance_criteria or uncertain or feasibility)
     bounded = (not investigate and not packets and facts.files == 1
                and not facts.require_review and facts.risk in ("normal", "low"))
     signals = workflow_risk_signals(facts.objective, bounded=bounded)
@@ -199,6 +200,8 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     review = critical or facts.require_review
     checks = (["evidence", "no edits"] if investigate else ["diff"] if editorial else
               ["scope", "representative case", "failure case"])
+    if feasibility:
+        checks.extend(["dependencies and holds", "confirm capacity before launch"])
     if bounded and not signals and "audit" in facts.objective.casefold().split():
         checks.append("unchanged audit history")
     if (len(packets) > 1 or facts.files > 1) and not investigate and not editorial:
@@ -213,7 +216,13 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
             or not all(session.get(k) for k in ("task", "session_id", "active"))):
         capacity = 0
     notes, workers, owners = [], [], []
-    if uncertain:
+    if feasibility:
+        notes.append("Assess only. Do not reserve or launch workers")
+    elif worker_prohibited(facts.objective) or (uncertain and not facts.read_only):
+        # A diagnostic packet alone cannot resolve a conflicting edit request.
+        capacity = 0
+        notes.append("Keep this task with the owner. No worker launches")
+    elif uncertain:
         notes.append("Clarify the target or conflicting scope before editing")
     reviewer = None
     path = "investigate" if investigate else "direct"
@@ -230,7 +239,7 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
         except ValueError as error:
             path = "blocked"
             notes.append(str(error))
-    if (investigate and len(packets) == 1 and packets[0]["work"] in READS
+    if (investigate and not feasibility and len(packets) == 1 and packets[0]["work"] in READS
             and not packets[0].get("paths") and capacity):
         try:
             workers.append(_worker(packets[0], session, models, config, critical, advice_by_packet[0]))

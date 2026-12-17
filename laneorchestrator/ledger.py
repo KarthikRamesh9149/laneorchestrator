@@ -230,9 +230,12 @@ def _measured(row):
     usage = {} if row["aggregate"] else row["usage"] or {}
     output, complete = counted_output(usage)
     tokens = None
-    if (usage.get("input_tokens") is not None or usage.get("output_tokens") is not None
-            or (usage.get("reasoning_included") is False and usage.get("reasoning_tokens") is not None)):
-        tokens = (usage.get("input_tokens") or 0) + output
+    if any(usage.get(key) is not None for key in
+           ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens")):
+        # A subset proves a minimum even if its parent is missing. counted_output
+        # already adds separate reasoning. Otherwise the two counts can overlap.
+        inputs = usage.get("input_tokens") or usage.get("cached_input_tokens") or 0
+        tokens = inputs + max(output, usage.get("reasoning_tokens") or 0)
     amounts = dict(tokens=tokens, microcredits=usage.get("microcredits"))
     known = dict(tokens=complete and usage.get("input_tokens") is not None,
                  microcredits=amounts["microcredits"] is not None)
@@ -387,6 +390,43 @@ def _accounting(snapshot, holds, now):
                            if value is not None and value < 0},
                 over_budget=[key for key in COSTS if limits["max_" + key] is not None
                              and snapshot["observed"][key] > limits["max_" + key]])
+
+
+def status_summary(status):
+    """Project a single status read. Free slots are arithmetic, never admission."""
+    if not status["policy_admitted"]:
+        raise ValueError("task has no admitted policy")
+    report = status["accounting"]
+    task = report["task"]
+    limits = status["limits"]
+    children = [row["stage"] for row in status["launches"]
+                if row["stage"] != "coordinator" and row["status"] in ACTIVE]
+    checks = sum(stage in CHECKS for stage in children)
+    issues = Counter(issue for attempt in report["attempts"].values() for issue in attempt["issues"])
+    issues.update(report["hold_blockers"])
+    issues.update(key + "_shortfall" for key in report["shortfall"])
+    issues.update(key + "_over_budget" for key in report["over_budget"])
+    deadline = report["deadline_remaining_ms"]
+    if deadline is not None and deadline <= 0:
+        issues["deadline"] = 1
+    if checks:
+        issues["check_active"] = checks
+    counters = task["counters"]
+    inputs, cached = counters["input_tokens"], counters["cached_input_tokens"]
+    tokens = task["final"]["tokens"]
+    return dict(view="task_status", closed=status["closed"], calls=status["calls"],
+                launch_limit=status["launch_limit"], active=status["active"],
+                active_children=len(children), active_checks=checks,
+                free_slots=max(0, limits["max_concurrent"] - len(children)),
+                hard_cap_required=limits["hard_cap_required"], deadline_remaining_ms=deadline,
+                capped=[k for k in COSTS if limits["max_" + k] is not None],
+                available=status["available"], remaining_holds=status["remaining_holds"],
+                retry_limit=limits["max_retries"], retries=task["retries"], statuses=task["statuses"],
+                runtime_unconfirmed=task["runtime_unconfirmed"], elapsed_ms=task["elapsed_ms"],
+                final=task["final"], cached_input_tokens=cached, reasoning_tokens=counters["reasoning_tokens"],
+                uncached_input_tokens=inputs - cached if inputs is not None and cached is not None else None,
+                counted_output_tokens=tokens - inputs if tokens is not None and inputs is not None else None,
+                issues=dict(issues))
 
 
 def _launch_reasons(data, launches, limits, holds):

@@ -2,9 +2,9 @@
 
 ## Runtime contract
 
-LaneOrchestrator v0.6.2 is a **skills-only desktop plugin**. It requires a Codex client with plugin support and a local executor. The supported interpreter range is Python 3.9-3.14 with zero runtime dependencies beyond the standard library. Use Git and the Codex CLI for the [repository marketplace install](getting-started.md).
+LaneOrchestrator v0.6.3 is a **skills-only desktop plugin**. It requires a Codex client with plugin support and a local executor. The supported interpreter range is Python 3.9-3.14 with zero runtime dependencies beyond the standard library. Use Git and the Codex CLI for the [repository marketplace install](getting-started.md).
 
-The plugin contains `$laneorchestrator` and `$laneorchestrator-setup`, local helpers and bundled profile templates. It has no hosted app, remote executor, bundled MCP service or account system. Check the [repository release](releases/v0.6.2.md) for the desktop ZIP and separate source downloads. A Git marketplace registration does not imply a public directory listing.
+The plugin contains `$laneorchestrator` and `$laneorchestrator-setup`, local helpers and bundled profile templates. It has no hosted app, remote executor, bundled MCP service or account system. Check the [repository release](releases/v0.6.3.md) for the desktop ZIP and separate source downloads. A Git marketplace registration does not imply a public directory listing.
 
 | Interface | Behaviour |
 | --- | --- |
@@ -37,5 +37,9 @@ Delegation requires a loaded, compatible role and effective host permissions. A 
 ## Test coverage
 
 The [CI workflow](../.github/workflows/ci.yml) targets Ubuntu and macOS with Python 3.9 and 3.14, plus a native Windows read-only subset at both versions. The protected check named `POSIX Python 3.9 on ubuntu-latest` uses Ubuntu 24.04 for Python 3.9 availability. The Python 3.14 job follows the latest Ubuntu image.
+
+The protected check named `POSIX Python 3.9 on macos-latest` uses the
+Intel macOS 26 image. Python 3.14 runs on the default Apple silicon image.
+Both run the same full POSIX suite.
 
 The historical `v0.2.3` commit completed that matrix successfully on 2026-08-12. Check the actual results for the exact revision you intend to install. The matrix tests local code. Client integration, model access and observed execution need separate evidence.

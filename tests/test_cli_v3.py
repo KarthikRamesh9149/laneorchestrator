@@ -100,7 +100,19 @@ class CLIV3Tests(unittest.TestCase):
                                   ("$laneorchestrator Give me a plan only for adding pagination to the list. "
                                    "Identify which files would change, what could break and how to verify it.", False),
                                   ("Do not make changes without my approval.", False),
+                                  ("Update plan(). Plan returns a list. Give me a plan before editing.", False),
+                                  ("Update plan(). Plan returns a list. Wait for my approval.", False),
+                                  ("Change payment retries. Draft a plan first.", True),
                                   ("Use $laneorchestrator to plan only how to handle payment retries.", True),
+                                  ("Use $laneorchestrator to plan a database migration and identify "
+                                   "what needs independent review.", True),
+                                  ("Use $laneorchestrator to check whether two coding tasks can run "
+                                   "in parallel within my budget.", False),
+                                  ("Given this budget, can we run both jobs in parallel?", False),
+                                  ("How many calls do I have left?", False),
+                                  ("Do not launch any workers. What is our budget?", False),
+                                  ("Use $laneorchestrator --v3 to check whether two coding tasks can run "
+                                   "in parallel within my budget.", False),
                                   ("No changes yet. Explain how to handle payment retries.", True)):
             result = self.cli(*self.scope, objective, "--files", "1", "--brief",
                               "--require-direct", status=1)["summary"]

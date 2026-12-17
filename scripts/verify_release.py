@@ -164,6 +164,10 @@ def _zip_members(content: bytes, prefix: str) -> List[Tuple[str, bytes]]:
         with zipfile.ZipFile(io.BytesIO(content), "r") as archive:
             if archive.comment:
                 raise ReleaseVerificationError("zip archive has a comment")
+            # A canonical EOCD has no comment. ZipFile trusts directory size
+            # even if the declared member count describes a shorter table.
+            if len(archive.infolist()) != int.from_bytes(content[-12:-10], "little"):
+                raise ReleaseVerificationError("zip archive entry count differs from directory")
             for info in archive.infolist():
                 if info.is_dir() or info.flag_bits & 0x1 or info.flag_bits & 0x8:
                     raise ReleaseVerificationError("zip member has unsupported flags: {0}".format(info.filename))
@@ -228,6 +232,7 @@ def _zip_entry_count(content: bytes) -> int:
     if (
         disk != 0 or directory_disk != 0 or disk_entries != total_entries
         or total_entries > MAX_MEMBERS or total_entries == 0xFFFF
+        or total_entries * 46 > directory_size  # Minimum fixed bytes per central-directory record.
         or directory_size == 0xFFFFFFFF or directory_offset == 0xFFFFFFFF
     ):
         raise ReleaseVerificationError("zip archive exceeds entry limit")

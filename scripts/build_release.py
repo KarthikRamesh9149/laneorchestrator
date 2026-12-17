@@ -57,7 +57,10 @@ RELEASE_TREES = (
     "scripts", "tests", ".github/ISSUE_TEMPLATE", ".github/workflows",
 )
 MAX_MEMBER_BYTES = 1024 * 1024
-MAX_MEMBERS = 512
+# The 0.6.2 source archive filled all 512 entries. Budget a bounded extra
+# 16 for release notes, test modules and reproducible comparison tables.
+# The runtime ZIP has its own smaller allowlist and resource limits.
+MAX_MEMBERS = 528
 # The source release includes the film and disjoint trial receipts. Keep the
 # 1 MiB per-document bound and the desktop plugin's separate allowlist.
 MAX_TOTAL_BYTES = 16 * 1024 * 1024
