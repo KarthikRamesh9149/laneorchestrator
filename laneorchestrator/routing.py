@@ -283,17 +283,21 @@ _CAPACITY_REQUEST = re.compile(
     r"(?:check|assess|determine|explain|tell (?:me|us)|find out) (?:if|whether|how many|how much) "
     r"|(?:can|could|would|should|will) (?!you\b)"
     r"|(?:do|does|did) (?:we|i|the team) have |(?:is|are) there "
-    r"|how (?:many|much) |(?:is|would) it (?:possible|safe|feasible) )")
+    r"|how (?:many|much) |(?:is|would) (?:it|a parallel run) )")
 _CAPACITY_TERM = re.compile(
-    r"\b(?:in parallel|parallelis[em]|parallelize|simultaneously|at (?:the )?same time|"
-    r"concurrently|overlap|concurrency|slots?|capacity|budget|launches|remaining credits)\b")
+    r"\b(?:in parallel|parallel run|parallelis[em]|parallelize|simultaneously|at (?:the )?same time|"
+    r"(?:run|work) together|concurrently|overlap|concurrency|slots?|capacity|budgets?|launches|"
+    r"credits|afford|enough calls|calls (?:left|available|remain(?:ing)?))\b")
 
 
 def capacity_question(objective: str) -> bool:
     """Recognise a requested assessment, without granting any permission."""
-    request = _INVOCATION.sub("", " ".join(_adaptive_text(objective).split()))
-    clause = re.split(r"[?!;]|\.(?: |$)", request, maxsplit=1)[0]
-    return bool(_CAPACITY_REQUEST.match(clause) and _CAPACITY_TERM.search(clause))
+    clauses = re.split(r"(?:[?!;]|\.(?=\s|$)|\n|,\s+(?=(?:is|are) there\b))", _adaptive_text(objective))
+    for clause in clauses:
+        request = _INVOCATION.sub("", " ".join(clause.split()))
+        if _CAPACITY_REQUEST.match(request) and _CAPACITY_TERM.search(request):
+            return True
+    return False
 
 
 _PLAN_REQUEST = re.compile(
@@ -318,11 +322,20 @@ _PLAN_ONLY = re.compile(
 )
 
 
+def _request_text(objective: str) -> str:
+    # An opening restriction can follow whitespace or a pasted skill invocation.
+    return _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)).strip())
+
+
+def plan_request(objective: str) -> bool:
+    """Keep the plan itself with the owner, including in a writable host."""
+    visible = _request_text(objective)
+    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible))
+
+
 def workflow_scope_uncertain(objective: str) -> bool:
     """Obvious missing targets and explicit read-only constraints trump write hints."""
-    # Preserve the original objective for risk analysis, cards and revalidation.
-    # A pasted skill invocation must not hide an opening restriction.
-    visible = _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)))
+    visible = _request_text(objective)
     words = normalize(visible).removeprefix("please ")
     if words in {"fix it", "fix this", "fix everything", "make it better", "do it", "do the thing",
                  "improve things", "handle it", "fix stuff", "make it work", "do whatever is needed",

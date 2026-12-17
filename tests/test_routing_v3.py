@@ -39,6 +39,13 @@ class RouteTests(unittest.TestCase):
             "How many launches are left?",
             "Check whether we can run the tests and docs in parallel",
             "Can the API and UI work overlap?",
+            "We have two workers. Can we run them in parallel?",
+            "Can we afford two more calls?",
+            "Check whether we have enough calls left.",
+            "How many credits remain?",
+            "Given the current workload, is there capacity to add a reviewer?",
+            "Please tell me if the jobs can run together.",
+            "Is a parallel run possible within the current budget?",
             "Would these tasks fit our token budget? Then implement the change.",
             "Can we safely parallelise these tasks?",
             "Ｃａｎ we run both jobs in pa\u200brallel?",
@@ -75,6 +82,20 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(result["verification"]["future_review"], later_review)
                 self.assertFalse(result["assignments"])
                 self.assertFalse(result["owner_assignments"])
+
+    def test_a_plan_is_an_owner_assessment_even_with_a_read_only_packet(self):
+        packet = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
+        for text in ("  Plan a filter change.", "Plan the migration.", "Just give me a plan.",
+                     "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
+                     "Could you please give me a plan for updating the parser?"):
+            with self.subTest(text=text):
+                decision = route(RouteFacts(text, True, True, 1, "normal"), [packet])
+                self.assertEqual(decision["execution"]["path"], "investigate")
+                self.assertFalse(decision["assignments"])
+        requested = route(RouteFacts("Diagnose intermittent failures.", True, True, 1, "normal",
+                                     read_only=True), [packet])
+        self.assertEqual(requested["execution"]["path"], "delegate")
+        self.assertFalse(requested["assignments"][0]["write"])
 
     def test_parallel_implementation_requests_and_local_budget_copy_keep_their_intent(self):
         for text in (
