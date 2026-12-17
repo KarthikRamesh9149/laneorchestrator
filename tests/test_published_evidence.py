@@ -300,3 +300,57 @@ class ProjectReceiptTests(unittest.TestCase):
                                   ("X07,NPB,2,B,AH", "X07,NPB,2,B,TM")):
             with self.subTest(field=part), self.assertRaises(ValueError):
                 project_records(text.replace(part, replacement))
+
+
+class Release063Tests(unittest.TestCase):
+    """Check the frozen paired results without reading any private evidence."""
+    root = REPORT.parent / "v0.6.3"
+
+    def test_project_grades_and_exclusive_counters(self):
+        from decimal import Decimal
+        import hashlib
+
+        studies = {
+            "installed": ("6ba62649781e346508bb699cd9a8ce3d13688c84bfd00dad7be963b091c5a366", 8,
+                          {"N": (562284, "21.660390", "288.011187"), "S": (380451, "21.409450", "270.210064"),
+                           "T": (416580, "2.31960375", "235.847620"), "L": (375497, "2.399025", "225.354828")}),
+            "editor": ("c568ba68bb1ee6fe1bf41e87a6f523300f39c4a1de33ba1934173875b1723ba9", 12,
+                       {"N": (831408, "35.442400", "447.658689"), "P": (803825, "31.172040", "442.850633"),
+                        "B": (386733, "15.39981875", "371.650647")}),
+        }
+        for study, (checksum, count, expected) in studies.items():
+            path = self.root / (study + ".csv")
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), checksum)
+            with path.open(encoding="ascii", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(Counter(r["arm"] for r in rows), {arm: count for arm in expected})
+            self.assertEqual(len(set(r["fixture_sha256"] for r in rows)), count)
+            self.assertEqual(len(set((r["project"], r["arm"]) for r in rows)), len(rows))
+            for arm, (total, costs, seconds) in expected.items():
+                amounts = [0, Decimal(0), Decimal(0)]
+                for row in (r for r in rows if r["arm"] == arm):
+                    for flag in ("issued", "functional", "strict", "usage_final"):
+                        self.assertEqual(row[flag], "true" if study == "installed" else "1")
+                    self.assertEqual(row["runtime"], "unknown")
+                    model = row.get("model") or row["accepted_model"]
+                    self.assertIn(model, ("gpt-6.3-astra", "gpt-6.1-terra"))
+                    inputs, cached, outputs = (int(row[k]) for k in (
+                        "input_tokens", "cached_input_tokens", "output_tokens"))
+                    self.assertTrue(0 <= cached <= inputs and 0 <= int(row["reasoning_tokens"]) <= outputs)
+                    self.assertEqual(inputs + outputs, int(row["total_tokens"]))
+                    base = 200 if model == "gpt-6.3-astra" else 25
+                    credits = Decimal((20 * (inputs - cached) + cached + 100 * outputs) * base) / 20_000_000
+                    self.assertEqual(credits, Decimal(row.get("estimated_credits") or row["standard_credits"]))
+                    amounts[0] += inputs + outputs
+                    amounts[1] += credits
+                    amounts[2] += Decimal(row["process_seconds"])
+                self.assertEqual(amounts, [total, Decimal(costs), Decimal(seconds)])
+
+    def test_public_controller_comparison_replays_in_an_isolated_interpreter(self):
+        import subprocess
+        import sys
+
+        result = subprocess.run([sys.executable, "-IB", str(self.root / "livecodebench" / "verify.py")],
+                                capture_output=True, text=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("188 scheduled rows", result.stdout)
