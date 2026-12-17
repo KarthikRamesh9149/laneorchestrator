@@ -8,16 +8,19 @@ Choose **Set up** in a host that supports [plugin onboarding](https://developers
 
 ## Check what is available
 
-The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](../skills/laneorchestrator-setup/scripts/onboard.py). It resolves the plugin relative to that script. You can run the helper from any project with Python's `-IB` flags and its absolute path, followed by one command below. From a trusted source checkout, append the same commands to `python3 -m laneorchestrator`. The helper also accepts `first-task` for a read-only routing example.
+The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](../skills/laneorchestrator-setup/scripts/onboard.py). It resolves the plugin relative to that script. You can run the helper from any project with Python's `-IB` flags and its absolute path, followed by one command below. The combined check and the read-only `first-task` example are helper-only commands. From a trusted source checkout, run `python3 -IB skills/laneorchestrator-setup/scripts/onboard.py check --json`. The other table entries also work after `python3 -m laneorchestrator` in the checkout.
 
 | Command | What to check |
 | --- | --- |
+| `check --json` | Run the Essential checks and first-task example together. No project inspection or profile changes. Unknown entitlements or loaded roles remain unknown. |
 | `version --json` | Compare the package and installed manifest versions. |
 | `doctor --essential --json` | Inspect Python, platform, package and state without probing the CLI or requiring global profiles. |
 | `doctor --json` | For legacy control installations, also check the Codex CLI and installed control profiles. |
 | `status --essential --json` | Check configuration and existing controls. A fresh install or recorded uninstall can have no control profiles. Investigate broken receipts, partial installs and unsafe paths before activation. |
 | `activate status --project "<absolute-project>" --json` | Inspect the proposed destination, current, legacy and conflicting IDs, available groups and recommended IDs. |
 | `policy --host-models "<trusted-catalogue-file>" --json` | Check only capabilities supplied by the host. Leave unknown settings unverified if no catalogue is available. |
+
+For Essential, start with `check --json`. A successful result covers this local installation. Read the reported warnings, unknowns and conflict counts before deciding on any optional activation. A legacy server declaration or model pin merits inspection. Use the individual commands above for details or a failed check.
 
 If a shared project fails the recommendation check, use `activate status --json` without `--project` for an independent inventory. Keep existing project permissions. Resolve home or profile errors separately before making changes.
 
