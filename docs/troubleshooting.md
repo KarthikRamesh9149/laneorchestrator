@@ -8,7 +8,7 @@ Invoke `$laneorchestrator-setup` directly. Check that the plugin is installed an
 
 ## I installed it but do not see v3
 
-The v0.6.3 coding skill uses routing v3 by default. For a direct integration, pass `orchestrate --v3` to request a schema-3 assignment card. The outer CLI envelope remains schema 1. Unversioned `orchestrate` returns a schema-2 scope card.
+The v0.6.4 coding skill uses routing v3 by default. For a direct integration, pass `orchestrate --v3` to request a schema-3 assignment card. The outer CLI envelope remains schema 1. Unversioned `orchestrate` returns a schema-2 scope card.
 
 Check `version --json` in the installed plugin root. The historical `v0.3.0` tag predates v3. Follow [upgrading](upgrading.md) and open a fresh task to reload the skills.
 

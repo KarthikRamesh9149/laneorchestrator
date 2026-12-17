@@ -4,6 +4,7 @@
 
 | Source | What to expect |
 | --- | --- |
+| [v0.6.4](releases/v0.6.4.md) | Keep one prepared owner, reconcile a lost connection and check review independence |
 | [v0.6.3](releases/v0.6.3.md) | Check capacity without launching workers and inspect an existing budget with `usage status --brief` |
 | [v0.6.2](releases/v0.6.2.md) | The router keeps work read-only when you ask for a plan only or defer changes |
 | [v0.6.1](releases/v0.6.1.md) | Clearer guidance for describing the actual task and an optional client example in the source archive |
@@ -19,11 +20,24 @@ Check the [release list](https://github.com/KarthikRamesh9149/laneorchestrator/r
 For a fresh installation of the verified tag, register the repository marketplace in the Codex home you use with your desktop client.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.3
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.4
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
 Open a new task and run `$laneorchestrator-setup` to check the install. [Essential](onboarding.md) leaves existing profiles and preferences in place. To use a development checkout, see [the local installation steps](getting-started.md#install-from-a-local-checkout).
+
+## Moving a host integration to v0.6.4
+
+Existing installed skills and profiles need no new settings. Existing ledgers
+continue to track recorded launches. To include coordinator turns, start a
+new task with [coordinator tracking](ledger.md#include-the-coordinator).
+An old receipt lacks the turn fingerprint needed for automatic reconnect.
+Reconcile open work with the original host.
+
+Editor clients using the earlier source example must now
+[bind the approved request and workspace](host-adapter.md#send-approved-sources-with-one-worker)
+at reservation. Without that approval, keep source in the original workspace
+and use ordinary scoped discovery.
 
 ## Switch an existing installation
 

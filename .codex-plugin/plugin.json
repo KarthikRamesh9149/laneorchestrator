@@ -1,6 +1,6 @@
 {
   "name": "laneorchestrator",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Plan coding tasks, decide when a specialist would help and reserve time for verification and independent review.",
   "author": {
     "name": "Karthik Ramesh",
