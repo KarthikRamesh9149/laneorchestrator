@@ -17,12 +17,14 @@ Use these instructions once. No extra planning, setup or guide reads.
 python3 -IB "<skill>/scripts/orchestrate.py" --brief --objective 'goal including risks' --known-area --acceptance-criteria --files 1 --risk-assessment normal --focus 'symbol,caller' < file
 ```
 
-Omit `--focus` for sensitive, large or loaded files. Read missing context as needed. Omit uncertain facts. Unknown scope means investigate first. Use `--read-only-task` for assessment. Only edit on `direct` with confirmed scope, permissions and verification capacity. Honour blocks and errors. Reassess changed facts.
+Choose one source view. Omit `--focus` and redirection for sensitive, large or already loaded files, or if reading the file another way. Read missing context as needed. Omit uncertain facts. Unknown scope means investigate first. Use `--read-only-task` for assessment. Only edit on `direct` with confirmed scope, permissions and verification capacity. Honour blocks and errors. Reassess changed facts.
 
 2. Apply one minimal complete patch.
 3. Batch `git diff --check`, scoped Git diff and the shortest sufficient tests covering requirements, boundaries and failures. Use existing tools. Avoid reconstructing diffs or duplicating checks. Expand for failures, risk and required gates. Summarise result, evidence and limitations briefly.
 
 ## Delegation, tracked budgets or consequential work
+
+The coordinator routes once. After reservation, give each worker its task and `worker_brief`. Do not ask children to invoke LaneOrchestrator again. Keep integration and review with the coordinator.
 
 Follow [policy](references/routing-policy.md) and [dispatch](references/dispatch.md). Use the full [v3 card](../../docs/routing-v3.md), one [ledger](../../docs/ledger.md) and card-bound `select`. Preserve refusals, limits and review holds. Delegate only for distinct value. Inherit settings unless explicitly unlocked. For consequential work or required review, set `--require-independent-review` and reserve a fresh independent reviewer before editing. An Astra implementer cannot approve its own work. Verify the integrated diff.
 

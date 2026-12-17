@@ -10,6 +10,21 @@ from .workflow import digest, revalidate
 _DIFF = re.compile(r"[0-9a-f]{64}")
 
 
+def _worker_brief(row, verification):
+    """Project one reserved worker's scope. Keep routing and review with the owner."""
+    guidance = (
+        "Already routed. Do not reroute or delegate. Batch scoped reads. "
+        "Patch once, then batch the diff and concise boundary and failure checks. "
+        "Expand where required. Return blockers on new risks or scope changes."
+        if row["write"] else
+        "Already routed. Read only. Do not reroute or delegate. Batch scoped reads. "
+        "Report evidence and gaps. Return blockers on new risks or scope changes."
+    )
+    return dict(paths=list(row["paths"]), checks=list(row["checks"]), write=row["write"],
+                independent_review_required=verification["independent_review_required"],
+                future_review=verification["future_review"], guidance=guidance)
+
+
 def checked_card(payload, task):
     if isinstance(payload, dict) and payload.get("command") == "orchestrate" and payload.get("ok") is True:
         data = payload.get("data")
@@ -70,10 +85,13 @@ def admit(root, task, card, assignment, request, session, models, config):
     if not result["allowed"]:
         return dict(result, status="blocked", runtime_observed=False)
     selected = dict(model=settings["model"], reasoning_effort=settings["effort"], reason=row["reason"])
-    return dict(schema_version=3, status="reserved_for_dispatch", runtime_observed=False,
-                allowed=True, launch_id=payload["launch_id"], assignment=row,
-                available=result["available"], remaining_holds=result["remaining_holds"],
-                spawn_settings=dict(spawn_settings(selected), agent_type=row["agent"]))
+    launch = dict(schema_version=3, status="reserved_for_dispatch", runtime_observed=False,
+                  allowed=True, launch_id=payload["launch_id"], assignment=row,
+                  available=result["available"], remaining_holds=result["remaining_holds"],
+                  spawn_settings=dict(spawn_settings(selected), agent_type=row["agent"]))
+    if row["stage"] == "worker":
+        launch["worker_brief"] = _worker_brief(row, card["verification"])
+    return launch
 
 
 def outcome(root, task, payload, proof):

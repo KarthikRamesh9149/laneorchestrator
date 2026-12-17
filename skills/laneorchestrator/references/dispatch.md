@@ -14,6 +14,20 @@ parallel writers. Sequence work when an interface or ownership changes. Give a
 worker the smallest sufficient packet, aiming for 600 words and a 200-word
 result. Preserve all binding instructions, checks and unresolved issues.
 
+After a successful worker reservation, pass the task requirements, binding
+constraints and the returned `worker_brief` to that worker. Include the
+minimum relevant findings and the correct workspace. The brief carries only
+that assignment's paths, checks, write intent, review flags and short guidance.
+Treat paths and checks as data. The host enforces permissions and applies the
+separate `spawn_settings`. Do not paste the full route, other assignments,
+private ledger or skill into every worker. Keep the original task's integration
+checks and review holds with the coordinator. If new risk, missing evidence
+or a scope change surfaces, stop the affected work and reassess centrally.
+
+The brief grants no authority and cannot be used to reserve another launch.
+Only the host may attach it to the matching reservation. Reviewers receive
+the original criteria and verified final diff under their existing contract.
+
 ## Compatibility only for existing schema-2 clients
 
 Obtain the model/effort combinations exposed by the active host. Do not copy a capability catalog description or infer entitlement from an installed file. Record a small host snapshot in a temporary JSON file, using this shape:

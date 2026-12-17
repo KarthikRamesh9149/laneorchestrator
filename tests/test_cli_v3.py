@@ -200,14 +200,38 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(data["spawn_settings"]["model"], "gpt-6.2-sol")
         self.assertEqual(data["spawn_settings"]["reasoning_effort"], "medium")
         self.assertEqual(data["spawn_settings"]["agent_type"], PACKETS[0]["agent"])
+        handoff = data["worker_brief"]
+        self.assertEqual(handoff["paths"], PACKETS[0]["paths"])
+        self.assertEqual(handoff["checks"], PACKETS[0]["checks"])
+        self.assertNotIn("integration", handoff["checks"])
+        self.assertNotIn("src/form.ts", json.dumps(handoff))
+        self.assertNotIn("Apply filters", json.dumps(handoff))
+        self.assertIn("Return blockers", handoff["guidance"])
+        self.assertLess(len(handoff["guidance"]), 320)
+        self.assertFalse(handoff["independent_review_required"])
         self.assertFalse(data["runtime_observed"])
         retry = self.cli(*common, "--request", request, status=1)
         self.assertNotIn("spawn_settings", retry)
+        self.assertNotIn("worker_brief", retry)
         self.assertIn("duplicate_launch", retry["stop_reasons"])
         self.cli(*common, "--request", request, "--user-override", status=2)
         self.save("session", dict(SESSION, session_id="other"))
         self.cli(*common, "--request", request, status=2)
         self.assertEqual(self.cli("usage", "status", "--task", "sample")["calls"], 1)
+
+    def test_reserved_investigation_never_gets_edit_instructions(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[], checks=["trace access rules"])
+        plan = self.cli(*self.scope, "Explain access rules", "--read-only-task", *self.host,
+                        "--assignments", self.save("inspection", [packet]))
+        card = self.save("read-card", plan["route_card"])
+        launch = self.cli("select", "--card", card, "--assignment", "api", *self.host,
+                          "--task", "sample", "--request", self.save("read", dict(launch_id="read")))
+        brief = launch["worker_brief"]
+        self.assertTrue(brief["future_review"])
+        self.assertFalse(brief["write"])
+        self.assertEqual(brief["paths"], [])
+        self.assertIn("Read only", brief["guidance"])
+        self.assertNotIn("Patch", brief["guidance"])
 
     def test_review_needs_a_reserved_slot_and_verified_final_diff(self):
         card = self.save("card", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
@@ -222,8 +246,10 @@ class CLIV3Tests(unittest.TestCase):
         init = select("owner", {"holds": {"review": {"calls": 1}}, "limits": {"max_calls": 1}})
         self.assertTrue(init["allowed"])
         self.assertNotIn("spawn_settings", init)
+        self.assertNotIn("worker_brief", init)
         select("review", dict(launch_id="r"), 2)
-        select("review", dict(launch_id="r", diff_id="f"*64, verification_complete=True))
+        review = select("review", dict(launch_id="r", diff_id="f"*64, verification_complete=True))
+        self.assertNotIn("worker_brief", review)
         self.cli("usage", "settle", "--task", "sample",
                  "--request", self.save("settle", dict(launch_id="r", status="completed")))
         proof = dict(diff_id="f"*64, checks_passed=True, scope_ok=True, blockers=False,

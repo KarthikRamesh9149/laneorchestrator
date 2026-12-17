@@ -58,6 +58,17 @@ The planner never receives source from this option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.
 JSON and full cards reject `--focus`. Omit it for already loaded context.
 
+## Route once for each assignment
+
+For delegated work, a successful card-bound worker reservation returns
+`worker_brief` alongside `spawn_settings`. Send the worker its task and
+constraints, the brief and the relevant evidence. The worker checks local
+instructions and runs the scoped verification. It reports blockers instead of
+starting another router. The coordinator retains responsibility for full
+verification, usage settlement and any required independent review.
+The brief contains no model choices or permission grants. A rejected launch,
+an owner preflight and a reviewer reservation return no worker brief.
+
 ## Which model and effort?
 
 Use the table for **new assignments** when the host permits changes to both settings. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
