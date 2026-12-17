@@ -249,7 +249,10 @@ accepted and observed settings and pause dependent work.
 Inspect `data.stop_reasons`, `available`, `observed`, `reserved`, `remaining_holds`,
 `unknown` and `counter_coverage` for admission details. The original `observed`
 and `totals` fields are numeric subtotals and can be zero when evidence is
-missing. Use `accounting.task.final` for complete measurements. Check `launches`
+missing. A cached input or reasoning count on its own establishes a lower
+bound. The ledger flags a proven overrun even when the full total is unknown.
+It adds reasoning to output only when the host reports them separately.
+Use `accounting.task.final` for complete measurements. Check `launches`
 for original assignments, settings and local receipt timestamps in milliseconds.
 A completed launch alone does not establish acceptance or independent review.
 

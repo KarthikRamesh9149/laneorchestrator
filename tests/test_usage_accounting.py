@@ -174,6 +174,28 @@ class TaskAccountingTests(unittest.TestCase):
         self.assertIn("tokens_usage_unknown", brief["issues"])
         self.assertIn("tokens_over_budget", self.summary(as_json=False))
 
+    def test_partial_subsets_bound_overruns_without_double_counting_or_inventing_totals(self):
+        directory = self.root.parent
+        for index, (counters, minimum) in enumerate((
+            (dict(cached_input_tokens=12), 12),
+            (dict(reasoning_tokens=12), 12),
+            (dict(cached_input_tokens=4, output_tokens=6, reasoning_tokens=5, reasoning_included=None), 10),
+            (dict(input_tokens=5, cached_input_tokens=4, output_tokens=3,
+                  reasoning_tokens=8, reasoning_included=None), 13),
+            (dict(output_tokens=6, reasoning_tokens=5, reasoning_included=False), 11),
+        )):
+            with self.subTest(counters=counters):
+                self.root = directory / str(index) / "laneorchestrator"
+                self.root.parent.mkdir(mode=0o700)
+                self.reserve("one", limits=dict(max_tokens=10), estimate=dict(tokens=5))
+                self.op("settle", launch_id="one", status="completed", usage=counters)
+                summary = self.summary()
+                self.assertEqual(self.op("status")["observed"]["tokens"], minimum)
+                self.assertEqual("tokens_over_budget" in summary["issues"], minimum > 10)
+                self.assertIn("tokens_usage_unknown", summary["issues"])
+                self.assertIsNone(summary["final"]["tokens"])
+                self.assertIsNone(summary["available"]["tokens"])
+
     def test_failed_held_verification_is_superseded_by_a_renamed_retry_only(self):
         session = dict(SESSION, task="task")
         card = plan(FACTS, session, MODELS, [], CFG)

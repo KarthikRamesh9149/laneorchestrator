@@ -230,9 +230,12 @@ def _measured(row):
     usage = {} if row["aggregate"] else row["usage"] or {}
     output, complete = counted_output(usage)
     tokens = None
-    if (usage.get("input_tokens") is not None or usage.get("output_tokens") is not None
-            or (usage.get("reasoning_included") is False and usage.get("reasoning_tokens") is not None)):
-        tokens = (usage.get("input_tokens") or 0) + output
+    if any(usage.get(key) is not None for key in
+           ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens")):
+        # A subset proves a minimum even if its parent is missing. counted_output
+        # already adds separate reasoning. Otherwise the two counts can overlap.
+        inputs = usage.get("input_tokens") or usage.get("cached_input_tokens") or 0
+        tokens = inputs + max(output, usage.get("reasoning_tokens") or 0)
     amounts = dict(tokens=tokens, microcredits=usage.get("microcredits"))
     known = dict(tokens=complete and usage.get("input_tokens") is not None,
                  microcredits=amounts["microcredits"] is not None)
