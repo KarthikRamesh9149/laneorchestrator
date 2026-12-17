@@ -81,13 +81,33 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
         workers = [a for a in card["assignments"] if a["stage"] == "worker"]
         route = dict(scope=scope, parallel=card["execution"]["path"] == "parallel",
                      requires_owner=_requires_owner(card, workers),
+                     active=card["execution"]["active"], card_id=card["card_id"],
+                     host_fingerprint=card["host_fingerprint"],
                      workers=[_assignment_digest(card, a) for a in workers])
         request = dict(request, launch_limit=session.get("launches", 0))
+        provider = session.get("provider") or card["capabilities"]["provider"]
+        if "source_approval" in request:
+            approval = request.pop("source_approval")
+            if (not isinstance(approval, str) or not _DIFF.fullmatch(approval)
+                    or not session.get("session_id") or not provider or needs_review
+                    or card["execution"]["investigation_only"]):
+                raise ValueError("approved source requires a confirmed workspace, provider and ordinary edit")
+            route["source_binding"] = digest([scope, session["session_id"], provider, approval])
         if assignment == "owner":
             if session.get("writable") is not True or card["execution"]["investigation_only"]:
                 raise ValueError("owner edits require confirmed write authority")
-            result = operate(root, task, "init", dict(request, review_required=needs_review),
-                             owner_scope=scope, _route=route)
+            owner = request.get("owner_thread_digest")
+            if "source_binding" in route and not owner:
+                raise ValueError("approved owner input requires a task-scoped owner thread digest")
+            if "owner_thread_digest" in request and (
+                    not isinstance(owner, str) or not _DIFF.fullmatch(owner)):
+                raise ValueError("expected a task-scoped owner thread digest")
+            fields = {key: value for key, value in request.items() if key != "owner_thread_digest"}
+            result = operate(root, task, "init", dict(fields, review_required=needs_review),
+                             owner_scope=scope, owner_thread_digest=owner, _route=route)
+            if result["allowed"] and result["limits"]["require_coordinator"]:
+                if session.get("session_id") and provider:
+                    result["owner_binding"] = digest([scope, session["session_id"], provider])
             return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
     except ValueError:
         if assignment == "owner":
@@ -116,6 +136,8 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
                   spawn_settings=dict(spawn_settings(selected), agent_type=row["agent"]))
     if row["stage"] == "worker":
         launch["worker_brief"] = _worker_brief(row, card["verification"])
+        if "source_binding" in route:
+            launch["source_binding"] = route["source_binding"]
     return launch
 
 
@@ -161,7 +183,7 @@ def outcome(root, task, payload, proof):
         # A later worker restores the review hold. Do not report an earlier
         # pass against pending, failed or changed implementation work.
         if (review and row and row["stage"] == "review" and row["status"] == "completed"
-                and "review" not in report["remaining_holds"]
+                and not row.get("review_identity_issue") and "review" not in report["remaining_holds"]
                 and all(matches(a) and latest[a["id"]]["status"] == "completed" for a in workers)
                 and row.get("verification_complete") and any(a["stage"] == "review" and matches(a) for a in assignments)
                 and review["launch_id"] == row["launch_id"] and review["independent"] is True
@@ -173,7 +195,27 @@ def outcome(root, task, payload, proof):
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
     owner_missing = _requires_owner(card, workers) and report["owner_scope"] != _owner_scope(card)
-    if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
+    recorded = report["accounting"]["task"]["final"]
+    covered = report["limits"]["require_coordinator"]
+    coordinators = [r for r in launches if r["stage"] == "coordinator"]
+    coordinator_missing = covered and not coordinators
+    gap = any(r.get("children_outstanding") for r in coordinators)
+    needs_recovery = bool(covered and coordinators and coordinators[-1].get("children_outstanding"))
+    # Numeric subtotals can be zero when nothing was measured. Only a host
+    # tracking the whole workflow from its first turn can attest a total.
+    workflow = dict(tokens=None, microcredits=None, elapsed_ms=None)
+    coordinator_conflict = covered and any(
+        r.get("card_id") == card["card_id"] and (
+            r["requested"] != card["execution"]["active"]
+            or r.get("host_fingerprint", card["host_fingerprint"]) != card["host_fingerprint"])
+        for r in coordinators)
+    pending = (owner_missing or coordinator_conflict or any(not matches(a) for a in workers)
+               or (needed and verdict in ("missing", "insufficient"))
+               or report["remaining_holds"].get("verification", {}).get("calls"))
+    if covered and coordinators and not gap and not report["active"] and not pending:
+        workflow.update(recorded, elapsed_ms=report["elapsed_ms"])
+    if (not report["policy_admitted"] or owner_missing or coordinator_missing or needs_recovery or report["active"]
+            or coordinator_conflict or capped_gap or over_budget
             or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):
         state = "blocked"
@@ -190,7 +232,10 @@ def outcome(root, task, payload, proof):
         state = "accepted"
     return dict(outcome=state, review=verdict, evidence="host_supplied", diff_id=proof["diff_id"],
                 policy_admitted=report["policy_admitted"], owner_preflight_missing=owner_missing,
-                over_budget=over_budget,
+                over_budget=over_budget, accounting_scope=report["accounting_scope"],
+                recorded_final=recorded, workflow_usage=workflow, coordinator_missing=coordinator_missing,
+                coordinator_gap=gap, coordinator_recovery_required=needs_recovery,
+                coordinator_conflict=coordinator_conflict,
                 investigation_only=investigate,
                 runtime_unconfirmed=sum(not r["observed"] or not r["observed"].get("effort") for r in launches),
                 **{k: report[k] for k in ("calls", "observed", "unknown", "counter_coverage",

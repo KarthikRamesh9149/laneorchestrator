@@ -4,6 +4,16 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-18
+
+- Keep the CLI health check reliable when another process creates a sibling directory. Check the executable and its parent chain again before launch.
+- Explain how to select the installed skills and keep read-only review instructions focused on inspection.
+- Keep a one-file Economy edit with a prepared owner when an optional worker would use the same settings. Preserve requested handoffs, checks and review holds.
+- Refuse a reviewer from a reused thread when host receipts show a conflict. Reconcile a confirmed in-flight turn after a disconnect.
+- Track coordinator usage from the first reservation on supported hosts. Missing totals and incomplete review stay visible.
+- Bundle an [opt-in source handoff](docs/host-adapter.md#keep-one-approved-file-with-the-current-owner). Integrations must bind approval to the exact request, workspace, source and provider.
+- Add [256 sanitised attempts](reports/v0.6.3/README.md) from the prior version and offline checks for their reported results.
+
 ## [0.6.3] - 2026-12-18
 
 - Keep the two planning starters read-only when a host provides write access and proposed workers. Verify both from the extracted package.

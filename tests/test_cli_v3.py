@@ -702,6 +702,43 @@ class CLIV3Tests(unittest.TestCase):
                 self.assertEqual(result["over_budget"], over)
                 self.assertEqual(result["observed"], dict(tokens=tokens, microcredits=credits))
 
+    def test_tracked_coordinator_and_fresh_review_use_one_ledger(self):
+        card = self.save("card", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
+        common = ["select", "--card", card, *self.host, "--task", "sample", "--assignment"]
+
+        def usage(command, **data):
+            return self.cli("usage", command, "--task", "sample", "--request", self.save("input", data))
+
+        usage("init", limits=dict(max_tokens=60, max_calls=2, require_coordinator=True))
+        brief = self.cli("usage", "status", "--task", "sample", "--brief")
+        self.assertEqual(brief["accounting_scope"], "coordinator_required")
+        self.assertIn("coordinator_required", brief["issues"])
+        request = dict(launch_id="lead", stage="coordinator", assignment="lead",
+                       requested=SESSION["active"], estimate=dict(tokens=30))
+        self.assertTrue(usage("reserve", **request)["allowed"])
+        self.assertTrue(self.cli(*common, "owner", "--request", self.save("hold", dict(
+            holds={"review": {"calls": 1, "tokens": 30}})))["allowed"])
+        verify = dict(launch_id="check", diff_id="a"*64, verification_complete=True, estimate=dict(tokens=30))
+        self.cli(*common, "review", "--request", self.save("review", verify))
+        for launch in ("check", "lead"):
+            usage("settle", launch_id=launch, status="completed",
+                  usage=dict(input_tokens=24, cached_input_tokens=9, output_tokens=6, reasoning_tokens=4))
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False,
+                     review=dict(launch_id="check", verdict="pass", diff_id="a"*64, independent=True))
+        result = self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                          "--request", self.save("proof", proof))
+        self.assertEqual(result["outcome"], "accepted")
+        self.assertEqual(result["calls"], 2)
+        self.assertEqual(result["accounting_scope"], "includes_coordinator")
+        self.assertEqual(result["workflow_usage"]["tokens"], 60)
+        self.assertIsNone(result["workflow_usage"]["microcredits"])
+        proof["review"]["verdict"] = "insufficient"
+        result = self.cli("usage", "outcome", "--task", "sample", "--card", card,
+                          "--request", self.save("proof", proof))
+        self.assertEqual(result["outcome"], "awaiting_review")
+        self.assertEqual(result["recorded_final"]["tokens"], 60)
+        self.assertIsNone(result["workflow_usage"]["tokens"])
+
     def test_capped_usage_must_be_known_before_outcome(self):
         card = self.save("card", self.cli(*self.scope, "Apply filters", *self.host,
                          "--assignments", self.save("packets", PACKETS[:1]))["route_card"])

@@ -14,7 +14,7 @@
 
 A typo stays with one owner. A report filter can split between API and frontend specialists. A change to payment retries needs a fresh independent review. LaneOrchestrator checks the scope, available agents and budget before proposing a handoff.
 
-[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.3](docs/releases/v0.6.3.md)
+[Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.6.4](docs/releases/v0.6.4.md)
 
 > `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
@@ -35,14 +35,14 @@ Codex inspects the project, makes authorised changes and reports which checks ra
 
 Use Codex desktop with plugin support, a local executor and Python 3.9–3.14. The commands below use Git and the Codex CLI. Already installed? [Review the specialist updates](docs/upgrading.md) for older profiles, including two that could declare MCP servers.
 
-Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.3`. Register the repository's marketplace and install the plugin.
+Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.4`. Register the repository's marketplace and install the plugin.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.3
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.4
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-Open a **new Codex task** in your project. Choose **Set up** if offered, or ask directly.
+Open a **new Codex task** in your project. Choose **Set up** if offered. In the CLI, type `$` and select the installed skill from the picker before entering the request. Some clients show the full names `$laneorchestrator:laneorchestrator-setup` and `$laneorchestrator:laneorchestrator`. The examples use short names.
 
 > `$laneorchestrator-setup Check this installation. Use Essential and leave my profiles and preferences unchanged.`
 
@@ -81,16 +81,18 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 Start with the current owner for one small change. To check whether two jobs can run together, ask for a plan. For a task already tracked by the plugin, [compact status](docs/ledger.md#check-capacity-quickly) shows remaining calls, free slots and reserved checks.
 
-**How much does the skill save?** On eight single-file JavaScript projects, all four configurations passed every external check. The table compares LaneOrchestrator v0.6.2 with native Codex at the same setting. Each project had one attempt per configuration.
+**On eight one-file edits, the skill reduced tokens at both settings.** The installed v0.6.3 skill and native Codex each passed 8/8 on their first submission at each setting. Both started without source in the prompt.
 
-| Starting setting | Reported tokens | Estimated credits | Elapsed time |
+| Same model and reasoning on both sides | Reported tokens | Estimated credits | Process time |
 | --- | ---: | ---: | ---: |
-| GPT-6.3 Astra High | 39.39% fewer | 29.15% more | 7.53% less |
-| GPT-6.1 Terra Medium | 13.37% fewer | 7.49% fewer | 15.92% less |
+| GPT-6.3 Astra High | 32.34% fewer | 1.16% fewer | 6.18% less |
+| GPT-6.1 Terra Medium | 9.86% fewer | 3.42% more | 4.45% less |
 
-Native Astra reused more cached input. At Terra Medium, the differences in tokens and credits were small enough that a repeat could reverse them. [Check the five studies and 110 attempts](reports/v0.6.2/README.md), including the planning miss, or [test cache sensitivity](docs/ledger.md#estimate-before-dispatch) with your own counts.
+Most of the Astra reduction came from cached input. The estimates and timings could move either way on a new sample. [Check the results and raw counts](reports/v0.6.3/README.md) or [estimate the effect of cache reuse](docs/ledger.md#estimate-before-dispatch).
 
-An [optional editor integration](docs/host-adapter.md#send-approved-sources-with-one-worker) gave both sides the same approved sources on a separate eight projects. Both passed 8/8. With permission to change settings for self-contained work, the client used 53.57% fewer tokens, 44.26% fewer estimated credits and 15.88% less time. The standard plugin does not send those files through this example. See the [earlier separate comparison](docs/releases/v0.6.1.md#can-a-client-balance-time-and-usage) for cases where native performed better.
+**Where the biggest gain appeared.** On 12 separate projects, an [optional editor integration](docs/host-adapter.md#send-approved-sources-with-one-worker) and native Astra High received the same approved sources. Both passed 12/12. The client used 51.89% fewer tokens, 50.60% fewer estimated credits and 16.08% less time. It also changed the model and effort on six projects. This was a trusted editor workflow. Installing the plugin alone does not enable source sharing.
+
+**Where native did as well or better.** On [47 additional LiveCodeBench exercises](reports/v0.6.3/livecodebench/README.md), native and routed Astra High both passed 47/47. The controller used 0.67% more tokens. Economy lowered estimated credits but missed a problem. These are earlier v0.6.3 results. See the [v0.6.2 comparisons](reports/v0.6.2/README.md) for other workloads and failures.
 
 For earlier builds, see [interactive runs](reports/v0.6.0/interactive.md), [prepared inputs](docs/evaluation-0.6.0.md) and the [Astra-led orchestration study](reports/2026-12-17-native-comparison.md). Earlier worker-only measurements exclude the parent conversation. Actual charges and weekly allowance savings remain unknown.
 

@@ -7,7 +7,8 @@ import threading
 import time
 import unittest
 
-from laneorchestrator.ledger import operate
+from laneorchestrator.host import HostSession
+from laneorchestrator.ledger import operate, status_summary
 from laneorchestrator.usage import estimate_microcredits, forecast
 
 SETTINGS = {"model": "gpt-6.3-astra", "effort": "high"}
@@ -18,6 +19,13 @@ LIMITS = dict(max_tokens=100, max_microcredits=20)
 def reserve(name="job", **options):
     return dict(dict(launch_id=name, assignment=name, stage="worker", requested=SETTINGS,
                      estimate=dict(tokens=70, microcredits=10)), **options)
+
+
+def receipt(launch, thread, *, task="task", fresh=True):
+    """A new connection for each receipt, with synthetic host evidence."""
+    host = HostSession("connection-" + launch, task=task)
+    host.bind(launch, thread, "turn-" + launch, SETTINGS, accepted=SETTINGS, fresh=fresh)
+    return host.settlement(launch)["host_thread"]
 
 
 @unittest.skipUnless(os.name == "posix", "POSIX private state")
@@ -58,6 +66,101 @@ class LedgerTests(unittest.TestCase):
         self.assertFalse(self.launch(review_required=True)["allowed"])
         self.assertTrue(self.launch("review", stage="review")["allowed"])
         self.assertFalse(self.run_op("init", **policy)["allowed"])
+
+    def test_receipt_is_validated_once_and_never_replaced_or_erased(self):
+        self.launch()
+        thread = receipt("job", "private-thread")
+        running = dict(launch_id="job", status="running", usage=USAGE)
+        for invalid in (None, {}, dict(thread, fresh=1), dict(thread, digest="id"), dict(thread, turn_digest="turn"),
+                        dict(thread, scope="unknown"), dict(thread, namespace="a" * 64),
+                        dict(thread, thread_id="private"), receipt("job", "private-thread", task="other")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.run_op("reconcile", **running, host_thread=invalid)
+        self.assertEqual(self.run_op("status")["observed"]["tokens"], 0)
+        self.run_op("reconcile", **running, host_thread=thread)
+        self.run_op("settle", **dict(running, status="completed"))
+        for changed in (dict(thread, fresh=False), receipt("job", "another"), receipt("job", "x", task=None)):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "cannot change host thread"):
+                self.run_op("reconcile", launch_id="job", status="completed", host_thread=changed,
+                            usage=dict(USAGE, output_tokens=15))
+        status = self.run_op("status")
+        self.assertEqual(status["observed"]["tokens"], 60)
+        self.assertEqual(status["launches"][0]["host_thread"], thread)
+        self.assertNotIn("private-thread", repr(status))
+        self.assertNotIn(b"private-thread", next((self.root / "ledgers").glob("*.sqlite3")).read_bytes())
+
+    def test_manual_history_can_gain_missing_receipts_without_changing_spend(self):
+        holds = {"review": {"calls": 1}}
+        self.launch(holds=holds)
+        self.run_op("settle", launch_id="job", status="completed", usage=USAGE)
+        self.launch("check", stage="review")
+        manual = self.run_op("settle", launch_id="check", status="completed", usage=USAGE)
+        self.assertEqual(manual["remaining_holds"], {})
+        mixed = self.run_op("reconcile", launch_id="job", status="completed", host_thread=receipt("job", "one"))
+        self.assertEqual(mixed["remaining_holds"], holds)
+        self.assertEqual(mixed["launches"][-1]["review_identity_issue"], "review_thread_missing")
+        complete = self.run_op("reconcile", launch_id="check", status="completed",
+                               host_thread=receipt("check", "two"))
+        self.assertEqual(complete["remaining_holds"], {})
+        self.assertEqual(complete["observed"], manual["observed"])
+        self.assertEqual(complete["calls"], manual["calls"])
+
+    def test_ineligible_review_preserves_charges_and_cannot_fund_an_oversized_retry(self):
+        self.launch(holds={"review": {"calls": 1, "tokens": 30}}, limits={"max_tokens": 100})
+        self.run_op("settle", launch_id="job", status="completed", usage=USAGE,
+                    host_thread=receipt("job", "shared"))
+        options = dict(stage="review", assignment="review", review_required=True, estimate={"tokens": 30})
+        self.assertTrue(self.launch("check", **options)["allowed"])
+        self.run_op("reconcile", launch_id="check", status="running", usage=dict(input_tokens=8, output_tokens=2),
+                    host_thread=receipt("check", "shared", fresh=False))
+        terminal = dict(launch_id="check", status="completed", usage=dict(input_tokens=15, output_tokens=5))
+        self.run_op("settle", **terminal)
+        with self.assertRaisesRegex(ValueError, "cannot change host thread"):
+            self.run_op("reconcile", **terminal, host_thread=receipt("check", "new"))
+        self.run_op("reconcile", **terminal)
+        self.assertIn("tokens_limit", self.launch("retry", **options)["stop_reasons"])
+        status = self.run_op("status")
+        self.assertEqual(status["accounting"]["task"]["final"]["tokens"], 80)
+        self.assertEqual(status["accounting"]["shortfall"], {"tokens": 10})
+        self.assertEqual(status["calls"], 2)
+        self.assertEqual(status["launches"][-1]["review_identity_issue"], "review_thread_reused")
+
+    def test_distinctness_includes_coordinator_and_failed_worker_before_successful_retry(self):
+        self.launch("owner", stage="coordinator", holds={"review": {"calls": 1}})
+        self.run_op("settle", launch_id="owner", status="completed", host_thread=receipt("owner", "owner"))
+        for launch, status in (("initial", "failed"), ("retry", "completed")):
+            self.assertTrue(self.launch(launch, assignment="worker")["allowed"])
+            self.run_op("settle", launch_id=launch, status=status, host_thread=receipt(launch, launch))
+        for name, thread in (("review", "initial"), ("second", "owner")):
+            review = self.launch(name, stage="review", assignment="review", review_required=True)
+            self.assertTrue(review["allowed"])
+            self.run_op("settle", launch_id=name, status="completed", usage=USAGE,
+                        host_thread=receipt(name, thread))
+            report = self.run_op("status")
+            self.assertIn("review", report["remaining_holds"])
+            self.assertIn("review_thread_reused", report["accounting"]["attempts"][name]["issues"])
+        self.assertEqual(report["observed"]["tokens"], 120)
+        self.assertEqual(status_summary(report)["issues"]["review_thread_reused"], 2)
+        self.assertIn("review_retry_limit", report["accounting"]["hold_blockers"])
+
+    def test_unknown_or_incomparable_history_and_resumed_reviews_keep_the_hold(self):
+        for worker, review, reason in (
+            ({}, receipt("check", "two"), "review_thread_history_incomplete"),
+            ({"host_thread": receipt("job", "one", task=None)}, receipt("check", "two", task=None),
+             "review_thread_scope_mismatch"),
+            ({"host_thread": receipt("job", "one")}, receipt("check", "two", fresh=False),
+             "review_thread_not_fresh"),
+        ):
+            with self.subTest(reason=reason):
+                self.root = self.root.with_name(reason)
+                self.launch(holds={"review": {"calls": 1}})
+                self.run_op("settle", launch_id="job", status="completed", **worker)
+                self.launch("check", stage="review")
+                result = self.run_op("settle", launch_id="check", status="completed", usage=USAGE,
+                                     host_thread=review)
+                self.assertIn("review", result["remaining_holds"])
+                self.assertEqual(result["launches"][-1]["review_identity_issue"], reason)
+                self.assertEqual(result["observed"]["tokens"], 60)
 
     def test_review_gate_fails_closed_and_reopens_after_failed_check(self):
         self.assertFalse(self.launch(review_required=True)["allowed"])

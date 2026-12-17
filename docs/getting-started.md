@@ -10,10 +10,10 @@ Install the two LaneOrchestrator skills, check the plugin and try one read-only 
 
 ## 2. Install the desktop plugin
 
-Check the [release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the tag and its [verification evidence](../RELEASING.md). For `v0.6.3`, run these commands in a terminal using the same Codex home as your desktop client.
+Check the [release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the tag and its [verification evidence](../RELEASING.md). For `v0.6.4`, run these commands in a terminal using the same Codex home as your desktop client.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.3
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.4
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
@@ -21,7 +21,7 @@ This registers the repository's own marketplace. The desktop package provides sk
 
 ## 3. Check the installation
 
-Open a **new Codex task** in your project. Choose **Set up** if your client offers it, or send this request.
+Open a **new Codex task** in your project. Choose **Set up** if your client offers it. In Codex CLI, type `$` or open `/skills` to select the installed skill. Pick LaneOrchestrator Setup for installation and LaneOrchestrator for coding. Use the [full installed name](troubleshooting.md#i-cannot-find-set-up-or-either-skill) if your client adds a plugin prefix to the short names below.
 
 > `$laneorchestrator-setup Check this installation. Use Essential and leave my profiles and preferences unchanged.`
 

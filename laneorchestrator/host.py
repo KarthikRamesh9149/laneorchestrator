@@ -5,7 +5,10 @@ Never treat advertised settings or a thread acknowledgement as runtime proof.
 """
 
 from copy import deepcopy
+import hashlib
+import json
 import re
+import secrets
 
 from .models import is_valid_model_id
 
@@ -19,6 +22,22 @@ def _identifier(value):
     if not isinstance(value, str) or value in (".", "..") or not _IDENTIFIER.fullmatch(value):
         raise ValueError("expected a bounded host identifier")
     return value
+
+
+def _thread_namespace(task):
+    if len(_identifier(task)) > 80:
+        raise ValueError("expected a bounded task identifier")
+    return hashlib.sha256(b"laneorchestrator.task.v1\0" + task.encode("ascii")).hexdigest()
+
+
+def _thread_digest(namespace, thread_id):
+    value = namespace + "\0" + _identifier(thread_id)
+    return hashlib.sha256(b"laneorchestrator.thread.v1\0" + value.encode("ascii")).hexdigest()
+
+
+def thread_digest(task, thread_id):
+    """Fingerprint a trusted thread for comparisons within one ledger task."""
+    return _thread_digest(_thread_namespace(task), thread_id)
 
 
 def _object(value):
@@ -206,12 +225,24 @@ def _mismatch(requested, evidence):
 class HostSession:
     """Serial event consumer for one trusted connection and one task."""
 
-    def __init__(self, session_id):
+    def __init__(self, session_id, *, task=None):
         self._session_id = _identifier(session_id)
+        self._scope = "session" if task is None else "task"
+        self._namespace = secrets.token_hex(32) if task is None else _thread_namespace(task)
         self._launches = {}
         self._owners = {}
         self._last_launch = {}
         self._totals = {}
+        self._awaiting_totals = set()
+
+    def _receipt(self, launch_id, thread_id, turn_id, requested, fresh, baseline, aggregate):
+        receipt = dict(scope=self._scope, namespace=self._namespace, fresh=fresh,
+                       digest=_thread_digest(self._namespace, thread_id))
+        if self._scope == "task":
+            binding = [receipt, launch_id, turn_id, requested, baseline, aggregate]
+            encoded = json.dumps(binding, sort_keys=True, separators=(",", ":")).encode("ascii")
+            receipt["turn_digest"] = hashlib.sha256(b"laneorchestrator.turn.v1\0" + encoded).hexdigest()
+        return receipt
 
     def bind(self, launch_id, thread_id, turn_id, requested, *, accepted=None,
              fresh=False, baseline=None, aggregate=False):
@@ -236,7 +267,46 @@ class HostSession:
         self._launches[launch_id] = dict(
             launch_id=launch_id, status="running", requested=requested, accepted=accepted,
             observed=None, mismatch=_mismatch(requested, accepted), usage=None, aggregate=aggregate,
+            host_thread=self._receipt(launch_id, thread_id, turn_id, requested, fresh,
+                                      self._totals.get(thread_id), aggregate),
         )
+
+    def resume(self, launch_id, thread_id, turn_id, requested, *, prior, baseline, confirmed):
+        """Reconnect to a host-confirmed turn using its ledger row and original pre-turn totals.
+
+        The saved usage is a floor until the host supplies a current cumulative
+        snapshot. A different turn requires a new launch and bind().
+        """
+        for key in (launch_id, thread_id, turn_id):
+            _identifier(key)
+        requested = _settings(requested)
+        before = _counters(baseline)
+        receipt = _object(_object(prior).get("host_thread"))
+        fresh, aggregate = receipt.get("fresh"), prior.get("aggregate")
+        if (confirmed is not True or self._scope != "task" or thread_id in self._last_launch
+                or prior.get("launch_id") != launch_id or prior.get("status") not in ("running", "unresolved")
+                or prior.get("requested") != requested or type(prior.get("mismatch")) is not bool
+                or type(fresh) is not bool or type(aggregate) is not bool or (fresh and any(before.values()))
+                or not {"usage", "observed", "accepted"} <= prior.keys()
+                or receipt != self._receipt(launch_id, thread_id, turn_id, requested, fresh, before, aggregate)):
+            raise ValueError("expected a confirmed matching in-flight turn and original baseline")
+        observed = _settings(prior["observed"], partial=True) if prior["observed"] is not None else None
+        usage = prior["usage"]
+        if usage is not None:
+            if set(_object(usage)) != set(_COUNTERS):
+                raise ValueError("expected complete host adapter counters")
+            _validate_counters(usage)
+            current = {k: before[k] + usage[k] for k in _COUNTERS}
+            _validate_counters(current)
+        self.bind(launch_id, thread_id, turn_id, requested, accepted=prior["accepted"],
+                  fresh=fresh, baseline=None if fresh else baseline, aggregate=aggregate)
+        launch = self._launches[launch_id]
+        launch["observed"] = observed
+        launch["mismatch"] |= prior["mismatch"] or _mismatch(requested, observed)
+        if usage is not None:
+            self._totals[thread_id] = current
+            launch["usage"] = dict(usage)
+            self._awaiting_totals.add(launch_id)
 
     def _active(self, session_id, thread_id, turn_id):
         owner = (_identifier(thread_id), _identifier(turn_id))
@@ -261,6 +331,10 @@ class HostSession:
                 previous = launch["usage"] or {}
                 launch["usage"] = {key: previous.get(key, 0) + n for key, n in delta.items()}
                 self._totals[thread_id] = current
+                # The last notification may be replayed on reconnect. A
+                # duplicate alone cannot certify that the stream is current.
+                if current != before:
+                    self._awaiting_totals.discard(launch["launch_id"])
         except ValueError:
             self._totals.pop(thread_id, None)
             launch["usage"] = None
@@ -287,6 +361,10 @@ class HostSession:
             if not isinstance(status, str) or status not in _STATUSES:
                 raise ValueError("invalid terminal turn status")
             launch["status"] = _STATUSES[status]
+            if launch["launch_id"] in self._awaiting_totals:
+                # Completion alone cannot turn pre-disconnect counters into a final charge.
+                launch["usage"] = None
+                self._awaiting_totals.discard(launch["launch_id"])
             if launch["usage"] is None:
                 self._totals.pop(thread, None)
         return self.report(launch["launch_id"])
@@ -301,4 +379,6 @@ class HostSession:
         """Return the ledger payload. Running records are for reconciliation only."""
         record = self.report(launch_id)
         del record["requested"]
+        if launch_id in self._awaiting_totals:
+            record["usage"] = None
         return record

@@ -11,6 +11,7 @@ import stat
 import time
 
 from .config import ensure_private_directory
+from .host import _thread_namespace
 from .models import is_valid_model_id
 from .security import (SecurityError, close_private_lock, create_private_file_at_locked,
                        open_owned_directory_nofollow, open_parent_directory_nofollow,
@@ -19,7 +20,7 @@ from .usage import COUNTERS, IDENTIFIER, _integer, counted_output, validate_coun
 
 
 LIMITS = dict(max_calls=8, max_concurrent=2, max_retries=1, max_tokens=None,
-              max_microcredits=None, deadline_ms=None, hard_cap_required=False)
+              max_microcredits=None, deadline_ms=None, hard_cap_required=False, require_coordinator=False)
 COSTS = ("tokens", "microcredits")
 CHECKS = ("verification", "review")
 ACTIVE = ("reserved", "running", "unresolved")
@@ -75,9 +76,9 @@ def _validate_reserve(data, init):
     for key, value in data.get("limits", {}).items():
         if LIMITS[key] is None and value is None:
             continue
-        if key == "hard_cap_required":
+        if key in ("hard_cap_required", "require_coordinator"):
             if type(value) is not bool:
-                raise ValueError("hard_cap_required must be boolean")
+                raise ValueError(key + " must be boolean")
         else:
             _integer(value, key, maximum.get(key, 10**12))
     _fields(data.get("holds", {}), optional=CHECKS)
@@ -109,8 +110,9 @@ def _validate_launch(data, common):
             raise ValueError("expected a lowercase SHA-256 digest")
 
 
-def _validate_event(data, operation):
-    _fields(data, ("launch_id", "status"), ("usage", "accepted", "observed", "aggregate", "mismatch"))
+def _validate_event(data, operation, task):
+    _fields(data, ("launch_id", "status"),
+            ("usage", "accepted", "observed", "aggregate", "mismatch", "host_thread"))
     _identifier(data["launch_id"])
     if data["status"] not in (FINAL if operation == "settle" else (*FINAL, "running", "unresolved")):
         raise ValueError("invalid event status")
@@ -121,6 +123,14 @@ def _validate_event(data, operation):
         validate_counters(data["usage"])
     if any(type(data.get(flag, False)) is not bool for flag in ("aggregate", "mismatch")):
         raise ValueError("aggregate and mismatch must be boolean")
+    if "host_thread" in data:
+        thread = data["host_thread"]
+        _fields(thread, ("scope", "namespace", "digest", "fresh"), ("turn_digest",))
+        if (thread["scope"] not in ("session", "task") or type(thread["fresh"]) is not bool
+                or any(not isinstance(thread[k], str) or not re.fullmatch("[0-9a-f]{64}", thread[k])
+                       for k in ("namespace", "digest", "turn_digest") if k in thread)
+                or (thread["scope"] == "task" and thread["namespace"] != _thread_namespace(task))):
+            raise ValueError("invalid or foreign host thread receipt")
 
 
 def _check_identity(folder, parent, name, info):
@@ -259,14 +269,44 @@ def _usage_unknown(row, known):
             or (row["usage"] is not None and not known))
 
 
-def _snapshot(launches, limits, holds, now=None):
+def _review_identity_issue(review, prior, owners):
+    """Check the entire recorded history, including failed and superseded attempts."""
+    thread = review.get("host_thread")
+    if thread is None:
+        # Legacy and fully manual clients supply their own independence attestation.
+        return "review_thread_missing" if owners or any("host_thread" in row for row in prior) else None
+    if owners:
+        if thread["scope"] != "task":
+            return "review_thread_scope_mismatch"
+        if thread["digest"] in owners:
+            return "review_thread_reused"
+    for row in prior:
+        other = row.get("host_thread")
+        if other is None:
+            return "review_thread_history_incomplete"
+        if (other["scope"], other["namespace"]) != (thread["scope"], thread["namespace"]):
+            return "review_thread_scope_mismatch"
+        if other["digest"] == thread["digest"]:
+            return "review_thread_reused"
+    return None if thread["fresh"] else "review_thread_not_fresh"
+
+
+def _snapshot(launches, limits, holds, now=None, *, owners=()):
     """Project a complete bounded task ledger from at most eight snapshots."""
     remaining = dict(holds)
     totals = dict.fromkeys(COUNTERS, 0)
     coverage = dict.fromkeys(COUNTERS, 0)
     observed, reserved, unknown = (dict.fromkeys(COSTS, 0) for _ in range(3))
     active = 0
+    reports = []
     for row in launches:
+        if row["stage"] == "review" and row["status"] == "completed":
+            issue = _review_identity_issue(row, reports, owners)
+            if issue:
+                # This is a projection. Late reconciliation can supply missing
+                # receipts, but can never change an existing thread binding.
+                row = dict(row, review_identity_issue=issue)
+        reports.append(row)
         pending = row["status"] in ACTIVE
         active += int(pending)
         if row["stage"] == "worker":
@@ -276,7 +316,7 @@ def _snapshot(launches, limits, holds, now=None):
         if not row.get("invalidated"):
             if row.get("verification_complete") and remaining.get("verification", {}).get("calls") == 0:
                 remaining.pop("verification")
-            if pending or row["status"] == "completed":
+            if pending or (row["status"] == "completed" and not row.get("review_identity_issue")):
                 remaining.pop(row["stage"], None)
         usage, amounts, known = _measured(row)
         for key in COUNTERS:
@@ -298,7 +338,7 @@ def _snapshot(launches, limits, holds, now=None):
     return dict(calls=len(launches), active=active, limits=limits, remaining_holds=remaining,
                 observed=observed, reserved=reserved, available=available, unknown=unknown,
                 totals=totals, counter_coverage=coverage, elapsed_ms=_elapsed(launches, _now() if now is None else now),
-                launches=launches)
+                launches=reports)
 
 
 def _attempt_key(row, holds):
@@ -331,6 +371,10 @@ def _attempt_report(row, attempt, now):
         issues.append("usage_gap")
     if row["mismatch"]:
         issues.append("settings_mismatch")
+    if row.get("review_identity_issue"):
+        issues.append(row["review_identity_issue"])
+    if row.get("children_outstanding"):
+        issues.append("coordinator_ended_early")
     known = _measured(row)[2]
     issues.extend(key + "_usage_unknown" for key in COSTS if _usage_unknown(row, known[key]))
     return dict(attempt=attempt, elapsed_ms=_elapsed([row], now), issues=issues,
@@ -404,6 +448,8 @@ def status_summary(status):
     checks = sum(stage in CHECKS for stage in children)
     issues = Counter(issue for attempt in report["attempts"].values() for issue in attempt["issues"])
     issues.update(report["hold_blockers"])
+    if limits["require_coordinator"] and not any(r["stage"] == "coordinator" for r in status["launches"]):
+        issues["coordinator_required"] = 1
     issues.update(key + "_shortfall" for key in report["shortfall"])
     issues.update(key + "_over_budget" for key in report["over_budget"])
     deadline = report["deadline_remaining_ms"]
@@ -415,6 +461,7 @@ def status_summary(status):
     inputs, cached = counters["input_tokens"], counters["cached_input_tokens"]
     tokens = task["final"]["tokens"]
     return dict(view="task_status", closed=status["closed"], calls=status["calls"],
+                accounting_scope=status["accounting_scope"],
                 launch_limit=status["launch_limit"], active=status["active"],
                 active_children=len(children), active_checks=checks,
                 free_slots=max(0, limits["max_concurrent"] - len(children)),
@@ -457,7 +504,7 @@ def _launch_reasons(data, launches, limits, holds):
     return reasons
 
 
-def _admit(data, launches, limits, holds):
+def _admit(data, launches, limits, holds, *, owners=(), owner=False):
     now = _now()
     reasons = []
     row = None
@@ -467,6 +514,11 @@ def _admit(data, launches, limits, holds):
         row.setdefault("estimate", {})
         row.update(status="reserved", accepted=None, observed=None, mismatch=False, usage=None,
                    final_usage=False, aggregate=False, reserved_ms=now, updated_ms=now)
+    if limits["require_coordinator"] and (row or owner) and data.get("stage") != "coordinator":
+        # The host reserves the owner turn first, then admits any children.
+        # A completed parent cannot cover subsequent unrecorded owner edits.
+        if not any(r["stage"] == "coordinator" and r["status"] in ("reserved", "running") for r in launches):
+            reasons.append("coordinator_required")
     if any(r["status"] == "unresolved" for r in launches):
         reasons.append("unresolved_launch")
     if any(r["mismatch"] for r in launches):
@@ -476,7 +528,7 @@ def _admit(data, launches, limits, holds):
     if limits["deadline_ms"] is not None and (not data.get("critical_path_ms")
                                               or now + data["critical_path_ms"] > limits["deadline_ms"]):
         reasons.append("deadline")
-    projected = _snapshot(launches + ([row] if row else []), limits, holds, now)
+    projected = _snapshot(launches + ([row] if row else []), limits, holds, now, owners=owners)
     remaining = projected["remaining_holds"]
     if data.get("stage") == "review" and "verification" in remaining:
         reasons.append("verification_outstanding")
@@ -488,7 +540,7 @@ def _admit(data, launches, limits, holds):
     if projected["available"]["calls"] < limits["max_calls"] - ceiling:
         reasons.append("call_limit")
     if data.get("stage") == "review" and data.get("review_required"):
-        prior = _snapshot(launches, limits, holds, now)["remaining_holds"]
+        prior = _snapshot(launches, limits, holds, now, owners=owners)["remaining_holds"]
         if prior.get("review", {}).get("calls") != 1:
             reasons.append("review_not_reserved")
     for key in COSTS:
@@ -510,6 +562,10 @@ def _event(row, data, operation):
     if terminal and row["status"] != data["status"]:
         raise ValueError("cannot change terminal launch status")
     result = dict(row, status=data["status"])
+    if "host_thread" in data:
+        if "host_thread" in row and row["host_thread"] != data["host_thread"]:
+            raise ValueError("cannot change host thread receipt")
+        result["host_thread"] = data["host_thread"]
     sources = set(row.get("mismatch_sources", []))
     if data.get("mismatch"):
         sources.add("host")
@@ -556,6 +612,12 @@ def _event(row, data, operation):
 
 def _finish_reasons(snapshot, request):
     reasons = []
+    if snapshot["limits"]["require_coordinator"]:
+        coordinators = [r for r in snapshot["launches"] if r["stage"] == "coordinator"]
+        if not coordinators:
+            reasons.append("coordinator_required")
+        elif coordinators[-1].get("children_outstanding"):
+            reasons.append("coordinator_ended_early")
     if snapshot["active"]:
         reasons.append("active_launch")
     if any(row["mismatch"] for row in snapshot["launches"]):
@@ -571,6 +633,7 @@ def _finish_reasons(snapshot, request):
 
 def _clear_owner_scope(db, saved):
     if not saved.get("closed") and saved.pop("owner_scope", None) is not None:
+        saved.pop("owner_source", None)
         db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
 
 
@@ -594,6 +657,8 @@ def _route_reasons(row, launches, policy, route):
     bound_owner = policy.get("owner_scope")
     if scope is not None:
         row["route_scope"] = scope
+        if route.get("source_binding"):
+            row["source_binding"] = route["source_binding"]
     if row["stage"] == "worker":
         if bound_owner and bound_owner != scope:
             return ["owner_scope_conflict"]
@@ -627,24 +692,31 @@ def _route_reasons(row, launches, policy, route):
     return []
 
 
-def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None, _route=None) -> dict:
+def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None,
+            owner_thread_digest=None, _route=None) -> dict:
     """Check and persist a reservation or apply host evidence, in one transaction."""
     _identifier(task)
     admission = operation in ("init", "reserve")
     if owner_scope is not None and (not admission or not isinstance(owner_scope, str)
                                     or not re.fullmatch("[0-9a-f]{64}", owner_scope)):
         raise ValueError("invalid owner preflight")
+    if owner_thread_digest is not None and (
+            operation != "init" or owner_scope is None or _route is None
+            or not isinstance(owner_thread_digest, str) or not re.fullmatch("[0-9a-f]{64}", owner_thread_digest)):
+        raise ValueError("expected a task-scoped owner thread digest on owner preflight")
     if _route is not None:
-        _fields(_route, ("scope", "parallel", "workers", "requires_owner"))
+        _fields(_route, ("scope", "parallel", "workers", "requires_owner", "active",
+                         "card_id", "host_fingerprint"), ("source_binding",))
         if (not admission or type(_route["parallel"]) is not bool or type(_route["requires_owner"]) is not bool
                 or not isinstance(_route["workers"], list) or len(_route["workers"]) > 2
                 or any(not isinstance(d, str) or not re.fullmatch("[0-9a-f]{64}", d)
-                       for d in [_route["scope"], *_route["workers"]])):
+                       for d in [_route["scope"], _route["card_id"], _route["host_fingerprint"],
+                                 *_route["workers"], *([_route["source_binding"]] if "source_binding" in _route else [])])):
             raise ValueError("invalid dispatch scope")
     if admission:
         _validate_reserve(request, operation == "init")
     elif operation in ("settle", "reconcile"):
-        _validate_event(request, operation)
+        _validate_event(request, operation, task)
     elif operation == "status":
         _fields(request)
     elif operation == "finish":
@@ -659,10 +731,13 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             policy = db.execute("SELECT settings FROM policy WHERE id=1").fetchone()
             saved = json.loads(policy[0]) if policy else {}
             closed = saved.get("closed", False)
-            limits = dict(LIMITS, **request["limits"]) if "limits" in request else saved.get("limits", LIMITS)
+            owners = saved.get("owner_threads", [])
+            # Older receipts predate explicit coordinator coverage.
+            prior_limits = dict(LIMITS, **saved.get("limits", {}))
+            limits = dict(LIMITS, **request["limits"]) if "limits" in request else prior_limits
             existing = saved.get("holds", {})
             holds = request.get("holds", existing)
-            if policy and saved["limits"] != limits:
+            if policy and prior_limits != limits:
                 raise ValueError("task limits are fixed by the first reservation")
             adding_review = bool(policy and existing != holds)
             if adding_review and not (
@@ -681,17 +756,41 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                 # approval and restore holds without resetting spend or retries.
                 reopening = request.get("reopen_checks", False)
                 proposed = launches
+                # A covered coordinator is the host directing this correction.
+                # Its own reservation stays live while the children must be idle.
+                busy = any(r["status"] in ACTIVE and not (
+                    limits["require_coordinator"] and r["stage"] == "coordinator"
+                    and r["status"] != "unresolved") for r in launches)
                 if reopening:
                     completed = any(r["stage"] in CHECKS and r["status"] == "completed"
                                     and not r.get("invalidated") for r in launches)
-                    if not policy or not (holds or completed) or any(r["status"] in ACTIVE for r in launches):
+                    if not policy or not (holds or completed) or busy:
                         raise ValueError("reopening checks requires an idle task with holds or completed checks")
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
-                row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                # Keep every confirmed owner across rework and failed preflights.
+                # Refusing a proposed binding must never erase existing history.
+                proposed_owners = owners
+                if owner_thread_digest is not None and owner_thread_digest not in owners:
+                    if len(owners) >= 8:
+                        raise ValueError("owner thread history is full")
+                    proposed_owners = owners + [owner_thread_digest]
+                binding = operation == "init" and owner_scope is not None
+                row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds,
+                                     owners=proposed_owners, owner=binding)
+                coordinator = None
+                if limits["require_coordinator"] and _route:
+                    coordinator = next((r for r in proposed if r["stage"] == "coordinator"
+                                        and r["status"] in ACTIVE), None)
+                    if coordinator:
+                        if coordinator["requested"] != _route["active"]:
+                            reasons.append("coordinator_settings_conflict")
+                        if (coordinator.get("host_fingerprint", _route["host_fingerprint"]) != _route["host_fingerprint"]
+                                or (coordinator.get("card_id", _route["card_id"]) != _route["card_id"]
+                                    and coordinator.get("route_scope") != _route["scope"])):
+                            reasons.append("coordinator_scope_conflict")
                 if row is not None:
                     reasons.extend(_route_reasons(row, proposed, saved, _route))
-                binding = operation == "init" and owner_scope is not None
                 if binding:
                     # A new owner edit cannot overlap workers or checks, or spend a check
                     # that was completed against an earlier version of the work.
@@ -704,12 +803,16 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         reasons.append("reopen_checks_required")
                 if operation == "reserve" and owner_scope is not None and owner_scope != saved.get("owner_scope"):
                     reasons.append("owner_preflight_missing")
-                if adding_review and any(r["status"] in ACTIVE or r["stage"] in CHECKS for r in launches):
+                if adding_review and (busy or any(r["stage"] in CHECKS for r in launches)):
                     reasons.append("review_requires_idle_unchecked_task")
                 if (not policy and request.get("stage") == "review" and request.get("review_required")
                         and "review_not_reserved" not in reasons):
                     reasons.append("review_not_reserved")
                 if not reasons:
+                    if coordinator and coordinator.get("route_scope") != _route["scope"]:
+                        coordinator["route_scope"] = _route["scope"]
+                        db.execute("UPDATE launches SET record=? WHERE id=?",
+                                   (json.dumps(coordinator), coordinator["launch_id"]))
                     if reopening:
                         for check in proposed:
                             if check.get("invalidated"):
@@ -722,6 +825,12 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
                         if binding or adding_review:
                             saved["owner_scope"] = owner_scope
+                            saved.pop("owner_source", None)
+                            if binding and _route and _route.get("source_binding"):
+                                saved["owner_source"] = _route["source_binding"]
+                        if binding and proposed_owners:
+                            owners = proposed_owners
+                            saved["owner_threads"] = owners
                         if (binding or bind_workers) and _route and holds:
                             # A refused recheck revokes permission, not the
                             # prerequisites for spending an existing hold.
@@ -731,6 +840,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                             saved["planned_workers"] = _route["workers"]
                         db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:
+                        if limits["require_coordinator"] and row["stage"] == "coordinator":
+                            # Approval of the previous turn cannot authorise
+                            # another owner, even with identical settings.
+                            _clear_owner_scope(db, saved)
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
                 elif binding:
@@ -739,7 +852,7 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
             elif operation == "finish":
                 if not policy:
                     raise ValueError("task has no admitted policy")
-                reasons = _finish_reasons(_snapshot(launches, limits, holds), request)
+                reasons = _finish_reasons(_snapshot(launches, limits, holds, owners=owners), request)
                 if not reasons:
                     closed = True
                     if request.get("verification_complete") and holds.get("verification", {}).get("calls") == 0:
@@ -753,14 +866,28 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     raise ValueError("unknown launch")
                 row = _event(launches[index], request, operation)
                 if row != launches[index]:
+                    if (limits["require_coordinator"] and row["stage"] == "coordinator"
+                            and row["status"] in FINAL and launches[index]["status"] in ACTIVE):
+                        # Persist the real transition and spend even if the parent
+                        # died first. A later receipt must not rewrite the order.
+                        if any(r["stage"] != "coordinator" and r["status"] in ACTIVE for r in launches):
+                            row["children_outstanding"] = True
+                        if row["status"] != "completed" or row.get("children_outstanding"):
+                            _clear_owner_scope(db, saved)
                     db.execute("UPDATE launches SET record=? WHERE id=?", (json.dumps(row), row["launch_id"]))
                     launches[index] = row
             now = _now()
-            snapshot = _snapshot(launches, limits, existing if reasons else holds, now)
+            snapshot = _snapshot(launches, limits, existing if reasons else holds, now, owners=owners)
             snapshot["available"]["calls"] -= limits["max_calls"] - ceiling
             if operation in ("status", "finish"):
                 snapshot["accounting"] = _accounting(snapshot, holds, now)
+            scope = "controlled_launches"
+            if limits["require_coordinator"]:
+                scope = ("includes_coordinator" if any(r["stage"] == "coordinator" for r in launches)
+                         else "coordinator_required")
             return dict(allowed=not reasons, stop_reasons=reasons, closed=closed, launch_limit=ceiling,
+                        accounting_scope=scope,
+                        **({"owner_source": saved["owner_source"]} if saved.get("owner_source") else {}),
                         policy_admitted=bool(policy) or (admission and not reasons), owner_scope=saved.get("owner_scope"),
                         retained=not cleanup.get("remove"), **snapshot)
     except (OSError, sqlite3.Error) as error:

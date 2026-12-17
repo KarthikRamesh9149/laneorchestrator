@@ -94,7 +94,10 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator voltagent install apply --token <bound-token> --approval approve:<approval-digest> --json",
     "python3 -m laneorchestrator benchmark --json",
     "python3 -m unittest tests.test_acceptance_100 -v",
-    "python3 -m unittest tests.test_host_roles.HandoffTests",
+    "python3 -m unittest tests.test_owner_handoff tests.test_host_roles.HandoffTests",
+    'python3 -m laneorchestrator orchestrate --v3 --mode economy --objective "Add a report filter" '
+    '--known-area --acceptance-criteria --files 1 --risk-assessment normal --host-models models.json '
+    '--session session.json --assignments assignments.json --json',
     "python3 scripts/interactive_outcomes.py --projects --intervals",
     "python3 scripts/evaluate_astra.py --output /tmp/astra-contracts.json",
     "python3 scripts/healthcheck.py",
@@ -273,6 +276,29 @@ class DocumentationTests(unittest.TestCase):
                 arguments = shlex.split(command)
                 if arguments[0] == "python3":
                     arguments[0] = sys.executable
+                if "--assignments" in arguments:
+                    guide = (ROOT / "docs/routing-v3.md").read_text(encoding="utf-8")
+                    models, session, _, packets = map(json.loads, re.findall(r"```json\n(.*?)```", guide, re.DOTALL))
+                    session.update(adapt_model=False, adapt_effort=False)
+                    session["profiles"]["laneorchestrator-terra-executor"] = "neutral"
+                    for flag in ("--host-models", "--session", "--assignments"):
+                        idx = arguments.index(flag) + 1
+                        arguments[idx] = str(home / arguments[idx])
+                    for ready in (True, False):
+                        if not ready:
+                            self.assertIs(packets[0].pop("owner_ready"), True)
+                        for name, value in (("session", session), ("assignments", packets), ("models", models)):
+                            (home / (name + ".json")).write_text(json.dumps(value), encoding="utf-8")
+                        run = subprocess.run(arguments, cwd=ROOT, env=environment, capture_output=True,
+                                             text=True, timeout=15)
+                        self.assertEqual(run.returncode, 0, run.stderr or run.stdout)
+                        card = json.loads(run.stdout)["data"]["route_card"]
+                        self.assertEqual(card["execution"]["path"], "direct" if ready else "delegate")
+                        self.assertEqual(len(card["assignments"]), 0 if ready else 1)
+                        if ready:
+                            self.assertEqual(card["owner_assignments"], ["filter"])
+                            self.assertIn("Reject invalid filters", card["verification"]["checks"])
+                    continue
                 if "--focus" in arguments:
                     self.assertEqual(arguments[-2:], ["<", "laneorchestrator/diagnostics.py"])
                     result = subprocess.run(
@@ -357,9 +383,9 @@ class DocumentationTests(unittest.TestCase):
                         primary = "BP" if study == "X" else "AP"
                         self.assertEqual(data[primary]["total_tokens_change_pct"]["defined_draws"], 20000)
                     continue
-                if command == "python3 -m unittest tests.test_host_roles.HandoffTests":
+                if command == "python3 -m unittest tests.test_owner_handoff tests.test_host_roles.HandoffTests":
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("Ran 6 tests", result.stderr)
+                    self.assertIn("Ran 19 tests", result.stderr)
                     self.assertIn("OK", result.stderr)
                     continue
                 payload = json.loads(result.stdout)

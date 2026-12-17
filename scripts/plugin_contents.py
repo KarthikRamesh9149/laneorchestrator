@@ -44,7 +44,7 @@ MAX_FILES = 320
 UPSTREAM = "agents/voltagent-upstream/"
 MODULES = """
 __init__ __main__ activation adaptive assignments benchmark catalogue cli config diagnostics discovery
-dispatch doctor focus host ledger models operating orchestration plans profiles routing
+dispatch doctor focus handoff host ledger models operating orchestration plans profiles routing
 security setup usage voltagent workflow
 """.split()
 RUNTIME = {f"laneorchestrator/{module}.py" for module in MODULES}

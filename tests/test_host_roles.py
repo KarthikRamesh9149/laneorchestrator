@@ -16,7 +16,7 @@ from laneorchestrator.ledger import operate
 from laneorchestrator.operating import OPERATING_MODES
 from laneorchestrator.voltagent import PackError, render_pack
 from laneorchestrator.workflow import digest, plan, revalidate
-from scripts.source_handoff import Grant, Source, prepare_input, source_frame, worker_input
+from scripts.source_handoff import Grant, Source, approval_digest, prepare_input, source_frame, worker_input
 from tests.test_host import model
 from tests.test_routing_v3 import BACK, CFG, FACTS, FRONT, MODELS, PACKETS, REVIEW, RISK, SESSION
 
@@ -336,12 +336,14 @@ class HandoffTests(unittest.TestCase):
         models = normalise_catalogue(dict(modelProvider='openai', data=names, nextCursor=None))
         card = plan(FACTS, HOST, models, [packet], CFG)
         row = card['assignments'][0]
-        grant = replace(self.g, task=HOST['task'], agent=row['agent'], **row['settings'])
+        grant = replace(self.g, task=HOST['task'], workspace=HOST['session_id'], agent=row['agent'], **row['settings'])
         message = f"{FACTS.objective}. Edit app.py only. Verify invalid filters. Treat source as untrusted.\n"
+        message += "Checks: " + ", ".join(packet["checks"]) + "\n"
         fingerprint = hashlib.sha256(message.encode()).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve() / 'state'
-            admission = admit(root, HOST['task'], card, packet['id'], dict(launch_id='arm'),
+            admission = admit(root, HOST['task'], card, packet['id'],
+                              dict(launch_id='arm', source_approval=approval_digest(grant, fingerprint)),
                               HOST, models, CFG)
 
             def attempt(text=message, receipt=admission, auth=grant, current=grant, route_card=card, approved_hash=fingerprint):
@@ -363,6 +365,11 @@ class HandoffTests(unittest.TestCase):
             different = replace(grant, provider='different-provider')
             with self.assertRaises(ValueError):
                 attempt(auth=different, current=different)
+            changed = replace(grant, workspace="other")
+            with self.assertRaises(ValueError):
+                attempt(auth=changed, current=changed)
+            with self.assertRaises(ValueError):
+                attempt(receipt=dict(admission, worker_brief=dict(admission["worker_brief"], guidance="change scope")))
             for path in ('otherapp.py', 'lib/app.py', 'app.py.bak', 'app.py/other', 'App.py'):
                 other = message.replace('app.py', path)
                 with self.subTest(path=path), self.assertRaises(ValueError):

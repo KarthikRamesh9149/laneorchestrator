@@ -121,6 +121,8 @@ def _usage_summary(data) -> str:
         return f"{key} {value}" if value is not None else f"{key} unknown"
 
     state = "closed" if data["closed"] else "open"
+    scope = {"includes_coordinator": "includes coordinator",
+             "coordinator_required": "coordinator required"}.get(data.get("accounting_scope"), "recorded launches only")
     available = data["available"]
     holds = [f"{key} ({'1 call' if value['calls'] else '0 calls held'})"
              for key, value in data["remaining_holds"].items()]
@@ -128,7 +130,7 @@ def _usage_summary(data) -> str:
                  for key, value in available.items()]
     final = [amount(key, value) for key, value in data["final"].items()]
     lines = [
-        f"Task {state} | recorded launches only | no launch authority",
+        f"Task {state} | {scope} | no launch authority",
         f"Calls {data['calls']}/{data['launch_limit']} | active {data['active']} | "
         f"free child slots {data['free_slots']} | retries used {data['retries']}",
         "After holds | " + " | ".join(remaining),

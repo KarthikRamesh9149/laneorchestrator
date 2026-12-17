@@ -17,6 +17,9 @@ Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep o
 Use a separate assignment when it has a specific benefit, such as checking a failure independently or sharing work across disjoint components. If a scoped implementation is already understood and verifiable, keep it with the owner. Do not start a worker just to change the model. Preserve requested delegation and mandatory review.
 
 The coordinator alone dispatches. Preserve any stricter user or host limit.
+Count only recorded launches. For full tracking, the host must
+[include the coordinator](../../../docs/ledger.md#include-the-coordinator)
+from the start. Missing totals are unknown.
 Default to eight controlled launches, two concurrent children and one corrective
 attempt per assignment. A second retry needs explicit configuration, available
 budget and a new hypothesis. Use isolated workspaces and disjoint paths for
