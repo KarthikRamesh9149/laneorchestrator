@@ -32,6 +32,7 @@ UNSAFE_SVG = re.compile(
 
 REQUIRED = (
     "README.md",
+    "PRIVACY.md", "TERMS.md", "docs/onboarding.md", "docs/removal.md", "docs/operating-modes.md",
     "docs/README.md",
     "docs/upgrading.md",
     "docs/examples/parallel-specialists.md",
@@ -54,6 +55,7 @@ REQUIRED = (
     "docs/assets/laneorchestrator-demo.gif",
     "docs/assets/laneorchestrator-product-demo.gif",
     "docs/assets/laneorchestrator-product-demo.mp4",
+    "docs/assets/laneorchestrator-product-demo.png",
     "docs/assets/architecture.mmd",
     "docs/assets/social-preview.svg",
     "docs/transcripts/quickstart.txt",
@@ -78,6 +80,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     'python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json',
     "python3 -m laneorchestrator version --json",
     "python3 -m laneorchestrator doctor --json",
+    "python3 -m laneorchestrator doctor --essential --json",
     "python3 -m laneorchestrator status --json",
     "python3 -m laneorchestrator setup",
     "python3 -m laneorchestrator setup --json",
@@ -99,12 +102,14 @@ def public_text_files() -> Iterable[Path]:
     yield ROOT / "README.md"
     yield from sorted(path for path in (ROOT / "docs").rglob("*.md") if "superpowers" not in path.parts)
     yield from sorted(
-        path for path in (ROOT / "docs" / "assets").glob("*") if path.suffix not in {".gif", ".mp4"}
+        path for path in (ROOT / "docs" / "assets").glob("*") if path.suffix not in {".gif", ".mp4", ".png"}
     )
     yield from sorted((ROOT / "docs" / "transcripts").glob("*"))
     yield ROOT / "CHANGELOG.md"
     yield ROOT / "CONTRIBUTING.md"
     yield ROOT / "RELEASING.md"
+    yield ROOT / "PRIVACY.md"
+    yield ROOT / "TERMS.md"
     yield ROOT / "SECURITY.md"
     yield ROOT / "SUPPORT.md"
     yield from sorted((ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml"))

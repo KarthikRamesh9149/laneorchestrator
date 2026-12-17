@@ -1,28 +1,56 @@
 {
   "name": "laneorchestrator",
-  "version": "0.5.0",
-  "description": "Choose direct work or a specialist, set model and thinking, and reserve verification within budget.",
+  "version": "0.6.0",
+  "description": "Plan coding tasks, decide when a specialist would help and reserve time for verification and independent review.",
   "author": {
-    "name": "KarthikRamesh9149",
-    "email": "180139999+KarthikRamesh9149@users.noreply.github.com",
+    "name": "Karthik Ramesh",
     "url": "https://github.com/KarthikRamesh9149"
   },
   "homepage": "https://github.com/KarthikRamesh9149/laneorchestrator#readme",
   "repository": "https://github.com/KarthikRamesh9149/laneorchestrator",
   "license": "MIT",
-  "keywords": ["codex", "ai-agents", "agent-routing", "developer-tools", "python", "security", "open-source"],
+  "keywords": [
+    "codex",
+    "ai-agents",
+    "agent-routing",
+    "developer-tools",
+    "python",
+    "security",
+    "open-source"
+  ],
   "skills": "./skills/",
+  "requires_local_executor": true,
   "interface": {
     "displayName": "LaneOrchestrator",
-    "shortDescription": "Coordinate Codex work within budget.",
-    "longDescription": "Use routing v3 to decide when to work directly, delegate to a specialist or reserve an independent review. Keep the selected model and thinking unless changes are authorised.",
+    "shortDescription": "Plan code changes and checks",
+    "longDescription": "For developers working in a local project, LaneOrchestrator helps decide which edits to handle directly, when a specialist could help and which checks to run. It can reserve a separate review for a risky change and account for a task budget. It keeps your selected model and reasoning effort unless you approve a change. Requires local Python 3.9 to 3.14. The host controls agent availability and execution. Installing optional profiles requires approval and a POSIX environment or WSL.",
     "developerName": "Karthik Ramesh",
-    "category": "Productivity",
-    "capabilities": ["Adaptive routing", "Skill selection", "Agent selection", "Verification"],
+    "category": "Developer Tools",
+    "capabilities": [
+      "Plan a code change",
+      "Choose when to delegate",
+      "Reserve independent review",
+      "Track a task budget"
+    ],
+    "websiteURL": "https://github.com/KarthikRamesh9149/laneorchestrator#readme",
+    "supportURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/SUPPORT.md",
+    "privacyPolicyURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Use $laneorchestrator to route and implement this task safely.",
-      "Use $laneorchestrator to inspect this project and choose the implementation model and thinking.",
-      "Use $laneorchestrator to plan and verify this high-risk change."
-    ]
+      "Use $laneorchestrator to fix a typo in my README and verify the edit.",
+      "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
+      "Use $laneorchestrator to check whether two coding tasks can run in parallel within my budget."
+    ],
+    "brandColor": "#0B6574",
+    "brandColorDark": "#6AE0D3",
+    "composerIcon": "./assets/icon.png",
+    "composerIconDark": "./assets/icon-dark.png",
+    "logo": "./assets/logo.png",
+    "logoDark": "./assets/logo-dark.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/laneorchestrator-setup/SKILL.md"
+    }
   }
 }

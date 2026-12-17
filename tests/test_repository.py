@@ -13,6 +13,7 @@ PRIVATE_ANALYSIS_ROOTS = (
     "laneorchestrator",
     "scripts",
     "skills/laneorchestrator/scripts",
+    "skills/laneorchestrator-setup/scripts",
 )
 
 
@@ -25,7 +26,7 @@ class RepositoryTests(unittest.TestCase):
         manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
         public_manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "laneorchestrator")
-        self.assertEqual(manifest["version"], "0.5.0")
+        self.assertEqual(manifest["version"], "0.6.0")
         self.assertEqual(public_manifest["name"], manifest["name"])
         self.assertEqual(public_manifest["version"], manifest["version"])
         self.assertEqual(manifest["license"], "MIT")
@@ -71,7 +72,7 @@ class RepositoryTests(unittest.TestCase):
             self.assertNotIn(posix_suite, windows_partition)
         self.assertNotIn("tests.test_benchmark", windows_partition)
         self.assertIn("steps.release-assets.outputs.tar", ci)
-        self.assertNotIn("laneorchestrator-0.5.0.tar.gz", ci)
+        self.assertNotIn("laneorchestrator-0.6.0.tar.gz", ci)
         self.assertIn("permissions:\n  contents: read", ci)
         self.assertIn("persist-credentials: false", ci)
         self.assertIn("timeout-minutes: 10", ci)

@@ -13,35 +13,29 @@ import struct
 import sys
 import tarfile
 import unicodedata
+import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
-from typing import Dict, Iterable, List, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
-try:
-    from scripts.build_release import (
-        MAX_MEMBER_BYTES,
-        member_byte_limit,
-        MAX_MEMBERS,
-        MAX_TOTAL_BYTES,
-        RELEASE_BINARY_FILES,
-        RELEASE_EXECUTABLES,
-        ReleaseError,
-        _captured_members,
-        release_version,
-    )
-except ModuleNotFoundError:  # Direct ``python scripts/verify_release.py`` execution.
-    from build_release import (  # type: ignore
-        MAX_MEMBER_BYTES,
-        member_byte_limit,
-        MAX_MEMBERS,
-        MAX_TOTAL_BYTES,
-        RELEASE_BINARY_FILES,
-        RELEASE_EXECUTABLES,
-        ReleaseError,
-        _captured_members,
-        release_version,
-    )
+if __package__ in (None, ""):
+    sys.path.insert(0, os.fspath(Path(__file__).resolve().parents[1]))
+
+from scripts.build_release import (
+    BRAND_PNGS,
+    BRAND_SVGS,
+    MAX_MEMBERS,
+    MAX_TOTAL_BYTES,
+    PRODUCT_POSTER,
+    RELEASE_BINARY_FILES,
+    RELEASE_EXECUTABLES,
+    ReleaseError,
+    _captured_members,
+    member_byte_limit,
+    release_version,
+)
+from scripts.check_manifests import check_png
 
 
 MAX_ASSET_BYTES = 24 * 1024 * 1024
@@ -270,7 +264,17 @@ def _parse_sums(content: bytes, expected_names: Sequence[str]) -> Dict[str, str]
 
 def _check_content(name: str, content: bytes) -> None:
     if name in RELEASE_BINARY_FILES:
-        if name == "docs/assets/laneorchestrator-demo.gif":
+        if name in BRAND_PNGS or name == PRODUCT_POSTER:
+            try:
+                if len(content) > member_byte_limit(name):
+                    raise ValueError("oversized source PNG")
+                if name == PRODUCT_POSTER:
+                    check_png(content, 1920, 1080)
+                else:
+                    check_png(content, BRAND_PNGS[name])
+            except (ValueError, zlib.error) as error:
+                raise ReleaseVerificationError(f"invalid release PNG: {name}") from error
+        elif name == "docs/assets/laneorchestrator-demo.gif":
             _check_demo_gif(name, content)
         elif name == "docs/assets/laneorchestrator-product-demo.gif":
             _check_product_gif(name, content)
@@ -284,6 +288,12 @@ def _check_content(name: str, content: bytes) -> None:
             text = content.decode("utf-8")
         except UnicodeDecodeError as error:
             raise ReleaseVerificationError("release content is not UTF-8: {0}".format(name)) from error
+        if "\x00" in text:
+            raise ReleaseVerificationError(f"unexpected binary content: {name}")
+        if name in BRAND_SVGS:
+            _check_brand_svg(name, text)
+        elif PurePosixPath(name).suffix.casefold() in {".gif", ".mp4", ".png"}:
+            raise ReleaseVerificationError(f"undeclared release media: {name}")
     secret_patterns = (
         r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----",
         r"\bAKIA[0-9A-Z]{16}\b",
@@ -302,6 +312,34 @@ def _check_content(name: str, content: bytes) -> None:
     local_path = r"/(?:Users|home)/[^\s`'\"]+|/private" + r"/var/folders/[^\s`'\"]+|[A-Za-z]:\\Users\\"
     if re.search(local_path, text):
         raise ReleaseVerificationError("release content contains local path: {0}".format(name))
+
+
+def _check_brand_svg(name: str, text: str) -> None:
+    """The editable source marks use only a title and two solid vector paths."""
+    if len(text) > 64 * 1024 or "<!" in text or "<?" in text:
+        raise ReleaseVerificationError(f"unsupported brand SVG markup: {name}")
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as error:
+        raise ReleaseVerificationError(f"malformed brand SVG: {name}") from error
+    ns = "{http://www.w3.org/2000/svg}"
+    if (
+        root.tag != ns + "svg" or root.attrib != {
+            "width": "512", "height": "512", "viewBox": "0 0 100 100",
+            "role": "img", "aria-labelledby": "title",
+        }
+        or [node.tag for node in root] != [ns + "title", ns + "path", ns + "path"]
+        or root[0].attrib != {"id": "title"} or root[0].text != "LaneOrchestrator"
+        or any(len(node) for node in root)
+    ):
+        raise ReleaseVerificationError(f"unexpected brand SVG structure: {name}")
+    for node, identity in zip(root[1:], ("outer-lane", "inner-lane")):
+        if (
+            set(node.attrib) != {"id", "fill", "d"} or node.get("id") != identity
+            or not re.fullmatch(r"#[0-9A-Fa-f]{6}", node.attrib["fill"])
+            or not re.fullmatch(r"\s*M[0-9.,\sAHLMV-]+Z\s*", node.attrib["d"])
+        ):
+            raise ReleaseVerificationError(f"unexpected brand SVG path: {name}")
 
 
 def _check_demo_gif(name: str, content: bytes) -> None:

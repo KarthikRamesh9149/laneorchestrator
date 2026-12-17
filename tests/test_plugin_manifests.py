@@ -8,19 +8,16 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_NAME = "laneorchestrator"
-PLUGIN_VERSION = "0.5.0"
-SKILL_COMMANDS = (
-    "codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0",
-    "codex plugin add laneorchestrator@laneorchestrator",
-)
+PLUGIN_VERSION = "0.6.0"
+PLUGIN_SKILLS = ["laneorchestrator", "laneorchestrator-setup"]
 README_COMMANDS = (
     "codex plugin marketplace add .",
     "codex plugin add laneorchestrator@laneorchestrator",
 )
 PLUGIN_DEFAULT_PROMPTS = (
-    "Use $laneorchestrator to route and implement this task safely.",
-    "Use $laneorchestrator to inspect this project and choose the implementation model and thinking.",
-    "Use $laneorchestrator to plan and verify this high-risk change.",
+    "Use $laneorchestrator to fix a typo in my README and verify the edit.",
+    "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
+    "Use $laneorchestrator to check whether two coding tasks can run in parallel within my budget.",
 )
 
 
@@ -66,6 +63,39 @@ class PluginManifestTests(unittest.TestCase):
         self.assertEqual(public["repository"], "https://github.com/KarthikRamesh9149/laneorchestrator")
         self.assertEqual(compatibility["repository"], public["repository"])
 
+    def test_inline_extension_is_complete_without_merging_fallback_fields(self) -> None:
+        public = self.load_json("plugin.json")
+        compatibility = self.load_json(".codex-plugin/plugin.json")
+        self.assertEqual(set(public), {
+            "$schema", "author", "description", "extensions", "homepage", "keywords", "license",
+            "name", "repository", "version",
+        })
+        for key in set(public) - {"$schema", "extensions"}:
+            self.assertEqual(public[key], compatibility[key], key)
+        extension = public["extensions"]["com.openai"]
+        self.assertEqual(set(extension), {"requires_local_executor", "onboardingSkill", "interface"})
+        self.assertIs(extension["requires_local_executor"], True)
+        self.assertIs(compatibility["requires_local_executor"], True)
+        self.assertEqual(extension["interface"], compatibility["interface"])
+        onboarding = "./skills/laneorchestrator-setup/SKILL.md"
+        self.assertEqual(extension["onboardingSkill"], onboarding)
+        self.assertEqual(compatibility["extensions"]["com.openai"], {"onboardingSkill": onboarding})
+        self.assertTrue((ROOT / onboarding).is_file())
+        ui = extension["interface"]
+        self.assertEqual(ui["developerName"], "Karthik Ramesh")
+        self.assertEqual(ui["category"], "Developer Tools")
+        self.assertLessEqual(len(ui["displayName"]), 30)
+        self.assertLessEqual(len(ui["shortDescription"]), 30)
+        self.assertEqual(ui["websiteURL"], public["homepage"])
+        for key, document in (
+            ("privacyPolicyURL", "PRIVACY.md"), ("termsOfServiceURL", "TERMS.md"), ("supportURL", "SUPPORT.md"),
+        ):
+            self.assertEqual(ui[key], public["repository"] + "/blob/main/" + document)
+            self.assertTrue((ROOT / document).is_file())
+        for key in ("logo", "logoDark", "composerIcon", "composerIconDark"):
+            self.assertTrue(_repository_path(ui[key]))
+            self.assertTrue((ROOT / ui[key]).is_file())
+
     def test_plugin_starter_prompts_explicitly_invoke_the_skill(self) -> None:
         manifest = self.load_json(".codex-plugin/plugin.json")
         prompts = manifest["interface"]["defaultPrompt"]
@@ -79,8 +109,8 @@ class PluginManifestTests(unittest.TestCase):
         self.assertTrue(_repository_path(manifest["skills"]))
         skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
         agents = sorted((ROOT / "skills").glob("*/agents/openai.yaml"))
-        self.assertEqual([path.parent.name for path in skills], [PLUGIN_NAME])
-        self.assertEqual([path.parent.parent.name for path in agents], [PLUGIN_NAME])
+        self.assertEqual([path.parent.name for path in skills], PLUGIN_SKILLS)
+        self.assertEqual([path.parent.parent.name for path in agents], PLUGIN_SKILLS)
         self.assertEqual(len(skills), len({path.resolve() for path in skills}))
         self.assertEqual(len(agents), len({path.resolve() for path in agents}))
         self.assertTrue(all(not path.is_symlink() for path in (*skills, *agents)))

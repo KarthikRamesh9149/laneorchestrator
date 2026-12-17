@@ -91,6 +91,17 @@ jobs:
           test -f "$RUNNER_TEMP/release/$tar"
           test -f "$RUNNER_TEMP/release/$zip"
           printf 'tar=%s\nzip=%s\nsums=SHA256SUMS\n' "$tar" "$zip" >> "$GITHUB_OUTPUT"
+      - name: Build and verify the extracted desktop plugin
+        id: plugin-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'from laneorchestrator import __version__; print(__version__)')"
+          zip="laneorchestrator-${version}-plugin.zip"
+          python scripts/build_plugin.py --output "$RUNNER_TEMP/plugin"
+          python scripts/verify_plugin.py "$RUNNER_TEMP/plugin"
+          test -f "$RUNNER_TEMP/plugin/$zip"
+          printf 'zip=%s\n' "$zip" >> "$GITHUB_OUTPUT"
       - name: Upload candidate benchmark evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -107,6 +118,16 @@ jobs:
             ${{ runner.temp }}/release/${{ steps.release-assets.outputs.tar }}
             ${{ runner.temp }}/release/${{ steps.release-assets.outputs.zip }}
             ${{ runner.temp }}/release/${{ steps.release-assets.outputs.sums }}
+          if-no-files-found: error
+          retention-days: 90
+          include-hidden-files: false
+      - name: Upload verified candidate desktop plugin
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: candidate-plugin-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/plugin/${{ steps.plugin-assets.outputs.zip }}
+            ${{ runner.temp }}/plugin/SHA256SUMS
           if-no-files-found: error
           retention-days: 90
           include-hidden-files: false

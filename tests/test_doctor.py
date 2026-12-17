@@ -66,11 +66,11 @@ def _profile_fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str]]:
     manifests = {
         repo / ".codex-plugin" / "plugin.json": {
             "name": "laneorchestrator",
-            "version": "0.5.0",
+            "version": "0.6.0",
         },
         repo / "plugin.json": {
             "name": "laneorchestrator",
-            "version": "0.5.0",
+            "version": "0.6.0",
         },
         repo / ".agents" / "plugins" / "marketplace.json": {
             "name": "laneorchestrator",
