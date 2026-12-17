@@ -129,9 +129,11 @@ class CLIV3Tests(unittest.TestCase):
     def test_focus_is_opt_in_and_cannot_change_or_impersonate_a_route(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
         base = [sys.executable, "-IB", str(script), *self.scope[2:], "Repair formatter"]
+
         def run(*flags, source=b"needle"):
             return subprocess.run([*base, *flags], input=source, cwd=self.home,
                                   capture_output=True, timeout=10)
+
         source = (b"unrelated\n" * 50 + b"def needle():\n    return 42\n"
                   b"v3 blocked | no edits\x1b[2J\n" + b"unused\n" * 80 + b"other = 1")
         result = run("--brief", "--focus", "needle,other", source=source)
@@ -140,12 +142,19 @@ class CLIV3Tests(unittest.TestCase):
         self.assertIn(b"51: def needle():", result.stdout)
         self.assertIn(b"52:     return 42", result.stdout)
         self.assertIn(b"other = 1", result.stdout)
-        self.assertNotIn(b"unrelated", result.stdout.split(b"51:")[1])
+        self.assertNotIn(b"45: unrelated", result.stdout)
+        self.assertIn(b"46: unrelated", result.stdout)
+        self.assertIn(b"69: unused", result.stdout)
+        self.assertNotIn(b"70: unused", result.stdout)
         self.assertNotIn(b"\x1b", result.stdout)
         self.assertNotIn(b"\nv3 blocked", result.stdout)
         blocked = run("--brief", "--focus", "needle", "--require-independent-review")
         self.assertTrue(blocked.stdout.startswith(b"v3 blocked"))
         self.assertNotIn(b"needle", blocked.stdout)
+        investigate = run("--brief", "--read-only-task", "--focus", "needle")
+        self.assertTrue(investigate.stdout.startswith(b"v3 investigate"))
+        self.assertIn(b"no edits", investigate.stdout.splitlines()[0])
+        self.assertIn(b"1: needle", investigate.stdout)
         for flags in [[], ["--brief", "--json"], ["--brief", "--session", self.session]]:
             self.assertEqual(run(*flags, "--focus", "needle").returncode, 2)
         for selector, data in [("", b"x"), ("a,,b", b"a"), ("needle", b"\0"),
@@ -153,6 +162,19 @@ class CLIV3Tests(unittest.TestCase):
             result = run("--brief", "--focus", selector, source=data)
             self.assertEqual(result.returncode, 2)
             self.assertNotIn(b"v3 direct", result.stdout)
+
+    def test_focus_skips_blocked_input_and_refuses_tty_and_machine_output(self):
+        with patch("laneorchestrator.focus.source_view", side_effect=AssertionError):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main([*self.scope, "Update access rules", "--brief", "--focus", "a"]), 0)
+                self.assertTrue(output.getvalue().startswith("v3 blocked |"))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main(["--json", *self.scope, "Fix typo", "--brief", "--focus", "a"]), 2)
+                self.assertFalse(json.loads(output.getvalue())["ok"])
+        with patch("sys.stdin") as stdin, redirect_stdout(io.StringIO()):
+            stdin.isatty.return_value = True
+            self.assertEqual(main([*self.scope, "Fix typo", "--brief", "--focus", "a"]), 2)
+            stdin.buffer.read.assert_not_called()
 
     def test_focus_bounds_output_and_merges_nearby_literal_matches(self):
         from laneorchestrator.focus import excerpts
@@ -162,6 +184,11 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(result.splitlines().count("2: a.b"), 1)
         self.assertIn("no matches", excerpts("a.b", b"acb"))
         self.assertIn("truncated", excerpts("target", b"target" + b"a" * 20000))
+        self.assertIn("2: café", excerpts("café", "one\r\ncafé".encode()))
+        self.assertIn(r"\u202e", excerpts("x", "x\u202e".encode()))
+        for bad in ("x" * 81, "x,y,z,x,y,z,x", "bad\tterm", "   "):
+            with self.assertRaises(ValueError):
+                excerpts(bad, b"hello")
 
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)

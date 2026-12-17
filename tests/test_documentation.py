@@ -60,6 +60,10 @@ REQUIRED = (
 
 DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator --help",
+    "python3 -IB skills/laneorchestrator/scripts/orchestrate.py --brief "
+    "--objective 'Explain the CLI renderer' --read-only-task --known-area "
+    "--acceptance-criteria --files 1 --risk-assessment normal --focus render_human "
+    "< laneorchestrator/diagnostics.py",
     "python3 -m laneorchestrator usage init --task example-01 --request init.json --json",
     "python3 -m laneorchestrator usage status --task example-01 --json",
     "python3 -m laneorchestrator usage reserve --task example-01 --request reserve.json --json",
@@ -112,7 +116,7 @@ def operational_markdown() -> Iterable[Path]:
 
 def documented_local_commands() -> Iterable[str]:
     def command_lines(text: str) -> Iterable[str]:
-        for line in text.splitlines():
+        for line in re.sub(r"\\\n[ \t]*", "", text).splitlines():
             command = line.strip()
             if command.startswith("python3 ") or command.startswith("sh "):
                 yield command
@@ -219,6 +223,17 @@ class DocumentationTests(unittest.TestCase):
                 arguments = shlex.split(command)
                 if arguments[0] == "python3":
                     arguments[0] = sys.executable
+                if "--focus" in arguments:
+                    self.assertEqual(arguments[-2:], ["<", "laneorchestrator/diagnostics.py"])
+                    result = subprocess.run(
+                        arguments[:-2], input=(ROOT / arguments[-1]).read_text(encoding="utf-8"),
+                        cwd=ROOT, env=environment, text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(result.stdout.startswith("v3 investigate |"))
+                    self.assertIn("no edits", result.stdout.splitlines()[0])
+                    self.assertIn("def render_human(", result.stdout)
+                    continue
                 if "--request" in arguments:
                     index = arguments.index("--request") + 1
                     arguments[index] = str(home / arguments[index])
