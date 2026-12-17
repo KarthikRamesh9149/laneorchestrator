@@ -6,7 +6,7 @@ your request. Your current session keeps its model and thinking level.
 | Your instruction | Mode | What changes |
 | --- | --- | --- |
 | “Use Auto mode.” | Auto | Match the assignment to the inspected work. |
-| “Keep this task economical.” | Economy | Keep a second optional assignment with the owner and favour lighter choices for routine work. |
+| “Keep this task economical.” | Economy | Keep a routine edit with a prepared owner when the settings match. Limit optional handoffs to one per wave. |
 | “Prioritise correctness.” | Quality | Add a regression check for behaviour changes and favour deeper reasoning for selected assignments. |
 | “Finish this quickly.” | Fast | Prefer lower effort for routine code and visual work. Parallel work still needs independent scopes and enough capacity. |
 
@@ -46,6 +46,21 @@ task and the host. No mode changes the service tier or assumes a price.
 A recovery assignment still starts at Astra Extra high. Max is never chosen
 automatically for routine work. The `deep` assignment requires a funded,
 testable hypothesis.
+
+## When the owner already has the context
+
+For one routine, known file, a trusted host can mark an optional assignment
+with `"owner_ready": true`. Use this only when the owner has inspected the
+current scope, has the context and can run all the checks without extra
+setup. Omit it for requested delegation or when any of that is uncertain.
+An omitted or false flag leaves routing unchanged.
+
+Economy first validates the proposed worker. If the core executor would use
+the same model and effort, the owner can keep the edit and its checks.
+An authorised change to either setting still goes to the worker. Named
+specialists, explicit overrides, read-only work, required reviews and
+two-packet decisions follow their existing rules. The flag grants no
+permissions. See the [one-file example](routing-v3.md#keep-a-single-edit-with-the-owner).
 
 ## Try it offline
 

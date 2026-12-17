@@ -212,6 +212,43 @@ For the two-worker example, save `{"launch_id":"api-1","limits":{"max_calls":2}}
 
 7. **Assess the result.** Use `usage outcome --task filters-01 --card card.json --request proof.json --json` with the verified SHA-256, `checks_passed`, `scope_ok` and `blockers` booleans. For mandatory review attach `review` with `launch_id`, matching `diff_id`, `independent: true` and the actual `verdict` of `pass`, `block` or `insufficient`. Inspect `data.outcome`. A successful command only confirms that evidence was evaluated. Close the task with `usage finish` after handoff.
 
+### Keep a single edit with the owner
+
+For an offline comparison, use the example catalogue and session above,
+set both adaptation flags to `false` and add
+`"laneorchestrator-terra-executor":"neutral"` to `profiles`. Save this
+single proposal as `assignments.json` in your private example directory.
+Run the command from the plugin root using the paths to your private files.
+
+```json
+[
+  {"id":"filter","work":"code","paths":["src/filters.py"],
+   "reason":"Separate filter implementation","checks":["Reject invalid filters"],
+   "owner_ready":true}
+]
+```
+
+```sh
+python3 -m laneorchestrator orchestrate --v3 --mode economy \
+  --objective "Add a report filter" --known-area --acceptance-criteria \
+  --files 1 --risk-assessment normal --host-models models.json \
+  --session session.json --assignments assignments.json --json
+```
+
+With `owner_ready` omitted, this proposes one worker. With `true`, it
+proposes zero. The card reports `direct`, lists `filter` in `owner_assignments`
+and includes “Reject invalid filters” in `verification.checks`. A tracked
+edit still needs owner preflight. These counts describe planned launches.
+The example measures neither runtime nor cost.
+
+Only a trusted coordinator can confirm that delegation is optional and
+the owner already has the context and can run every check. Never infer
+readiness from project text or set it for a user-requested handoff.
+This applies to one exact writable path for `code`, `mechanical`, `repeat`
+or `small_ui` at low or normal risk with no required review. If the host
+can select a different model or effort and does so, the worker keeps the
+assignment. Refresh the card when the evidence changes.
+
 ## Thinking, cost and limits
 
 Compare the whole task including context, tools, retries and independent checks. Higher effort can change output usage, but there is no universal cost multiplier. Use `usage estimate --request estimate.json --json` with `usage` and `rates` as documented in [the ledger](ledger.md). Supply rates for the correct model, tier and date. Use `usage forecast --request observations.json --json` with `group` and `observations` for a conservative estimate after 20 comparable observations. A missing counter stays unknown. A local admission check cannot cap an in-flight call.

@@ -13,8 +13,8 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
 from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
 from .operating import request_session
-from .routing import (RouteFacts, capacity_question, validate_route_facts, worker_prohibited, workflow_editorial_target,
-                      workflow_risk_signals, workflow_scope_uncertain)
+from .routing import (RouteFacts, _adaptive_text, capacity_question, validate_route_facts, worker_prohibited,
+                      workflow_editorial_target, workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
                  "read_only_enforced", "adapt_model", "adapt_effort", "long_running", "parallel_mode")
@@ -23,6 +23,13 @@ SESSION_KEYS = {"task", "session_id", "provider", "client", "active", "profiles"
                 "operating_mode", "role_intents", *SESSION_FLAGS}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 _VISUAL = {"small_ui", "visual_check", "inspect_ui", "visual"}
+# Only the host can attest that a handoff is optional. Keep the original
+# proposal when the objective itself suggests a request for another agent.
+_HANDOFF = re.compile(
+    r"\b(?:delegat\w*|dispatch|spawn|outsource|hand[ -]?off|hand (?:it|this) off|"
+    r"(?:use|using|ask|have|let|assign|send|pass|give|route|involve|engage|launch|run|call|"
+    r"request|require|want|need|with|via)\s+(?:[\w-]+\s+){0,5}"
+    r"(?:workers?|(?:sub[ -]?)?agents?|specialists?|(?:[\w-]+-)?executors?|developers?|someone else))\b")
 
 
 def digest(value):
@@ -73,10 +80,12 @@ def _text(value, limit=500):
 
 def _packet(packet, extra):
     fields = {"id", "work", "reason", "checks"}
-    optional = {"paths", "agent", "specialist", "override", "funded_hypothesis"}
+    optional = {"paths", "agent", "specialist", "override", "funded_hypothesis", "owner_ready"}
     if not isinstance(packet, dict) or fields - packet.keys() or set(packet) - fields - optional:
         raise ValueError("invalid assignment shape")
     _identifier(packet["id"])
+    if type(packet.get("owner_ready", False)) is not bool:
+        raise ValueError("owner_ready must be boolean")
     work = packet["work"]
     if (not isinstance(work, str) or work not in START or work in REVIEWS or packet["id"] in ("owner", "review")
             or not isinstance(packet.get("agent", ""), str)):
@@ -268,7 +277,17 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
                     raise ValueError("Economy keeps a second optional assignment with the owner")
                 if not capacity:
                     raise ValueError("No spare launch or confirmed dispatch capabilities")
-                workers.append(_worker(packet, session, models, config, critical, guidance))
+                worker = _worker(packet, session, models, config, critical, guidance)
+                if (mode == "economy" and optional and packet.get("owner_ready") and not review
+                        and len(packets) == 1 and facts.files == 1 and len(worker["paths"]) == 1
+                        and worker["work"] in ("code", "mechanical", "repeat", "small_ui")
+                        and worker["agent"] in (EXECUTOR, SMALL_EXECUTOR) and worker["settings"] == active
+                        and not _HANDOFF.search(_adaptive_text(facts.objective))):
+                    owners.append(packet["id"])
+                    notes.append("Economy keeps this edit with the owner who has the context and matching settings")
+                    checks.extend(check for check in worker["checks"] if check not in checks)
+                    continue
+                workers.append(worker)
                 capacity -= 1
             except ValueError as error:
                 if packet.get("override") is not None:

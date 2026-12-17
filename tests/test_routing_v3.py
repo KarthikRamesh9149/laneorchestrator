@@ -1,6 +1,8 @@
 import copy
+from dataclasses import replace
 import unittest
 
+from laneorchestrator.assignments import EXECUTOR
 from laneorchestrator.routing import RouteFacts
 from laneorchestrator.workflow import owner_summary, plan, revalidate
 from tests.test_assignments import ACTIVE, CFG, CURRENT
@@ -390,6 +392,36 @@ class RouteTests(unittest.TestCase):
         for unsafe in ["../x", "/x", "src/./x", "src\\x", ".git/config", "a/*"]:
             with self.assertRaises(ValueError):
                 route(packets=[dict(PACKETS[0], paths=[unsafe])])
+
+    def test_owner_readiness_is_strict_packet_evidence_and_never_grants_authority(self):
+        facts = RouteFacts("Fix the report filter", True, True, 1, "normal")
+        session = dict(SESSION, operating_mode="economy", adapt_model=False, adapt_effort=False,
+                       profiles={EXECUTOR: "neutral"})
+        packet = dict(PACKETS[0], agent=EXECUTOR, owner_ready=True)
+        for invalid in (None, "true", 1, 0, [], {}):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "owner_ready"):
+                route(facts, [dict(packet, owner_ready=invalid)], session)
+        for change in (dict(paths=["../filters.py"]), dict(checks=[]), dict(agent="unknown")):
+            with self.assertRaises(ValueError):
+                route(facts, [dict(packet, **change)], session)
+        for unknown in (dict(known_area=False), dict(acceptance_criteria=False), dict(risk="unknown"),
+                        dict(read_only=True), dict(objective="Wait for my approval before editing.")):
+            result = route(replace(facts, **unknown), [packet], session)
+            self.assertEqual(result["execution"]["path"], "investigate")
+            self.assertFalse(result["owner_assignments"])
+            self.assertIn("no edits", result["verification"]["checks"])
+        self.assertEqual(route(facts, [packet], dict(session, writable=False))["execution"]["path"], "blocked")
+        unconfirmed = {k: v for k, v in session.items() if k != "writable"}
+        for host, reason in ((unconfirmed, "Confirm write authority"),
+                             (dict(session, profiles={EXECUTOR: "pinned"}), "pinned"),
+                             (dict(session, active=None), "No spare launch")):
+            result = route(facts, [packet], host)
+            self.assertIn(reason, " ".join(result["execution"]["reasons"]))
+            self.assertFalse(result["assignments"])
+        shared = [packet, dict(packet, id="shared", paths=["SRC/API.PY"])]
+        self.assertFalse(route(FACTS, shared, session)["assignments"])
+        with self.assertRaisesRegex(ValueError, "at most two"):
+            route(FACTS, shared + [PACKETS[1]], session)
 
     def test_budget_is_reserved_for_review_first(self):
         for args in [dict(launches=0), dict(fresh_review=False), dict(profiles={}),
