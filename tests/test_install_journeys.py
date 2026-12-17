@@ -83,6 +83,8 @@ class InstallJourneyTests(unittest.TestCase):
         for name in PROFILE_NAMES:
             content = initial_router if name == "laneorchestrator-router.toml" else (V010 / name).read_bytes()
             (self.agents / name).write_bytes(content)
+            # Reproduce the original installer even under a private umask.
+            (self.agents / name).chmod(0o644)
             self.assertEqual(stat.S_IMODE((self.agents / name).stat().st_mode), 0o644)
 
         before = self.payload(self.run_cli("status", "--json"))["data"]
