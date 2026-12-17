@@ -54,6 +54,13 @@ def _owner_scope(card):
                    card["execution"]["active"], card["verification"], card["assignments"]])
 
 
+def _requires_owner(card, workers):
+    """Use the same owner obligation for launch admission and final acceptance."""
+    return (card["execution"].get("path") == "direct" or bool(card.get("owner_assignments"))
+            or (not card["execution"]["investigation_only"] and not any(a.get("write") is True for a in workers))
+            or card["verification"]["independent_review_required"])
+
+
 def admit(root, task, card, assignment, request, session, models, config, *, user_preference=None):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
     # A malformed or foreign card has no authority to change another task.
@@ -71,8 +78,10 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
         # Only the rebuilt plan can vouch for disjoint work. Keep these
         # digests separate from the caller's reservation fields.
         scope = _owner_scope(card)
+        workers = [a for a in card["assignments"] if a["stage"] == "worker"]
         route = dict(scope=scope, parallel=card["execution"]["path"] == "parallel",
-                     workers=[_assignment_digest(card, a) for a in card["assignments"] if a["stage"] == "worker"])
+                     requires_owner=_requires_owner(card, workers),
+                     workers=[_assignment_digest(card, a) for a in workers])
         request = dict(request, launch_limit=session.get("launches", 0))
         if assignment == "owner":
             if session.get("writable") is not True or card["execution"]["investigation_only"]:
@@ -163,10 +172,7 @@ def outcome(root, task, payload, proof):
     capped = {k: report["limits"]["max_" + k] for k in COSTS if report["limits"]["max_" + k] is not None}
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
-    owner_required = (card["execution"].get("path") == "direct" or card.get("owner_assignments")
-                      or (not investigate and not any(a.get("write") is True for a in workers))
-                      or card["verification"]["independent_review_required"])
-    owner_missing = bool(owner_required and report["owner_scope"] != _owner_scope(card))
+    owner_missing = _requires_owner(card, workers) and report["owner_scope"] != _owner_scope(card)
     if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
             or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):

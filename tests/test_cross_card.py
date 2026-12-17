@@ -183,6 +183,31 @@ class CrossCardTests(unittest.TestCase):
                 self.settle("v")
                 self.assertEqual(outcome(self.root, "sample", card, PROOF)["outcome"], "accepted")
 
+    def test_advice_and_partial_delegation_leave_owner_work_pending_before_verification(self):
+        root = self.root
+        for mode, packets in (("auto", [dict(PACKETS[0], work="diagnosis", paths=[])]),
+                              ("economy", PACKETS)):
+            with self.subTest(mode=mode):
+                self.root = root.parent / mode
+                session = dict(SESSION, launches=8, operating_mode=mode)
+                card = plan(FACTS, session, MODELS, packets, CFG)
+                self.assertTrue(card["owner_assignments"])
+                self.assertTrue(self.select(card, "api", session, launch_id="worker",
+                                            holds=dict(verification=dict(calls=1)),
+                                            limits=dict(max_retries=0, hard_cap_required=True),
+                                            hard_cap_confirmed=True)["allowed"])
+                self.settle("worker")
+                check = dict(stage="verification", assignment="verify", launch_id="check",
+                             requested=session["active"], hard_cap_confirmed=True)
+                self.assertIn("owner_preflight_missing", self.op("reserve", **check)["stop_reasons"])
+                self.assertIn("hard_cap_unconfirmed", self.select(card, "owner", session)["stop_reasons"])
+                self.assertIn("owner_preflight_missing", self.op("reserve", **check)["stop_reasons"])
+                self.assertEqual(self.op("status")["calls"], 1)
+                self.assertTrue(self.select(card, "owner", session, hard_cap_confirmed=True)["allowed"])
+                self.assertTrue(self.op("reserve", **check)["allowed"])
+                self.settle("check")
+                self.assertEqual(outcome(self.root, "sample", card, PROOF)["outcome"], "accepted")
+
     def test_later_worker_requires_a_new_review_even_when_the_host_replays_old_proof(self):
         session = dict(SESSION, launches=4)
         card = plan(RISK, session, MODELS, [dict(PACKETS[0], work="integration")], CFG)

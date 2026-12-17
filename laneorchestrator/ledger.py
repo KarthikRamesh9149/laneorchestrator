@@ -595,8 +595,8 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                                     or not re.fullmatch("[0-9a-f]{64}", owner_scope)):
         raise ValueError("invalid owner preflight")
     if _route is not None:
-        _fields(_route, ("scope", "parallel", "workers"))
-        if (not admission or type(_route["parallel"]) is not bool
+        _fields(_route, ("scope", "parallel", "workers", "requires_owner"))
+        if (not admission or type(_route["parallel"]) is not bool or type(_route["requires_owner"]) is not bool
                 or not isinstance(_route["workers"], list) or len(_route["workers"]) > 2
                 or any(not isinstance(d, str) or not re.fullmatch("[0-9a-f]{64}", d)
                        for d in [_route["scope"], *_route["workers"]])):
@@ -685,8 +685,9 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         if (binding or bind_workers) and _route and holds:
                             # A refused recheck revokes permission, not the
                             # prerequisites for spending an existing hold.
-                            if binding or "planned_workers" not in saved:
-                                saved["worker_only"] = not binding
+                            # Advice or partial delegation still leaves edits
+                            # with the owner, regardless of admission order.
+                            saved["worker_only"] = not _route["requires_owner"]
                             saved["planned_workers"] = _route["workers"]
                         db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:

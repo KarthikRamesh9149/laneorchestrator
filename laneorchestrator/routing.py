@@ -261,7 +261,8 @@ def workflow_scope_uncertain(objective: str) -> bool:
         r"(?:no |(?:do not|don['’]t) make (?:any )?)(?:(?:code|file) )?"
         r"(?:changes|modifications|edits)(?: to (?:any )?(?:files|code))?" + boundary +
         r"|no (?:edits|writes|file changes)|without editing|"
-        r"(?:do not|don['’]t) (?:edit|implement|write to disk|(?:change|modify) (?:files|any files|anything))|"
+        r"(?:do not|don['’]t) (?:edit|implement|write to disk|"
+        r"(?:change|modify|touch) (?:anything|(?:(?:the|any) )?(?:files|code|repo|repository))" + boundary + r")|"
         r"read[ -]only investigation|(?:read[ -]only|review only|inspect only)" + boundary +
         r"|investigate only|plan only)\b", visible))
 
