@@ -6,7 +6,7 @@ LaneOrchestrator's support target is Python 3.9-3.14 with zero runtime dependenc
 
 | Interface | Payload |
 | --- | --- |
-| `$laneorchestrator` in the v0.4.0 source | [Routing v3](routing-v3.md) by default, via `orchestrate --v3` |
+| `$laneorchestrator` in the v0.5.0 source | [Routing v3](routing-v3.md) by default, via `orchestrate --v3` |
 | `orchestrate --v3` | Schema 3 assignment card |
 | `orchestrate` without a version flag | Schema 2 scope card, as in the historical `v0.3.0` workflow |
 | `orchestrate --legacy` | Schema 1 fixed-lane card. A missing router profile returns `ROUTER_MISSING`. |

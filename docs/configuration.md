@@ -4,7 +4,7 @@ LaneOrchestrator starts with built-in role defaults and does not require a confi
 
 The logical roles are `router`, `small_task_executor`, `main_implementer`, and `independent_reviewer`. Configuration schema 2 stores role preferences and a `preset`. Existing schema-1 files remain readable. The next reviewed update writes schema 2 and preserves explicit role values.
 
-The v0.4.0 skill uses [routing v3](routing-v3.md) with any preset. The `selected` preset requires a v3 session and locks both fields to the active pair. Before returning to the historical `v0.3.0` workflow, use a reviewed configuration change to restore a supported preset such as `astra-adaptive`, `all-astra` or `manual`.
+The v0.5.0 skill uses [routing v3](routing-v3.md) with any preset. The `selected` preset requires a v3 session and locks both fields to the active pair. Before returning to the historical `v0.3.0` workflow, use a reviewed configuration change to restore a supported preset such as `astra-adaptive`, `all-astra` or `manual`.
 
 In v3 the active model and thinking level are locked by default. Session flags `adapt_model` and `adapt_effort` permit changes independently when authorised. For unlocked fields, `astra-adaptive` uses assignment preferences and `manual` uses configured role values unless an explicit choice applies. `all-astra` requires an Astra model and respects effort locks. A conflicting lock or unsupported pair cannot be overridden by a profile.
 

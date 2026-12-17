@@ -1,6 +1,6 @@
 # Routing v3
 
-The v0.4.0 skill uses routing v3 by default. Start a Codex task with a plain request.
+The v0.5.0 skill uses routing v3 by default. Start a Codex task with a plain request.
 
 > `$laneorchestrator Add a filter to the reports page and verify empty results.`
 

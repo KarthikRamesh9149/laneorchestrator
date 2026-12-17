@@ -26,7 +26,7 @@ Use `$laneorchestrator` in Codex for a task that should actually be implemented.
 
 ## Routing v3
 
-In the v0.4.0 source, plain `$laneorchestrator` uses routing v3 by default. The skill passes `--v3` to the CLI. For a direct integration, include that flag to get a schema-3 assignment card. Unversioned `orchestrate` still returns the schema-2 scope card used by the historical `v0.3.0` workflow.
+In the v0.5.0 source, plain `$laneorchestrator` uses routing v3 by default. The skill passes `--v3` to the CLI. For a direct integration, include that flag to get a schema-3 assignment card. Unversioned `orchestrate` still returns the schema-2 scope card used by the historical `v0.3.0` workflow.
 
 | Command fragment | Effect |
 | --- | --- |

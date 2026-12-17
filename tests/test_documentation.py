@@ -143,7 +143,12 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(text, first)
         self.assertLess(first.index("docs/assets/laneorchestrator-product-demo.gif"), first.index("```mermaid"))
         self.assertIn("--ref v0.3.0", (ROOT / "docs/upgrading.md").read_text(encoding="utf-8"))
-        self.assertIn("v0.4.0", first)
+        self.assertIn("v" + __version__, first)
+        self.assertIn("docs/releases/v" + __version__ + ".md", first)
+        self.assertIn("reports/2026-12-17-native-comparison.md", first)
+        self.assertIn("reports/2026-12-17-native-comparison.csv", first)
+        self.assertIn("exclude the parent conversation", first)
+        self.assertIn("weekly allowance savings remain unknown", first)
         self.assertIn("uses [routing v3](docs/routing-v3.md) by default", first)
         self.assertIn("$laneorchestrator Add notification preferences", first)
         self.assertIn("release assets and evidence", first)
@@ -156,7 +161,7 @@ class DocumentationTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for heading in ("## What it does", "## Adaptive model and thinking", "## Trust, safety, and release evidence", "## FAQ"):
             self.assertIn(heading, readme)
-        for text in ("Luna or Terra", "Sol or Terra", "Sol/high, Terra/medium, Sol/medium", "fresh independent review", "per-task model and thinking", "artifact attestations", "1 · ASSESS", "2 · SELECT", "3 · EXECUTE", "4 · VERIFY"):
+        for text in ("GPT-6 Luna or GPT-6.1 Terra", "GPT-6.2 Sol or GPT-6.1 Terra", "High for integration", "fresh independent review", "per-task model and thinking", "artifact attestations", "1 · ASSESS", "2 · SELECT", "3 · EXECUTE", "4 · VERIFY"):
             self.assertIn(text, readme)
         self.assertNotIn("Every bundled profile uses the static", readme)
         for text in ("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Luna",

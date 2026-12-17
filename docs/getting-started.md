@@ -1,6 +1,6 @@
 # Getting started
 
-This guide installs the v0.4.0 source and takes you through one task. The skill uses [routing v3](routing-v3.md) by default. If you already have a plugin installation, start with [upgrading](upgrading.md). The historical `v0.3.0` tag uses schema 2.
+This guide installs the v0.5.0 source and takes you through one task. The skill uses [routing v3](routing-v3.md) by default. If you already have a plugin installation, start with [upgrading](upgrading.md). The historical `v0.3.0` tag uses schema 2.
 
 ## 1. Check prerequisites
 
@@ -13,7 +13,7 @@ The active Codex host must expose the requested models and thinking levels. A pl
 
 ## 2. Install from a known directory
 
-Start in a reviewed v0.4.0 checkout. To fetch the current source, clone `main` and confirm the version below.
+Start in a reviewed v0.5.0 checkout. To fetch the current source, clone `main` and confirm the version below.
 
 ```sh
 git clone --branch main https://github.com/KarthikRamesh9149/laneorchestrator.git
