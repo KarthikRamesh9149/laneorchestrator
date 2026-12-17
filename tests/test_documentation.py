@@ -13,6 +13,11 @@ from pathlib import Path
 from typing import Iterable, List, Tuple
 
 from laneorchestrator import __version__
+from laneorchestrator.config import load_config
+from laneorchestrator.routing import RouteFacts
+from laneorchestrator.workflow import owner_summary
+
+
 ROOT = Path(__file__).resolve().parents[1]
 MARKDOWN_LINK = re.compile(r"!?(?:\[[^]]*\])\(([^)]+)\)")
 SHELL_FENCE = re.compile(r"```(?:sh|bash|shell)\n(.*?)```", re.DOTALL)
@@ -132,6 +137,28 @@ def documented_local_commands() -> Iterable[str]:
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_example_prompts_match_owner_decisions_after_inspection(self):
+        cases = [
+            ("small-change.md", 1, "low", "direct"),
+            ("normal-feature.md", 2, "normal", "direct"),
+            ("parallel-specialists.md", 2, "normal", "direct"),
+            ("high-risk-change.md", 2, "normal", "blocked"),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            config = load_config(Path(temporary).resolve())
+            for name, files, risk, expected in cases:
+                with self.subTest(example=name):
+                    doc = (ROOT / "docs/examples" / name).read_text(encoding="utf-8")
+                    prompt, = re.findall(r"^> `\$laneorchestrator ([^`\n]+)`$", doc, re.MULTILINE)
+                    if name == "normal-feature.md":
+                        for path in ("README.md", "docs/getting-started.md"):
+                            self.assertIn(prompt, (ROOT / path).read_text(encoding="utf-8"))
+                    facts = RouteFacts(prompt, True, True, files, risk)
+                    summary = owner_summary(facts, config)
+                    # A brief has no reserved review capacity or specialist packets.
+                    self.assertEqual(summary["path"], expected)
+                    self.assertEqual(summary["independent_review_required"], expected == "blocked")
+
     def test_required_public_surface_exists(self) -> None:
         self.assertEqual([name for name in REQUIRED if not (ROOT / name).is_file()], [])
 

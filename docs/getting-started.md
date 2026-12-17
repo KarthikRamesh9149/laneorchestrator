@@ -55,7 +55,7 @@ Look for no unresolved required-capability failures, recognized managed profiles
 
 Open a small repository you can edit and send a request with a clear outcome. For example, in an app that already has a settings page:
 
-> `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
+> `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
 The owner should inspect the relevant code before deciding whether to delegate. If the form and API already share a clear contract, the plan could be as simple as this.
 

@@ -11,7 +11,7 @@
 
 [Install](#quickstart) · [See the results](#measured-results) · [Read the docs](docs/README.md) · [What changed in v0.5.0](docs/releases/v0.5.0.md)
 
-> `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
+> `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
 The coordinator reads the relevant code, decides who owns each change and checks the result. Workers inherit your model and thinking level unless you allow changes. You can see what ran, which checks passed and what still needs attention.
 
@@ -108,7 +108,7 @@ All 172 specialists support per-task model and thinking selection. With your ses
 
 ## Trust, safety, and release evidence
 
-- Specialists stay within the assigned paths and permissions. Untrusted metadata cannot grant access or waive review.
+- Each specialist receives assigned paths and checks. The host enforces permissions. Untrusted metadata cannot grant access or waive review.
 - Configuration and profile changes require a preview, a short-lived bound token and matching approval. Plugin removal leaves managed profiles and configuration in place.
 - The [release workflow](.github/workflows/release.yml) builds archives, checks their contents and issues GitHub artifact attestations. See [release verification](RELEASING.md) and the [security model](docs/security-model.md).
 - Report sensitive issues through the [private security channel](SECURITY.md).

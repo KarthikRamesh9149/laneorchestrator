@@ -38,7 +38,7 @@ Update the plugin registration using the steps below. Check `version --json`, `d
 
 1. Finish active work using the old profiles. Record the source/tag you currently use and keep any local edits.
 2. Obtain the intended source checkout using the [quickstart](getting-started.md). Review its commit, changelog and CI.
-3. Remove the old plugin registration, then its marketplace registration:
+3. From a directory outside the installed plugin cache, remove the old plugin registration and then its marketplace registration. Removing the plugin also removes its cached working directory.
 
 ```sh
 codex plugin remove laneorchestrator@laneorchestrator
