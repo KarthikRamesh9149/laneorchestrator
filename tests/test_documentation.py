@@ -82,6 +82,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator doctor --json",
     "python3 -m laneorchestrator doctor --essential --json",
     "python3 -m laneorchestrator status --essential --json",
+    "python3 -IB skills/laneorchestrator-setup/scripts/onboard.py check --json",
     "python3 -m laneorchestrator setup",
     "python3 -m laneorchestrator setup --json",
     'python3 -m laneorchestrator route --json --objective "Fix a README typo" --known-area --acceptance-criteria --files 1 --risk-assessment low',
@@ -314,6 +315,15 @@ class DocumentationTests(unittest.TestCase):
                     arguments, cwd=ROOT, env=environment, text=True, capture_output=True, check=False
                 )
                 self.assertNotIn("Traceback", result.stderr, command)
+                if command == "python3 -IB skills/laneorchestrator-setup/scripts/onboard.py check --json":
+                    self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+                    checked = json.loads(result.stdout)["data"]
+                    self.assertEqual(checked["changes"], 0)
+                    self.assertEqual(checked["version"], checked["manifest"])
+                    self.assertEqual(checked["specialists"]["available"], 172)
+                    self.assertEqual(checked["example"]["path"], "investigate")
+                    self.assertIn("no edits", checked["example"]["checks"])
+                    continue
                 if command.startswith("python3 scripts/evaluate_astra.py"):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     evaluated = json.loads((home / "astra-contracts.json").read_text())
@@ -339,10 +349,11 @@ class DocumentationTests(unittest.TestCase):
                 if command == "python3 scripts/interactive_outcomes.py --projects --intervals":
                     self.assertEqual(result.returncode, 0, result.stderr)
                     replay = json.loads(result.stdout)
-                    self.assertEqual(set(replay), {"S", "T", "J"})
-                    for data in replay.values():
-                        self.assertEqual(len(data), 7)
-                        self.assertEqual(data["AP"]["total_tokens_change_pct"]["defined_draws"], 20000)
+                    self.assertEqual(set(replay), {"S", "T", "J", "X"})
+                    for study, data in replay.items():
+                        self.assertEqual(len(data), 3 if study == "X" else 7)
+                        primary = "BP" if study == "X" else "AP"
+                        self.assertEqual(data[primary]["total_tokens_change_pct"]["defined_draws"], 20000)
                     continue
                 if command == "python3 -m unittest tests.test_host_roles.HandoffTests":
                     self.assertEqual(result.returncode, 0, result.stderr)

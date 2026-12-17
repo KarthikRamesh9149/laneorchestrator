@@ -103,11 +103,17 @@ def replay():
 PROJECTS = ROOT.parents[2] / "docs" / "releases" / "v0.6.1.md"
 PROJECT_HEADER = ("project", "order", "scope", "arm", "binding", "first", "strict", "input", "cached",
                   "output", "reasoning", "elapsed_us", "worker_us", "usage_steps")
-PROJECT_COUNTS = {"S": 12, "T": 8, "J": 8}
+PROJECT_COUNTS = {"S": 12, "T": 8, "J": 8, "X": 12}
+# The fourth study is a separately registered three-arm confirmation.
+CONFIRMATION_ORDER = ("NPB", "BPN", "PNB", "BNP", "NBP", "PBN")
 CONTRASTS = ("SN", "LP", "AP", "AL", "AN", "LN", "PN")
 # Per million tokens, OpenAI standard equivalents captured on 2026-12-17.
 # Input, cached input and output. These are neither invoices nor plan debits.
 RATES = {"astra": (200, 10, 1000), "terra": (25, 1.25, 125), "sol": (50, 2.5, 250)}
+
+
+def _arms(study):
+    return "NPB" if study == "X" else "NSPLA"
 
 
 def project_records(text):
@@ -122,7 +128,9 @@ def project_records(text):
         if set(row) != set(PROJECT_HEADER) or any(not value for value in row.values()):
             raise ValueError("incomplete receipt")
         project, order, arm = row["project"], row["order"], row["arm"]
-        if len(order) != 5 or set(order) != set("NSPLA") or len(arm) != 1 or arm not in order:
+        expected_arms = _arms(project[0])
+        if (len(order) != len(expected_arms) or set(order) != set(expected_arms)
+                or len(arm) != 1 or arm not in order):
             raise ValueError("invalid assignment")
         case = data.setdefault(project, {})
         if arm in case:
@@ -140,6 +148,8 @@ def project_records(text):
         if row["scope"] not in ("1", "2"):
             raise ValueError("unknown file scope")
         model = ("terra" if row["scope"] == "1" else "sol") if arm == "A" else "astra"
+        if arm == "B" and row["scope"] == "1":
+            model = "terra"
         if row["binding"] != {"astra": "AH", "terra": "TM", "sol": "SH"}[model]:
             raise ValueError("unmatched host acknowledgement")
         ir, cr, oor = RATES[model]
@@ -154,9 +164,11 @@ def project_records(text):
     for name, case in data.items():
         scopes = {row["scope"] for row in case.values()}
         expected_scope = 1 if int(name[1:]) <= PROJECT_COUNTS[name[0]] // 2 else 2
-        if (set(case) != set("NSPLA") or len({row["order"] for row in case.values()}) != 1
+        if (set(case) != set(_arms(name[0])) or len({row["order"] for row in case.values()}) != 1
                 or scopes != {str(expected_scope)}):
             raise ValueError("unmatched project")
+        if name[0] == "X" and case["B"]["order"] != CONFIRMATION_ORDER[(int(name[1:]) - 1) % 6]:
+            raise ValueError("incorrect confirmation order")
     return data
 
 
@@ -185,7 +197,8 @@ def replay_projects(text, draws=0):
     result = {}
     for study, n in PROJECT_COUNTS.items():
         cases = [(name, data[name]) for name in sorted(data) if name.startswith(study)]
-        groups = {key: _project_comparison(cases, key) for key in CONTRASTS}
+        contrasts = ("BP", "BN", "PN") if study == "X" else CONTRASTS
+        groups = {key: _project_comparison(cases, key) for key in contrasts}
         result[study] = groups
         for comp in groups.values():
             for metric in METRICS:
@@ -196,7 +209,7 @@ def replay_projects(text, draws=0):
             samples = [[rng.randrange(n) for _ in range(n)] for _ in range(draws)]
             for metric in METRICS:
                 per_pass = {}
-                for arm in "NSPLA":
+                for arm in _arms(study):
                     costs = [case[arm][metric] for _, case in cases]
                     passes = [case[arm]["strict"] for _, case in cases]
                     ratios = []

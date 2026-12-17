@@ -2,7 +2,7 @@
 
 ## Live comparisons
 
-The [v0.6.1 comparisons](releases/v0.6.1.md#what-do-the-comparisons-show) separate the skill from an optional editor integration. They cover 12 development projects and two fresh sets of eight. The offline replay checks all 140 attempts, including a missed task.
+The [v0.6.1 comparisons](releases/v0.6.1.md#what-do-the-comparisons-show) separate the skill from an optional editor integration. They cover 12 development projects and two fresh sets of eight. A [separate confirmation](releases/v0.6.1.md#can-a-client-balance-time-and-usage) tests an optional editor policy on 12 new JavaScript projects. The offline replay checks all 176 attempts, including unsuccessful work.
 
 The [v0.6.0 findings](evaluation-0.6.0.md) cover earlier builds. The [study index](../reports/v0.6.0/README.md) separates interactive Codex sessions from prepared inputs, lists the public benchmarks and provides an offline replay. All public runs used adapted protocols.
 

@@ -90,6 +90,8 @@ For one small change, start with the current owner. If you already have a local 
 
 Lower input cache reuse raised the Python estimate. Both 95% time intervals include a slowdown. The v0.6.0 development sample also had one missed task. [See every attempt, interval and failure](docs/releases/v0.6.1.md#recorded-attempts).
 
+An [optional editor integration](docs/releases/v0.6.1.md#can-a-client-balance-time-and-usage) also passed **12/12 new JavaScript projects**, as did native Codex with the same source. It used 54.54% fewer reported tokens, 33.09% fewer estimated credits and 2.29% less time. The client could change model and effort on self-contained work. Native was faster and used fewer estimated credits on the shared-contract group. Both overall estimates for time and credits remain uncertain.
+
 For earlier builds, see [interactive runs](reports/v0.6.0/interactive.md), [prepared inputs](docs/evaluation-0.6.0.md) and the [Astra-led orchestration study](reports/2026-12-17-native-comparison.md). Earlier worker-only measurements exclude the parent conversation. Actual charges and weekly allowance savings remain unknown.
 
 Results vary. A larger fixed-setting validation accepted 114 of 121 for LaneOrchestrator and 117 for native Codex. [Review the evidence across 1,101 tasks](reports/v0.6.0/README.md), including failures, earlier candidates and the limits of each comparison.

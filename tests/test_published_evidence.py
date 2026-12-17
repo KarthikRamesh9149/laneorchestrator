@@ -243,7 +243,10 @@ class ProjectReceiptTests(unittest.TestCase):
         from scripts.interactive_outcomes import PROJECTS, project_records, replay_projects
         text = PROJECTS.read_text(encoding="utf-8")
         records = project_records(text)
-        self.assertEqual(140, sum(map(len, records.values())))
+        self.assertEqual(176, sum(map(len, records.values())))
+        self.assertEqual(set(records["X01"]), set("NPB"))
+        self.assertEqual({r["B"]["order"] for k, r in records.items() if k.startswith("X")},
+                         {"NPB", "BNP", "BPN", "PNB", "NBP", "PBN"})
         self.assertEqual(0, records["S05"]["S"]["strict"])
         self.assertEqual(19950, records["S05"]["S"]["total_tokens"])
         self.assertAlmostEqual(2.4705, records["S05"]["S"]["standard_equivalent"])
@@ -258,6 +261,9 @@ class ProjectReceiptTests(unittest.TestCase):
         self.assertEqual(replay["T"]["AL"]["L"], replay["T"]["LP"]["L"])
         self.assertEqual(replay["J"]["PN"]["P"], replay["J"]["AP"]["P"])
         self.assertNotIn("native", replay["T"]["AL"])
+        self.assertEqual(set(replay["X"]), {"BP", "BN", "PN"})
+        self.assertEqual(replay["X"]["BP"]["pairs"], 12)
+        self.assertEqual(replay["X"]["BN"]["B"], replay["X"]["BP"]["B"])
         self.assertEqual(replay["T"]["AP"]["total_tokens_change_pct"]["defined_draws"], 100)
 
     def test_corrupt_project_rows_fail_closed(self):
@@ -270,3 +276,7 @@ class ProjectReceiptTests(unittest.TestCase):
                       line.replace("NSAPL", "NNAPL"), line.replace(",383,96,", ",383,384,")):
             with self.subTest(value=wrong), self.assertRaises(ValueError):
                 project_records(text.replace(line, wrong, 1))
+        for part, replacement in (("X01,NPB", "X01,BPN"), ("X01,NPB,1,B,TM", "X01,NPB,1,B,AH"),
+                                  ("X07,NPB,2,B,AH", "X07,NPB,2,B,TM")):
+            with self.subTest(field=part), self.assertRaises(ValueError):
+                project_records(text.replace(part, replacement))
