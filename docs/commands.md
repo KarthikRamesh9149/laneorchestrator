@@ -52,7 +52,7 @@ The installed skill defaults to [routing v3](routing-v3.md). The local planner r
 | `policy --host-models PATH [--mode MODE]` | Inspect supplied host capabilities, supported settings and starting preferences. |
 | `orchestrate --v3 --objective TEXT [route options] [--session PATH] [--host-models PATH] [--assignments PATH]` | Prepare a schema-3 assignment card. Missing host evidence prevents delegation. |
 | `orchestrate --v3 --brief --objective TEXT [route options] [--json]` | Return a one-line owner decision or `data.summary`. Excludes assignment and discovery inputs. |
-| `orchestrate --v3 --brief --objective TEXT [route options] --focus TERMS < FILE` | Append [bounded source excerpts](routing-v3.md#read-source-during-a-decision) to human output. |
+| `orchestrate --v3 --brief --objective TEXT [route options] --focus TERMS < FILE` | Append [bounded source excerpts](routing-v3.md#read-source-during-a-decision) to human output. For one Python definition substitute `--focus-symbol NAME`. Both options share the same UTF-8 and size checks. |
 | `select --card PATH --session PATH --host-models PATH --assignment ID --task ID --request PATH` | Revalidate the card and reserve a launch. Use `owner` for preflight without a launch. |
 | `usage status --task ID --json` | Inspect reservations, actual usage, missing counters, retry costs and remaining capacity. |
 | `usage outcome --task ID --card PATH --request PATH --json` | Assess supplied checks, scope, blockers and review against the final diff. |
@@ -111,7 +111,7 @@ For integrations using schema 2, call the module without `--v3`.
 python3 -m laneorchestrator orchestrate --objective "<task>" --json
 ```
 
-Use `--read-only-task` for diagnosis or review without implementation. Use `--require-independent-review` for consequences confirmed through inspection or a user review requirement. `--change-scope editorial` requires an inspected, non-operational wording change with low risk, known scope, acceptance criteria and a recognisable editorial target. Risk signals remain visible. See the [selection policy](../skills/laneorchestrator/references/routing-policy.md).
+Integrations must set `--read-only-task` for diagnosis or review without implementation. Never infer permission to edit from the wording of a request or a route card. Use `--require-independent-review` for consequences confirmed through inspection or a user review requirement. `--change-scope editorial` requires an inspected, non-operational wording change with low risk, known scope, acceptance criteria and a recognisable editorial target. Risk signals remain visible. See the [selection policy](../skills/laneorchestrator/references/routing-policy.md).
 
 `select --decision <decision.json> --host-models <host-models.json> --task-kind routine --json` validates Astra's decision. The decision file contains `model`, `reasoning_effort` and `reason`. The host file maps model IDs to supported thinking levels. Use bounded, regular, non-symlink JSON files. The invoking host must verify the origin and freshness of its evidence.
 

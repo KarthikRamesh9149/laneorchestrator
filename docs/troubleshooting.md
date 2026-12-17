@@ -87,3 +87,7 @@ Use an absolute, resolved, user-owned, non-symlink directory without group or ot
 Use clear objective terms and verified stack context. Inspect warnings for skipped roots, symbolic links and resource limits. Discovery is bounded and cannot install an agent or grant permission.
 
 For reproducible problems, see [support](../SUPPORT.md). Redact secrets, tokens, local paths and repository content. Report vulnerabilities through [the private channel](../SECURITY.md).
+
+## A source excerpt is incomplete
+
+Both `--focus` and `--focus-symbol` read up to 1 MiB of UTF-8 text from standard input. A shared input error can name `--focus` for either option. Use an authorised, non-sensitive regular file. A view can stop at 6,000 characters or omit supporting definitions. Check the indicated lines, adjacent code and callers before making assumptions. If the name appears many times, try the [definition view](routing-v3.md#read-source-during-a-decision).

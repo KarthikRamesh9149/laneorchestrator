@@ -6,6 +6,8 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [0.6.0] - 2026-12-17
 
+- Combine a direct routing check with a [focused source read](docs/routing-v3.md#read-source-during-a-decision). Keep deferred no-edit requests read-only and avoid asking workers to repeat the assessment.
+- Publish [paired results](reports/v0.6.0/README.md) with offline checks for shared controls, missing counters, required reviews and corrections.
 - Add the [setup skill](docs/onboarding.md). Essential leaves global profiles and preferences unchanged. Recommended, Custom and Complete offer reviewed activation of up to 172 specialists.
 - Add [Auto, Economy, Quality and Fast](docs/operating-modes.md) for individual tasks. Keep the model and reasoning effort locked independently unless the user permits a change and the host supports it.
 - Expand [task accounting](docs/ledger.md) with measured and estimated usage, coverage, retries, elapsed time and settings mismatches. Preserve review capacity and spending across corrections.

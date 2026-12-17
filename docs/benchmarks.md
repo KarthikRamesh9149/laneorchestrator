@@ -2,6 +2,10 @@
 
 ## Live comparisons
 
+Start with the [v0.6.0 findings](evaluation-0.6.0.md). The [study index](../reports/v0.6.0/README.md) separates interactive Codex sessions from prepared inputs, lists the public benchmarks and provides an offline replay. All public runs used adapted protocols.
+
+The [new routing scenarios](../tests/test_routing_scenarios.py) add 200 representative decisions and 100 edge cases. They complement the earlier 300 offline cases. A passing route does not establish a successful implementation.
+
 The [December 2026 comparison](../reports/2026-12-17-native-comparison.md) measures code changes made by GPT-6.3 Astra on package snapshots and selected HumanEval and Aider Polyglot exercises. It separates single-owner turns, worker turns and correction attempts. The [measurements](../reports/2026-12-17-native-comparison.csv) include all 156 attempts, including pilot runs that increased overhead.
 
 ## Offline routing checks

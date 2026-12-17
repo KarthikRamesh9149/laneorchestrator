@@ -35,7 +35,7 @@ Codex inspects the project, makes authorised changes and reports which checks ra
 
 Use Codex desktop with plugin support, a local executor and Python 3.9–3.14. The commands below use Git and the Codex CLI. Already installed? [Review the specialist updates](docs/upgrading.md) for older profiles, including two that could declare MCP servers.
 
-Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.0`. Once the tag is available, register the repository's marketplace and install the plugin.
+Check the [release assets and evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for `v0.6.0`. Register the repository's marketplace and install the plugin.
 
 ```sh
 codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.0
@@ -79,7 +79,13 @@ Continue with Essential above. The [first-task guide](docs/getting-started.md) a
 
 ## Measured results
 
-In the [v0.6.0 development sample](docs/evaluation-0.6.0.md), native Codex and LaneOrchestrator each completed **27 of 28 tasks** after required reviews. On the stream-processing task, the LaneOrchestrator patch failed an external check. The native patch passed the checks, then a reviewer found a merge defect. One fewer review ran on the routed side, which limits what the token totals can tell us.
+On [eight tasks with a coordinator and a worker](reports/v0.6.0/economy-i.md), **both workflows passed all eight**. With permission to change the worker’s model and reasoning, Economy used 39.4% fewer estimated standard credits. It used 0.25% more tokens. Total time fell 7.5%, though this sample is too small to establish a speed advantage.
+
+On [six single-owner edits](reports/v0.6.0/direct-i.md), both passed all six. Lane used 6.2% fewer tokens, took 9.6% longer and used 24.5% more estimated credits. Cache hits and model rates matter. These studies measured earlier v0.6.0 candidates. [Compare the interactive runs](reports/v0.6.0/interactive.md).
+
+[Economy on 12 prepared tasks](docs/evaluation-0.6.0.md) matched native Astra High on all 12 while using 2.5% more tokens. With permission to change model and reasoning, it cut elapsed time by 29.5% and estimated standard credits by 79.7%. The comparison starts with the relevant files already selected.
+
+Results vary. A larger fixed-setting validation accepted 114 of 121 for LaneOrchestrator and 117 for native Codex. [Review the evidence across 1,101 tasks](reports/v0.6.0/README.md), including failures, earlier candidates and the limits of each comparison.
 
 The earlier **v0.5.0 comparison** tested Astra-led orchestration against native Codex. Each pair used GPT-6.3 Astra at the same reasoning effort. Both workflows solved 15 of 16 public exercises on the first attempt and fixed the same failure on the next attempt. The focused specialist brief used 19.8% fewer reported tokens on those first attempts. An earlier design that repeated the full skill in each worker used 16.9% more tokens in a separate trial.
 
