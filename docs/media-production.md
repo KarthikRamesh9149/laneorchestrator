@@ -1,28 +1,39 @@
-# LaneOrchestrator launch film
+# How many agents does one fix need?
 
-[Watch the silent 78-second film](assets/laneorchestrator-product-demo.mp4) · [Open the 20-second preview](assets/laneorchestrator-product-demo.gif) · [View the still](assets/laneorchestrator-product-demo.png)
+[Watch the launch film](assets/laneorchestrator-product-demo.mp4) · [Animated preview](assets/laneorchestrator-product-demo.gif) · [Poster](assets/laneorchestrator-product-demo.png)
 
-The v0.6.0 film illustrates three coding decisions. The desktop and CLI sequences are labelled re-creations. All prompts, diagrams and example edits are scripted. For actual execution evidence, see [live validation](live-validation.md) and the [v0.6.0 evaluation](evaluation-0.6.0.md).
+The film runs for 60 seconds. It uses labelled illustrations, excerpts from the local v0.6.4 routing helper and a measured comparison with native Codex. All essential information is on screen. The examples show how work can be assigned. Their timing does not represent live execution speed.
 
-## What happens in the film
+## Follow the three decisions
 
-| Time | Scene | Decision |
+| Time | What happens | What to look for |
 | --- | --- | --- |
-| 0:00 | Opening | How much help does your coding task need? |
-| 0:06 | [Event-stream recovery](examples/high-risk-change.md) | A crash between applying an event and saving its checkpoint can cause duplicate work. Reserve an independent reviewer before editing. Give the reviewer the requirements, verified diff, digest and tests. |
-| 0:28 | A report filter | Agree on invalid values and empty results. Give the API and UI specialists separate files and checks. Test the combined behaviour. The [pagination example](examples/parallel-specialists.md) applies the same approach. |
-| 0:48 | [One README heading](examples/small-change.md) | The CLI returns a direct decision in Economy mode. After confirming write permission, the owner corrects one word and checks the diff. |
-| 1:03 | [Operating modes](operating-modes.md) | Auto, Economy, Quality and Fast apply to one request. Permission to change the model and reasoning effort remains separate. |
-| 1:12 | Closing | Start a Codex task with `$laneorchestrator`. |
+| 0:00 | 172 lanes surround the project mark. | Each lane represents one bundled specialist. You can start without activating any. |
+| 0:06 | A report with no date moves to the bottom. | One owner checks the order, missing dates and the diff. The host still controls write access. |
+| 0:16 | [Project pagination](examples/parallel-specialists.md) splits into two paths. | The endpoint rejects invalid cursors. The client stops on the last page. The owner checks both against the same contract. |
+| 0:29 | [A reconnect](examples/high-risk-change.md) could replay an event after a crash. | The brief decision shows what happens when independent review is required and no capacity is reserved. Work stops before edits. |
+| 0:42 | Both workflows pass all 12 tasks on the first submission. | Native Codex uses 59 shell commands, the installed skill uses 37. Most of the token reduction comes from cached input. |
+| 0:55 | The lanes resolve into the logo. | Select the installed skill in a [new Codex task](../README.md#quickstart). |
 
-The command shown in the README scene computes a local decision. It cannot edit a file, approve a change or launch an agent. To try your own decision, use the [offline example](routing-v3.md#try-a-decision-without-spending-credits).
+### Reproduce the router excerpts
 
-## Rendering and assets
+Run these from a trusted v0.6.4 checkout with Python 3.9–3.14. The commands calculate decisions locally. Neither edits files, grants permission or starts a model.
 
-The [production renderer](../scripts/render_product_launch.py) draws the scenes from shapes, text and the [light](../assets/logo.svg) and [dark](../assets/logo-dark.svg) logo outlines. The MP4 contains 1920 × 1080 H.264 video at 30 frames per second with fast-start metadata and no audio track. The GIF uses selected frames at 1200 × 675. The README supplies a still for clients that honour reduced motion.
+```sh
+python3 -m laneorchestrator orchestrate --v3 --brief --require-direct --objective "Fix date sorting in reports" --known-area --acceptance-criteria --files 1 --risk-assessment normal
+python3 -m laneorchestrator orchestrate --v3 --brief --objective "Fix stream recovery after reconnects" --known-area --acceptance-criteria --files 2 --risk-assessment high
+```
 
-Rendering uses optional `skia-python` and Pillow packages. The film uses FFmpeg via `imageio-ffmpeg` or a local executable supplied with `--ffmpeg`. The brand export also needs `resvg-py`. Text uses locally available Helvetica Neue and Menlo, with Arial or DejaVu fallbacks. These tools and fonts are independent of the plugin runtime.
+The second example deliberately lacks review capacity. A host can [reserve an independent review](routing-v3.md) with the full workflow.
 
-Run the renderer in a production environment with `--output` set to a directory outside the checkout. The default `--target preview` exports reference frames. Choose `film`, `gif`, `poster`, `brand` or `press` for individual exports, or `all` for the complete set. Check the final frames, dimensions and file sizes before replacing tracked assets. Keep the preview under 1 MiB and the full film under 10 MiB.
+### Check the comparison
 
-The [earlier walkthrough](assets/laneorchestrator-demo.gif) and its [renderer](../scripts/render_demo_gif.py) remain available for historical reference.
+The [v0.6.4 release](https://github.com/KarthikRamesh9149/laneorchestrator/releases/tag/v0.6.4) includes the numeric rows. Filter to the Direct group. Each arm ran 12 JavaScript maintenance projects with GPT-6.3 Astra High. Each had one editor turn per task, including source discovery and verification. Both had to pass external tests and workflow checks. The 27.74% reduction is 230,622 fewer reported tokens divided by 831,272 native tokens. Estimated standard credits fell 1.59%. Actual charges and weekly allowance effects are unknown.
+
+## Production credits
+
+The film uses [Brag](https://github.com/latent-spaces/brag/tree/06379432a9243c951dfcc051153be18d2d261044/skills/brag), HyperFrames 0.10.45, the project's [original mark](../assets/logo-dark.svg) and Geist type. Interface, key and slide effects come from the CC0 packs by [Kenney](https://kenney.nl/) and [unicae_games](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes). There is no music or narration.
+
+The H.264 MP4 runs at 1920 × 1080 and 30 fps. The README embeds a short GIF with a still for readers who prefer reduced motion. None of these media files are required to run the plugin.
+
+The [previous 78-second film](https://github.com/KarthikRamesh9149/laneorchestrator/blob/v0.6.4/docs/assets/laneorchestrator-product-demo.mp4) and [its renderer](../scripts/render_product_launch.py) show the earlier report-filter example. The [original walkthrough](assets/laneorchestrator-demo.gif) is also available.

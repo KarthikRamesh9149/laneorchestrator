@@ -23,4 +23,4 @@ The specialist inherits the current model and thinking level. If changes to both
 
 The final handoff reports the checks that ran, any required review and unresolved gaps.
 
-See [fixture evidence](../live-validation.md) for earlier implementation checks and the [legacy payload](legacy/normal-feature.md) for the historical routing interface. The [v0.6.0 film](../media-production.md) uses a report filter to illustrate a separate UI and API assignment.
+See [fixture evidence](../live-validation.md) for earlier implementation checks and the [legacy payload](legacy/normal-feature.md) for the historical routing interface. The [v0.6.0 film](https://github.com/KarthikRamesh9149/laneorchestrator/blob/v0.6.4/docs/assets/laneorchestrator-product-demo.mp4) uses a report filter to illustrate a separate UI and API assignment.

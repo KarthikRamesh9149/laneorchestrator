@@ -20,4 +20,4 @@ Exercise reconnect replay, duplicate delivery and failure at the checkpoint boun
 
 Give the reviewer the original criteria, the verified final diff, its SHA-256 and the test evidence. If the existing persistence layer cannot provide the required guarantee, report the gap and revise the design. The reviewer must reject a patch whose evidence does not support the guarantee.
 
-The [v0.6.0 film](../media-production.md) illustrates the replay hazard and what the reviewer needs. See [live validation](../live-validation.md) for separate execution evidence. The older credential-rotation payload remains in [legacy examples](legacy/high-risk-change.md).
+The [v0.6.0 film](https://github.com/KarthikRamesh9149/laneorchestrator/blob/v0.6.4/docs/assets/laneorchestrator-product-demo.mp4) illustrates the replay hazard and what the reviewer needs. See [live validation](../live-validation.md) for separate execution evidence. The older credential-rotation payload remains in [legacy examples](legacy/high-risk-change.md).
