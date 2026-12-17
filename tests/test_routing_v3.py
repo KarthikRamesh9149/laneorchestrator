@@ -88,6 +88,22 @@ class RouteTests(unittest.TestCase):
                          "Confirm with me before editing.", "Wait for approval before implementing.",
                          "Wait for my sign-off.", "Get my OK before editing.", "Then wait for me.",
                          "Apply the change only after approval.", "Edit only once approved.",
+                         "Give me a plan and explain the risks of changing scheduler.plan(day).",
+                         "Give me a plan and list the files that would change.",
+                         "Draft a plan and identify what needs independent review.",
+                         "Show me the plan then describe the implementation.",
+                         "Give me a plan and let me approve it before you start.",
+                         "Write a plan then implement it only after approval.",
+                         "Draft a plan then implement it. Wait for my approval.",
+                         "Give me a plan and then discuss the risks.",
+                         "Give me a plan with an estimate.", "Give me a plan + risks.",
+                         "Give me a plan covering the scope.", "Give me a plan then apply it after I approve.",
+                         "Write a plan and implement it when I approve.",
+                         "Make a plan then implement it if I approve.",
+                         "Give me a plan and implement it once approved.",
+                         "Write a plan then implement it only if I approve.",
+                         "Fix the bug after I approve.", "Implement the change after my sign-off.",
+                         "Create a plan and then apply it when approved.",
                          "Give me a plan and wait.", "Show me a plan then stop.",
                          "Ask me to approve first.", "Do not make changes until I confirm.",
                          "Do not proceed until I approve.", "Wait for sign-off.",
@@ -173,11 +189,16 @@ class RouteTests(unittest.TestCase):
         packet = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
         for text in ("  Plan a filter change.", "Plan the migration.", "Plan database migration.", "Just give me a plan.",
                      "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
+                     "Give me a plan and explain the risks.",
+                     "Draft a plan then outline a safe implementation.",
                      "Could you please give me a plan for updating the parser?"):
             with self.subTest(text=text):
                 decision = route(RouteFacts(text, True, True, 1, "normal"), [packet])
                 self.assertEqual(decision["execution"]["path"], "investigate")
                 self.assertFalse(decision["assignments"])
+                restricted = route(RouteFacts(text, True, True, 1, "normal", read_only=True), [packet])
+                self.assertEqual(restricted["execution"]["path"], "investigate")
+                self.assertFalse(restricted["assignments"])
         requested = route(RouteFacts("Diagnose intermittent failures.", True, True, 1, "normal",
                                      read_only=True), [packet])
         self.assertEqual(requested["execution"]["path"], "delegate")
@@ -255,6 +276,10 @@ class RouteTests(unittest.TestCase):
             "Write a plan then implement the agreed steps.",
             "Write a plan and implement the agreed steps.",
             "Create the plan and then apply it.",
+            "Write a plan and then fix the bug.",
+            "Give me a plan then implement the changes.",
+            "Write a plan, then implement the fix.",
+            "Create a plan selector and a save button.",
             "Update api.plan(day). Plan returns a list. Separately repair the form layout.",
             "Create a plan.md file with a release checklist.",
             "Implement a plan selector and add an approval column.",

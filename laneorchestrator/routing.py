@@ -328,11 +328,20 @@ _EDIT_REQUEST = re.compile(
 
 # Anchor requests for a plan to their own clause. An edit to the plan, a
 # read-only field or a quoted label is not a request to defer implementation.
+_PLAN_OBJECT = re.compile(
+    _PRIORITY_REQUEST + _ASK + r" " + _PLAN + r"(?!\.\w)"
+    r"(?:" + _END + r"|(?= (?:[+&/]|(?:for|of|on|to|about|first|before|with|without|"
+    r"including|and|then|but|that|which|covering|describing|outlining|showing|detailing)\b)))"
+)
+# A conjunction by itself is not permission to write. Only recognise an
+# immediate, affirmative follow-through. Separate holds still apply.
+_FOLLOW_THROUGH = re.compile(
+    r",? (?:and then|and|then) (?:please )?"
+    r"(?:implement|apply|fix|patch|refactor|repair|execute|carry out)\b"
+)
 _PLAN_ONLY = re.compile(
     _PRIORITY_REQUEST + r"(?:"
     r"(?:just|only) plan\b"
-    r"|" + _ASK + r" " + _PLAN + r"(?!\.\w)(?:" + _END +
-    r"| (?=(?:for|of|on|to|about|first|before|(?:and |then |and then )(?:wait|stop|pause))\b))"
     r"|(?:"
     r"(?:just|only) (?:" + _ASK + r" )?" + _PLAN +
     r"|(?:i|we) (?:only|just) (?:want|need) " + _PLAN +
@@ -361,7 +370,8 @@ _WAIT = re.compile(
     r"|(?:only )?(?:edit|write|implement|start|proceed|make changes) (?:only )?(?:after|with|once) "
     r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
     r")\b"
-    r"|(?<![\w'\"‘“`])only (?:after|once|with) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)\b")
+    r"|(?<![\w'\"‘“`])(?:only (?:after|once|with|when|if) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
+    r"|(?<!only )(?:after|once|when|if) (?:" + _CONFIRM + r"|(?:my|our) " + _APPROVAL + r"|approved))\b")
 
 
 def _request_text(objective: str) -> str:
@@ -371,6 +381,8 @@ def _request_text(objective: str) -> str:
 
 def _plan_only(visible: str) -> bool:
     if _PLAN_ONLY.search(visible) or _WAIT.search(visible):
+        return True
+    if any(not _FOLLOW_THROUGH.match(visible, request.end()) for request in _PLAN_OBJECT.finditer(visible)):
         return True
     # A function description can start a sentence. Only disambiguate
     # after both an edit request and a reference to the callable. Keep
