@@ -6,6 +6,14 @@ The managed profiles omit `model` and `model_reasoning_effort`. Codex applies th
 
 Follow the [v3 input and reservation guide](../../../docs/routing-v3.md). Keep one private task ledger, supply exact loaded profile evidence and attach the current session on each card-bound selection. Only a successful reservation for this launch ID returns worker settings. The host applies them once. If a call is interrupted, reconcile its ID before another attempt.
 
+The coordinator alone dispatches. Preserve any stricter user or host limit.
+Default to eight controlled launches, two concurrent children and one corrective
+attempt per assignment. A second retry needs explicit configuration, available
+budget and a new hypothesis. Use isolated workspaces and disjoint paths for
+parallel writers. Sequence work when an interface or ownership changes. Give a
+worker the smallest sufficient packet, aiming for 600 words and a 200-word
+result. Preserve all binding instructions, checks and unresolved issues.
+
 ## Compatibility only for existing schema-2 clients
 
 Obtain the model/effort combinations exposed by the active host. Do not copy a capability catalog description or infer entitlement from an installed file. Record a small host snapshot in a temporary JSON file, using this shape:
