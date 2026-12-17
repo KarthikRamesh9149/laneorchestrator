@@ -268,17 +268,20 @@ def workflow_editorial_target(objective: str) -> bool:
 _REQUEST = (r"(?:^|[.!?,;:\n\u2013\u2014]|\b(?:but|and)\b)\s*(?:[-*•] )?"
             r"(?:(?:can|could|would) you )?(?:please )?")
 _END = r"(?=\s*(?:$|[.!?,;:\n\u2013\u2014]))"
-_LIMIT = r"(?= (?:for now|yet|until|and|then|before|unless)\b)"
+_LIMIT = r"(?= (?:for now|yet|until|and|then|before|unless|without|pending)\b)"
 _QUALIFIED = "(?:" + _END + "|" + _LIMIT + ")"
-_PLAN = r"(?:(?:a|an|the) )?(?:(?:short|brief|detailed|implementation|migration|execution) ){0,3}plan"
-_ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|provide|create|draft|outline|return|share|write)"
+_PLAN = r"(?:(?:a|an|the) )?(?:(?:short|brief|detailed|step[ -]by[ -]step|implementation|migration|execution) ){0,3}plan"
+_ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|provide|create|make|draft|outline|return|share|write)"
 _GLOBAL_TARGET = r"(?:anything|(?:(?:any|the) )?(?:files?|code|repo|repository))"
+_INVOCATION = re.compile(r"^\s*(?:(?:please )?use )?\$laneorchestrator(?::laneorchestrator)?(?: to)?[\s,:]+")
 
 # Anchor requests for a plan to their own clause. An edit to the plan, a
 # read-only field or a quoted label is not a request to defer implementation.
 _PLAN_ONLY = re.compile(
     _REQUEST + r"(?:"
-    r"(?:just|only) (?:plan|inspect|investigate|review)\b|(?:"
+    r"(?:just|only) (?:plan|inspect|investigate|review)\b"
+    r"|" + _ASK + r" " + _PLAN + r" (?=for |of |on |to )"
+    r"|(?:"
     r"(?:just|only) (?:" + _ASK + r" )?" + _PLAN +
     r"|(?:i|we) (?:only|just) (?:want|need) " + _PLAN +
     r"|" + _ASK + r" (?:just|only) " + _PLAN +
@@ -291,7 +294,9 @@ _PLAN_ONLY = re.compile(
 
 def workflow_scope_uncertain(objective: str) -> bool:
     """Obvious missing targets and explicit read-only constraints trump write hints."""
-    visible = re.sub(r"[^\S\n]+", " ", _adaptive_text(objective))
+    # Preserve the original objective for risk analysis, cards and revalidation.
+    # A pasted skill invocation must not hide an opening restriction.
+    visible = _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)))
     words = normalize(visible).removeprefix("please ")
     if words in {"fix it", "fix this", "fix everything", "make it better", "do it", "do the thing",
                  "improve things", "handle it", "fix stuff", "make it work", "do whatever is needed",

@@ -97,6 +97,10 @@ class CLIV3Tests(unittest.TestCase):
 
     def test_plan_only_stops_a_guarded_write_and_preserves_future_review(self):
         for objective, review in (("Give me a brief plan only for pagination.", False),
+                                  ("$laneorchestrator Give me a plan only for adding pagination to the list. "
+                                   "Identify which files would change, what could break and how to verify it.", False),
+                                  ("Do not make changes without my approval.", False),
+                                  ("Use $laneorchestrator to plan only how to handle payment retries.", True),
                                   ("No changes yet. Explain how to handle payment retries.", True)):
             result = self.cli(*self.scope, objective, "--files", "1", "--brief",
                               "--require-direct", status=1)["summary"]

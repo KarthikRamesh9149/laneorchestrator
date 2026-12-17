@@ -361,6 +361,12 @@ class ContextTests(unittest.TestCase):
             "Plan-only: add search filters.",
             "Implementation plan only. Add search filters.",
             "Create a plan only for pagination.",
+            "Give me a step-by-step plan only for adding pagination to the list.",
+            "Use $laneorchestrator to plan only how to add a report filter.",
+            "$laneorchestrator:laneorchestrator No changes yet. Diagnose the bug.",
+            "Can you make a plan for a report filter?",
+            "Please draft a plan for the report filter.",
+            "Do not make changes without my approval.",
             "No changes to the code until approval.",
             "Do not make any changes to the files until I confirm.",
             "Only plan the scope.",
@@ -390,6 +396,7 @@ class ContextTests(unittest.TestCase):
             "Update the style, keep this read-only field visible",
             "Adjust the review summary without changing the plan",
             "Write a plan and implement the agreed steps",
+            "Use $laneorchestrator to update the plan and implement it",
         ):
             with self.subTest(text=text):
                 facts = RouteFacts(text, True, True, 1, "normal")
