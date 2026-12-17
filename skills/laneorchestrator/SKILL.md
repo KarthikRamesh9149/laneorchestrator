@@ -13,15 +13,15 @@ Answer questions directly. Unknown scope means investigate first. Keep bounded w
 
 Aim for two operations where safe.
 
-1. Batch instructions, status, routing and the source needed for the edit. Read a small module once in full. For larger sources choose the definition and relevant callers together. Skip sensitive or visible content. Use actual scope and the installed path.
+1. Batch instructions, status and one decision. Describe the requested operation, effects and risks accurately. Chain a single source read with `&&` after the decision. Read a small module once, or a definition and its callers together. Skip sensitive or visible content.
 
 ```sh
-python3 -IB "<skill>/scripts/orchestrate.py" --brief --objective 'goal and risks' --known-area --acceptance-criteria --files 1 --risk-assessment normal
+python3 -IB "<skill>/scripts/orchestrate.py" --brief --require-direct --objective 'goal and risks' --known-area --acceptance-criteria --files 1 --risk-assessment normal
 ```
 
-2. On an authorised direct route, combine the exact edit, scoped diff and verification when tools allow. Stop on drift. Check success, boundaries and failure. Keep passing output short. Redact secrets.
+2. If blocked, stop and report the missing requirement. Never retry with reworded facts or drop a review. Investigation stays read-only. Only on an authorised direct route, combine the exact edit, scoped diff and checks for success, boundaries and failure. Stop on drift. Keep output short. Redact secrets.
 
-Omit uncertain flags. Use `--read-only-task` for inspection and `--mode` for [priorities](../../docs/operating-modes.md). Expand for gaps, errors and required gates. Report evidence and limits.
+Use the installed path and actual scope. Omit uncertain flags. For inspection replace `--require-direct` with `--read-only-task`. See [priorities](../../docs/operating-modes.md) for `--mode`. Report evidence and limits.
 
 ## Delegation, budgets or risk
 

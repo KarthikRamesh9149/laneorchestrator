@@ -102,6 +102,52 @@ class CLIV3Tests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.cli("orchestrate", "--brief", "--objective", "Set filters", *flags, status=2)
 
+    def test_require_direct_stops_the_shell_and_preserves_review_evidence(self):
+        for obj, flags, path in [
+            ("Change invoice totals", [], "blocked"),
+            ("Compute estimates", ["--require-independent-review"], "blocked"),
+            ("Describe the current format", ["--read-only-task"], "investigate"),
+            ("Describe account deletion", ["--read-only-task"], "investigate"),
+        ]:
+            with self.subTest(obj=obj), patch("laneorchestrator.focus.source_view",
+                                               side_effect=AssertionError("read after stop")):
+                args = [*self.scope, obj, *flags, "--brief", "--require-direct"]
+                result = io.StringIO()
+                with redirect_stdout(result):
+                    self.assertEqual(main([*args, "--focus", "name"]), 1)
+                self.assertIn("v3 " + path + " | STOP", result.getvalue())
+                self.assertIn("no edits", result.getvalue())
+                self.assertIn("do not rephrase", result.getvalue())
+                self.assertNotIn(obj, result.getvalue())
+                summary = self.cli(*args, status=1)["summary"]
+                self.assertEqual(summary, self.cli(*args[:-1])["summary"])
+                self.assertEqual(summary["path"], path)
+                if path == "blocked":
+                    self.assertTrue(summary["independent_review_required"])
+
+    def test_require_direct_cannot_turn_an_invalid_request_into_an_admission(self):
+        self.cli(*self.scope, "Add sorting", "--require-direct", status=2)
+        self.cli("orchestrate", "--objective", "Add sorting", "--brief", "--require-direct", status=2)
+        args = [*self.scope, "Add sorting", "--brief", "--require-direct"]
+        self.assertEqual(self.cli(*args)["summary"]["path"], "direct")
+        self.cli(*args, "--session", self.session, status=2)
+
+    @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
+    def test_guarded_skill_read_runs_only_for_direct_edits(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        for goal, flags, code in [
+            ("Rename the theme label", [], 0),
+            ("Adjust payment amounts", [], 1),
+            ("Change sorting", ["--read-only-task"], 1),
+        ]:
+            with self.subTest(goal=goal):
+                run = subprocess.run(
+                    ["sh", "-c", '"$@" && echo SOURCE_READ', "guard", sys.executable, "-IB", str(script),
+                     "--brief", "--require-direct", *self.scope[2:], goal, "--files", "1", *flags],
+                    cwd=self.home, capture_output=True, text=True, timeout=15)
+                self.assertEqual(run.returncode, code, run.stderr)
+                self.assertEqual("SOURCE_READ" in run.stdout, code == 0)
+
     def test_brief_skill_wrapper_in_one_read_from_unrelated_workspace(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
         for obj, flags, expected in [

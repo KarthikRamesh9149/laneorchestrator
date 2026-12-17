@@ -170,6 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
     versions.add_argument("--v3", action="store_true", help="Use the skill's default schema-3 assignment routing")
     orchestrate.add_argument("--brief", action="store_true",
                              help="Summarise a v3 owner decision without discovery or dispatch inputs")
+    orchestrate.add_argument("--require-direct", action="store_true",
+                             help="With --brief, stop with status 1 before reading source unless the route is direct")
     focus = orchestrate.add_mutually_exclusive_group()
     focus.add_argument("--focus", metavar="TERMS",
                        help="Show source around comma-separated literals from stdin with human --brief")
@@ -443,6 +445,8 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
     selector = args.focus_symbol if symbol else args.focus
     if selector is not None and (not args.brief or getattr(args, "json", False)):
         raise ValueError(("--focus-symbol" if symbol else "--focus") + " requires human --brief output")
+    if args.require_direct and not args.brief:
+        raise ValueError("--require-direct needs --brief")
     if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
                        or args.assignments is not None or args.context or args.agents_root):
         raise ValueError("--brief requires --v3 with scope facts only")
@@ -460,6 +464,11 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
             if args.brief:
                 summary = owner_summary(facts, config, mode=args.mode, user_preference=args.user_preference)
                 data = {"summary": summary}
+                if args.require_direct and summary["path"] != "direct":
+                    return command_result("orchestrate", data=data, errors=({
+                        "code": "DIRECT_UNAVAILABLE",
+                        "message": "STOP. No edits. Keep the original scope and review requirements.",
+                    },))
                 if selector is not None and summary["path"] in ("direct", "investigate"):
                     from .focus import source_view
                     data["excerpts"] = source_view(selector, symbol=symbol)

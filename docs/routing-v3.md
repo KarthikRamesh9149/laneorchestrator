@@ -30,6 +30,17 @@ objective, fingerprints and dispatch fields. A successful command can still
 report `blocked`. Only `direct` with confirmed scope and write authority allows
 the current owner to proceed. Investigations stay read-only.
 
+For a proposed edit, add `--require-direct` to `--brief`. A blocked or
+investigation-only decision exits with status 1 before reading standard input.
+The JSON error `DIRECT_UNAVAILABLE` retains the decision in `data.summary`.
+Use `&&` before a separate source read. Always check scope and permissions
+before editing. A zero status alone grants no authority.
+
+Stop on a block. Keep the original objective and any review requirement.
+Rewording is not new evidence. Resolve the missing permission, scope fact
+or review capacity before reassessing. Use the full card to reserve a reviewer.
+The CLI cannot prevent a host from issuing a separate command.
+
 Use the full card for a tracked budget, delegation or independent review.
 The brief command rejects discovery, session and assignment inputs. Its output
 cannot be passed to `select` or used as evidence of execution. If the task
@@ -69,7 +80,7 @@ and caller contracts when they affect the change.
 
 The planner never receives source from either option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.
-JSON and full cards reject `--focus`. Omit it for already loaded context.
+JSON and full cards reject both `--focus` and `--focus-symbol`. Omit both for already loaded context.
 
 ## Route once for each assignment
 

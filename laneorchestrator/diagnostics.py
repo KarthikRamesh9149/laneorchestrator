@@ -118,12 +118,15 @@ def error_result(command: str, code: str, message: str) -> CommandResult:
 def render_human(result: CommandResult) -> str:
     """Render a concise, uncoloured view of a command result."""
 
-    if result.ok and result.command == "orchestrate" and "summary" in result.data:
+    stopped = any(error["code"] == "DIRECT_UNAVAILABLE" for error in result.errors)
+    if (result.ok or stopped) and result.command == "orchestrate" and "summary" in result.data:
         summary = result.data["summary"]
         parts = ["v{} {}".format(summary["schema_version"], summary["path"])]
+        if stopped:
+            parts.append("STOP, no edits or retries, do not rephrase the task")
         if "operating_mode" in summary:
             parts.append(summary["operating_mode"])
-        if summary["path"] == "blocked":
+        if summary["path"] == "blocked" and not stopped:
             parts.append("no edits")
         if summary["independent_review_required"]:
             parts.append("independent review required")
