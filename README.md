@@ -224,6 +224,7 @@ Follow [release channels, migration and removal](docs/upgrading.md). Updating a 
 ## Learn more and contribute
 
 - Try the [v3 routing walkthrough](docs/routing-v3.md) and [native Codex comparison protocol](docs/workflow-benchmark.md).
+- Inspect [live GPT-6.3 Astra comparisons](reports/2026-12-17-native-comparison.md) across package edits, specialist workers and two public Python task sets. The report includes failed attempts and the limits of usage estimates.
 
 - Browse the [documentation index](docs/README.md) for guides by task.
 - Start with [getting started](docs/getting-started.md), then see the [command reference](docs/commands.md), [concepts](docs/concepts.md), and [specialist catalog](docs/commands.md#read-only-commands).

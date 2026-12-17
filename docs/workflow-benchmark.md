@@ -1,5 +1,7 @@
 # Workflow benchmark
 
+For measured outcomes, see the [local package and public benchmark comparison](../reports/2026-12-17-native-comparison.md). That study used external functional tests. The six-pair protocol below also requires independent blind judging and budget receipts.
+
 ## Native Codex and the installed skill
 
 The [six-pair pilot](../benchmarks/paired-pilot-v1.json) compares native Codex

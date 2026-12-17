@@ -1,5 +1,11 @@
 # Benchmarks
 
+## Live comparisons
+
+The [December 2026 comparison](../reports/2026-12-17-native-comparison.md) measures code changes made by GPT-6.3 Astra on package snapshots and selected HumanEval and Aider Polyglot exercises. It separates single-owner turns, worker turns and correction attempts. The [measurements](../reports/2026-12-17-native-comparison.csv) include all 156 attempts, including pilot runs that increased overhead.
+
+## Offline routing checks
+
 These deterministic benchmarks measure the preserved legacy routing and catalog behavior. They do not measure Astra decision quality or demonstrate live agent execution.
 
 The separate [adaptive evaluation](../benchmarks/README.md#adaptive-scenario-evaluation) adds 200 normal task packets and 100 extreme edge packets to the offline regression suite. It checks scope, review requirements and model/thinking validation. A bounded opt-in live sample evaluates eight semantic decisions in one call; it does not execute those tasks. Keep these evidence types separate when reporting results.
