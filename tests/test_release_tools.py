@@ -325,7 +325,8 @@ class ReleaseToolTests(unittest.TestCase):
         with tarfile.open(release.tar_path) as archive:
             # The archive was freshly built and verified above; do not use this
             # extraction pattern for an arbitrary user-supplied archive.
-            archive.extractall(extracted)
+            options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            archive.extractall(extracted, **options)
         root = extracted / "laneorchestrator-0.6.0"
         result = subprocess.run(
             ["sh", "scripts/validate.sh"], cwd=root, text=True,
@@ -475,7 +476,7 @@ class ReleaseToolTests(unittest.TestCase):
         manifest = self.root / "plugin.json"
         original = manifest.read_text(encoding="utf-8")
         manifest.write_text(original.replace('"version": "0.6.0",', '"version": "0.0.1",\n  "version": "0.6.0",', 1), encoding="utf-8")
-        self.assertEqual(check_manifests(self.root), ["plugin.json: duplicate JSON key (version)"])
+        self.assertEqual(check_manifests(self.root), ["plugin.json: duplicate JSON key"])
         with self.assertRaisesRegex(ReleaseError, "duplicate JSON key"):
             build_release(self.root, self.output_one)
 
@@ -489,7 +490,8 @@ class ReleaseToolTests(unittest.TestCase):
                 mock.patch.object(healthcheck, "EXPECTED_MODELS", {}), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(healthcheck.main(), 1)
-        self.assertIn("duplicate JSON key (version)", output.getvalue())
+        self.assertIn("duplicate JSON key", output.getvalue())
+        self.assertNotIn("key (version)", output.getvalue())
 
     @unittest.skipUnless(os.name == "posix", "symbolic links are POSIX-specific")
     def test_document_validator_rejects_symlinked_content_without_reading_it(self) -> None:

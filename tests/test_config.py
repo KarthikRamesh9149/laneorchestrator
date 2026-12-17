@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
+from types import SimpleNamespace
 
+from laneorchestrator import security
 from laneorchestrator.config import (
     DEFAULT_ROLES,
     MAX_CONFIG_BYTES,
@@ -45,6 +49,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_valid_file_round_trips_in_stable_utf8_json(self) -> None:
         self.state_root.joinpath("config.json").write_bytes((FIXTURES / "valid.json").read_bytes())
+        self.state_root.joinpath("config.json").chmod(0o600)
         config = load_config(self.state_root)
         serialized = serialize_config(config)
         self.assertEqual(config.source, "file")
@@ -119,8 +124,154 @@ class ConfigTests(unittest.TestCase):
 
     def test_present_invalid_config_fails_closed(self) -> None:
         self.state_root.joinpath("config.json").write_text("{not json", encoding="utf-8")
-        with self.assertRaises(ConfigError):
+        self.state_root.joinpath("config.json").chmod(0o600)
+        with self.assertRaisesRegex(ConfigError, "valid JSON"):
             load_config(self.state_root)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file mode and link fixtures")
+    def test_read_only_configuration_refuses_non_private_or_linked_inputs(self):
+        root = self.state_root.resolve()
+        state = root / "laneorchestrator"
+        state.mkdir(mode=0o700)
+        config = state / "config.json"
+        content = b'{"schema_version":2,"roles":{},"preset":"manual"}'
+        config.write_bytes(content)
+        config.chmod(0o600)
+        self.assertEqual(load_config(state).preset, "manual")
+        for mode in (0o644, 0o666, 0o400, 0o1600):
+            with self.subTest(mode=oct(mode)):
+                config.chmod(mode)
+                with self.assertRaises(ConfigError):
+                    load_config(state)
+        config.chmod(0o600)
+        os.link(config, root / "second-link")
+        with self.assertRaises(ConfigError):
+            load_config(state)
+        (root / "second-link").unlink()
+        state.chmod(0o755)
+        with self.assertRaises(ConfigError):
+            load_config(state)
+        state.chmod(0o700)
+        link = root / "redirect"
+        link.symlink_to(state, target_is_directory=True)
+        other = root / "linked-home"
+        other.symlink_to(root, target_is_directory=True)
+        for candidate in (link, other / state.name, other / "absent", root / "missing" / ".." / state.name):
+            with self.subTest(path=candidate), self.assertRaises(ConfigError):
+                load_config(candidate)
+        self.assertEqual(config.read_bytes(), content)
+        self.assertEqual(list(state.iterdir()), [config])
+
+    def test_absent_state_or_config_returns_defaults_without_creating_anything(self):
+        root = self.state_root.resolve()
+        self.assertEqual(load_config(root / "missing" / "laneorchestrator").source, "defaults")
+        self.assertEqual(list(root.iterdir()), [])
+        self.assertEqual(load_config(root).source, "defaults")
+        self.assertEqual(list(root.iterdir()), [])
+
+    def test_portable_reader_rejects_reparse_points_and_rechecks_parent_identity(self):
+        root = self.state_root.resolve()
+        state = root / "state"
+        state.mkdir(mode=0o700)
+        config = state / "config.json"
+        config.write_bytes((FIXTURES / "valid.json").read_bytes())
+        config.chmod(0o600)
+        original_lstat = Path.lstat
+
+        def reparse(path):
+            if path == state:
+                return SimpleNamespace(st_mode=original_lstat(path).st_mode, st_file_attributes=0x400)
+            return original_lstat(path)
+
+        with mock.patch.object(security, "_read_dir_fd_supported", return_value=False):
+            self.assertEqual(load_config(state).source, "file")
+            with mock.patch.object(Path, "lstat", reparse):
+                with self.assertRaises(ConfigError):
+                    load_config(state)
+            original = security.read_checked_child
+
+            def replace_directory(*args, **kwargs):
+                data = original(*args, **kwargs)
+                state.rename(root / "previous")
+                state.mkdir(mode=0o700)
+                return data
+
+            with mock.patch("laneorchestrator.config.read_checked_child", side_effect=replace_directory):
+                with self.assertRaises(ConfigError):
+                    load_config(state)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file mode and link fixtures")
+    def test_writable_ancestor_and_permission_change_during_read_are_rejected(self):
+        root = self.state_root.resolve()
+        ancestor = root / "public"
+        state = ancestor / "private"
+        state.mkdir(parents=True, mode=0o700)
+        config = state / "config.json"
+        config.write_bytes((FIXTURES / "valid.json").read_bytes())
+        config.chmod(0o600)
+        ancestor.chmod(0o777)
+        with self.assertRaises(ConfigError):
+            load_config(state)
+        ancestor.chmod(0o700)
+        read = os.read
+
+        def change_permissions(*args, **kwargs):
+            data = read(*args, **kwargs)
+            config.chmod(0o666)
+            return data
+
+        with mock.patch.object(os, "read", side_effect=change_permissions):
+            with self.assertRaises(ConfigError):
+                load_config(state)
+        self.assertEqual(config.stat().st_mode & 0o777, 0o666)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system temporary paths")
+    def test_only_the_fixed_macos_temporary_alias_is_accepted(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+            state = Path(temporary)
+            path = state / "config.json"
+            path.write_bytes((FIXTURES / "valid.json").read_bytes())
+            path.chmod(0o600)
+            self.assertEqual(load_config(state).source, "file")
+            self.assertEqual(load_config(state), load_config(state.resolve()))
+            redirected = self.state_root / "tmp"
+            redirected.symlink_to(state, target_is_directory=True)
+            with self.assertRaises(ConfigError):
+                load_config(redirected)
+
+    def test_duplicate_and_unknown_fields_are_never_echoed_to_the_terminal_or_json(self):
+        root = self.state_root.resolve()
+        marker = "PRIVATE_FIELD_MARKER"
+        key = json.dumps(marker + "X" * 2000 + "\n")
+        content = ("{" + key + ":0," + key + ":1}").encode()
+        with self.assertRaises(ConfigError) as raised:
+            parse_config_bytes(content)
+        self.assertEqual(str(raised.exception), "duplicate JSON object key")
+        with self.assertRaises(security.DuplicateJSONKeyError) as duplicate:
+            security.parse_json_object(content.decode())
+        self.assertEqual(str(duplicate.exception), "duplicate JSON key")
+        for payload in ({"schema_version": 1, "roles": {}, marker: 1},
+                        {"schema_version": 1, "roles": {marker: {}}},
+                        {"schema_version": 1, "roles": {"router": {marker: 1}}}):
+            with self.assertRaises(ConfigError) as error:
+                validate_config_payload(payload)
+            self.assertNotIn(marker, str(error.exception))
+        session = root / "session.json"
+        session.write_bytes(content)
+        for fmt in ([], ["--json"]):
+            with self.subTest(fmt=fmt):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-m", "laneorchestrator", "orchestrate",
+                     "--objective", "Inspect files", "--v3", "--session", str(session), *fmt],
+                    env=dict(os.environ, CODEX_HOME=str(root), HOME=str(root), PATH=""),
+                    cwd=FIXTURES.parents[2], text=True, capture_output=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("duplicate JSON object key", result.stdout)
+                self.assertNotIn(marker, result.stdout + result.stderr)
+                self.assertLess(len(result.stdout + result.stderr), 500)
+                if fmt:
+                    self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], "CONFIG_INVALID")
 
     @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "O_NOFOLLOW unavailable")
     def test_present_linked_config_fails_closed(self) -> None:

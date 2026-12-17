@@ -11,13 +11,18 @@ import json
 import math
 import os
 import re
-import stat
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .config import DEFAULT_ROLES, SCHEMA_VERSION
 from .diagnostics import CommandResult, command_result
-from .models import codex_home, is_valid_model_id, is_valid_reasoning_effort
+from .models import EffectiveConfig, codex_home, is_valid_model_id, is_valid_reasoning_effort
+from .profiles import PROFILE_NAMES, render_profile
+from .security import (
+    LinkedReadPath, NonRegularRead, OversizedRead, SecurityError,
+    read_checked_child, read_directory_nofollow, read_path,
+)
 
 
 STOP_WORDS = {"a", "an", "and", "are", "for", "from", "how", "i", "in", "is", "it", "my", "of", "on", "or", "please", "the", "this", "to", "use", "with", "write"}
@@ -29,7 +34,7 @@ VENDOR_TOKENS = {"airtable", "aws", "azure", "cloudflare", "datadog", "figma", "
 NAME_ONLY_VENDOR_TOKENS = {"linear"}
 GENERIC_TASK_TOKENS = {"add", "bug", "change", "check", "code", "create", "feature", "fix", "help", "implement", "issue", "make", "review", "task", "update", "work"}
 GENERIC_CAPABILITY_TOKENS = {"agent", "assistant", "expert", "generic", "helper", "plan", "planning", "pro", "review", "specialist", "strategy", "test", "testing", "tool", "workflow"}
-LANE_AGENT_NAMES = {"laneorchestrator-router", "laneorchestrator-luna-executor", "laneorchestrator-terra-executor", "laneorchestrator-sol-reviewer"}
+LANE_AGENT_NAMES = frozenset(name[:-5] for name in PROFILE_NAMES)
 TRUSTED_SOURCES = {"system", "plugin-cache", "user"}
 ROOT_SHARED_LIMITS = {
     "max_skill_files",
@@ -208,19 +213,22 @@ def tokens(value: str) -> set:
 
 
 def source_for(root: Path) -> str:
-    """Classify provenance from the resolved location, not a caller path string.
-
-    A path lexically below a managed root can still pass through an intermediate
-    symbolic link to an attacker-controlled directory.  Resolving before the
-    trust comparison prevents that directory from inheriting the managed root's
-    provenance.  Resolution failures are conservatively treated as project
-    content, which is not eligible for automatic selection.
-    """
+    """Classify only an inspected directory, without resolving caller links."""
     try:
-        root_path = root.expanduser().resolve(strict=False)
-        home = Path.home().resolve(strict=False)
-        configured_home = codex_home().expanduser().resolve(strict=False)
-    except (OSError, RuntimeError):
+        root = root.expanduser().absolute()
+        with read_directory_nofollow(root):
+            return _checked_source(root)
+    except (OSError, RuntimeError, SecurityError):
+        return "project"
+
+
+def _checked_source(root: Path) -> str:
+    """Compare lexical locations after a no-follow walk of the input path."""
+    try:
+        root_path = read_path(root)
+        home = read_path(Path.home())
+        configured_home = read_path(codex_home().expanduser())
+    except (OSError, RuntimeError, SecurityError):
         return "project"
     if _is_within(root_path, configured_home / "skills" / ".system"):
         return "system"
@@ -245,31 +253,21 @@ def _is_within(path: Path, parent: Path) -> bool:
     return True
 
 
-def _read_bounded_regular(path: Path, max_bytes: int, kind: str) -> Tuple[Optional[bytes], int, Optional[str]]:
+def _read_bounded_regular(
+    path: Path, max_bytes: int, kind: str, *, private: bool = False,
+) -> Tuple[Optional[bytes], int, Optional[str]]:
     """Read at most *max_bytes* from one no-follow regular metadata file."""
-    if path.is_symlink():
-        return None, 0, "skipped symbolic-link {0} file".format(kind)
-    nofollow = getattr(os, "O_NOFOLLOW", None)
-    if nofollow is None:
-        return None, 0, "could not read {0} file".format(kind)
-    flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0)
-    descriptor = -1
     try:
-        descriptor = os.open(path, flags)
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISREG(metadata.st_mode):
-            return None, 0, "skipped non-regular {0} file".format(kind)
-        if metadata.st_size > max_bytes:
-            return None, max_bytes, "skipped {0} file larger than {1} bytes".format(kind, max_bytes)
-        data = os.read(descriptor, max_bytes)
-        current = os.fstat(descriptor)
-        if (metadata.st_dev, metadata.st_ino) != (current.st_dev, current.st_ino) or current.st_size > max_bytes:
-            return None, max_bytes, "skipped {0} file larger than {1} bytes".format(kind, max_bytes)
-    except OSError:
+        with read_directory_nofollow(path.absolute().parent) as parent:
+            data = read_checked_child(parent, path.name, max_bytes, private=private)
+    except LinkedReadPath:
+        return None, 0, "skipped symbolic-link {0} file".format(kind)
+    except NonRegularRead:
+        return None, 0, "skipped non-regular {0} file".format(kind)
+    except OversizedRead:
+        return None, max_bytes, "skipped {0} file larger than {1} bytes".format(kind, max_bytes)
+    except (OSError, SecurityError):
         return None, 0, "could not read {0} file".format(kind)
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
     return data, len(data), None
 
 
@@ -284,6 +282,8 @@ def read_bounded_utf8(path: Path, max_bytes: int, kind: str) -> Tuple[Optional[s
 
 
 def read_skill(path: Path, root: Path, max_bytes: int, limits: DiscoveryLimits) -> Tuple[Optional[Capability], int, Optional[str]]:
+    if not _is_within(path.absolute().parent, root.absolute()):
+        return None, 0, "skipped skill outside its discovery root"
     data, bytes_read, warning = _read_bounded_regular(path, max_bytes, "skill")
     if data is None:
         if warning == "skipped skill file larger than {0} bytes".format(max_bytes):
@@ -305,10 +305,12 @@ def read_skill(path: Path, root: Path, max_bytes: int, limits: DiscoveryLimits) 
         return None, bytes_read, None
     if len(fields["name"]) > limits.max_capability_name_chars or len(fields["description"]) > limits.max_capability_description_chars:
         return None, bytes_read, "skipped skill metadata with oversized name or description"
-    return Capability("skill", fields["name"], fields["description"], str(path.parent), source_for(root)), bytes_read, None
+    return Capability("skill", fields["name"], fields["description"], str(path.parent), _checked_source(root.absolute())), bytes_read, None
 
 
 def read_agent(path: Path, root: Path, max_bytes: int, limits: DiscoveryLimits) -> Tuple[Optional[Capability], int, Optional[str]]:
+    if path.absolute().parent != root.absolute():
+        return None, 0, "skipped agent outside its discovery root"
     text, bytes_read, warning = read_bounded_utf8(path, max_bytes, "agent")
     if text is None:
         return None, bytes_read, warning
@@ -316,6 +318,8 @@ def read_agent(path: Path, root: Path, max_bytes: int, limits: DiscoveryLimits) 
     name, description = fields.get("name"), fields.get("description", "")
     if not name or not description:
         return None, bytes_read, None
+    if path.stem in LANE_AGENT_NAMES and name != path.stem:
+        return None, bytes_read, "skipped mismatched control profile"
     if len(name) > limits.max_capability_name_chars or len(description) > limits.max_capability_description_chars:
         return None, bytes_read, "skipped agent metadata with oversized name or description"
     model = fields.get("model")
@@ -328,7 +332,7 @@ def read_agent(path: Path, root: Path, max_bytes: int, limits: DiscoveryLimits) 
     if reasoning_effort is not None and not is_valid_reasoning_effort(reasoning_effort):
         reasoning_effort = None
     return Capability(
-        "agent", name, description, str(path), source_for(root),
+        "agent", name, description, str(path), _checked_source(root.absolute()),
         model=model, reasoning_effort=reasoning_effort, model_binding=model_binding,
     ), bytes_read, None
 
@@ -353,13 +357,34 @@ def add_warning(warnings: List[str], message: str, max_warnings: int) -> None:
         warnings.append("additional discovery warnings omitted")
 
 
+def _readable_roots(
+    roots: Sequence[Path], kind: str, warnings: List[str], limits: DiscoveryLimits,
+) -> Tuple[List[Path], bool]:
+    """Reject unsafe roots before allocating budgets or scanning any entries."""
+    trusted = []
+    other = []
+    for root in roots:
+        root = Path(root).expanduser()
+        try:
+            with read_directory_nofollow(root.absolute()):
+                source = _checked_source(root.absolute())
+        except FileNotFoundError:
+            continue
+        except LinkedReadPath:
+            add_warning(warnings, "skipped symbolic-link {0} root".format(kind), limits.max_warnings)
+            continue
+        except (OSError, SecurityError):
+            add_warning(warnings, "could not traverse {0} root".format(kind), limits.max_warnings)
+            continue
+        (trusted if source in TRUSTED_SOURCES else other).append(root)
+    return trusted or other, bool(trusted)
+
+
 def _collect_skills(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[List[Capability], List[str], Dict[str, int]]:
     found: Dict[str, Capability] = {}
     warnings: List[str] = []
     files_seen = total_bytes = directories_seen = entries_seen = 0
-    prioritized_roots = _prioritized_roots(roots)
-    trusted_roots = tuple(root for root in prioritized_roots if source_for(root) in TRUSTED_SOURCES)
-    ordered_roots = trusted_roots or prioritized_roots
+    ordered_roots, trusted_roots = _readable_roots(roots, "skill", warnings, limits)
     overall_limits = limits
     for root_index, root in enumerate(ordered_roots):
         if trusted_roots:
@@ -372,11 +397,6 @@ def _collect_skills(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                 max_skill_entries=overall_limits.max_skill_entries - entries_seen,
                 max_total_skill_bytes=overall_limits.max_total_skill_bytes - total_bytes,
             )
-        if root.is_symlink():
-            add_warning(warnings, "skipped symbolic-link skill root", limits.max_warnings)
-            continue
-        if not root.is_dir():
-            continue
         root_files = root_bytes = root_directories = root_entries = 0
         stopped = False
         pending = [(root, 0)]
@@ -388,7 +408,7 @@ def _collect_skills(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                 continue
             root_directories += 1
             try:
-                with os.scandir(directory) as iterator:
+                with read_directory_nofollow(directory.absolute()) as parent, os.scandir(parent) as iterator:
                     entries = []
                     for entry in iterator:
                         if root_entries >= limits.max_skill_entries:
@@ -396,16 +416,16 @@ def _collect_skills(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                             stopped = True
                             break
                         root_entries += 1
-                        entries.append(entry)
-            except OSError:
+                        entries.append((entry.name, entry.is_dir(follow_symlinks=False)))
+            except (OSError, SecurityError):
                 add_warning(warnings, "could not traverse skill directory", limits.max_warnings)
                 continue
             if stopped:
                 continue
             child_directories: List[Path] = []
-            for entry in sorted(entries, key=lambda item: item.name):
-                path = Path(entry.path)
-                if entry.name == "SKILL.md":
+            for name, is_directory in sorted(entries):
+                path = directory / name
+                if name == "SKILL.md":
                     if root_files >= limits.max_skill_files:
                         add_warning(warnings, "stopped skill discovery after {0} files".format(limits.max_skill_files), limits.max_warnings)
                         stopped = True
@@ -421,7 +441,7 @@ def _collect_skills(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                         add_warning(warnings, warning, limits.max_warnings)
                     if capability:
                         found.setdefault(capability.path, capability)
-                elif not entry.is_symlink() and entry.is_dir(follow_symlinks=False):
+                elif is_directory:
                     child_directories.append(path)
             if depth >= limits.max_skill_depth:
                 if child_directories:
@@ -439,9 +459,7 @@ def _collect_agents(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
     found: Dict[str, Capability] = {}
     warnings: List[str] = []
     files_seen = entries_seen = total_bytes = 0
-    prioritized_roots = _prioritized_roots(roots)
-    trusted_roots = tuple(root for root in prioritized_roots if source_for(root) in TRUSTED_SOURCES)
-    ordered_roots = trusted_roots or prioritized_roots
+    ordered_roots, trusted_roots = _readable_roots(roots, "agent", warnings, limits)
     overall_limits = limits
     for root_index, root in enumerate(ordered_roots):
         if trusted_roots:
@@ -453,15 +471,10 @@ def _collect_agents(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                 max_agent_entries=overall_limits.max_agent_entries - entries_seen,
                 max_total_agent_bytes=overall_limits.max_total_agent_bytes - total_bytes,
             )
-        if root.is_symlink():
-            add_warning(warnings, "skipped symbolic-link agent root", limits.max_warnings)
-            continue
-        if not root.is_dir():
-            continue
         root_files = root_entries = root_bytes = 0
         stopped = False
         try:
-            with os.scandir(root) as iterator:
+            with read_directory_nofollow(root.absolute()) as parent, os.scandir(parent) as iterator:
                 paths = []
                 for entry in iterator:
                     if root_entries >= limits.max_agent_entries:
@@ -470,8 +483,8 @@ def _collect_agents(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[Lis
                         break
                     root_entries += 1
                     if entry.name.endswith(".toml"):
-                        paths.append(Path(entry.path))
-        except OSError:
+                        paths.append(root / entry.name)
+        except (OSError, SecurityError):
             add_warning(warnings, "could not traverse agent root", limits.max_warnings)
             continue
         for path in sorted(paths) if not stopped else ():
@@ -508,7 +521,8 @@ def collect(roots: Sequence[Path], limits: DiscoveryLimits) -> Tuple[List[Capabi
 
 def rank(query: str, capabilities: Sequence[Capability], context: Sequence[str]) -> List[Capability]:
     """Rank metadata deterministically as text, retaining transparent matches."""
-    items = [item for item in capabilities if item.source in TRUSTED_SOURCES]
+    items = [item for item in capabilities if item.source in TRUSTED_SOURCES
+             and not (item.kind == "agent" and item.name in LANE_AGENT_NAMES)]
     query_tokens, phrase = tokens(query), query.lower().strip()
     context_tokens = tokens(" ".join(context)) - query_tokens
     selection_tokens = query_tokens | context_tokens
@@ -597,20 +611,6 @@ def _root_limits(limits: DiscoveryLimits, root_count: int, root_index: int) -> D
     return DiscoveryLimits(**values)
 
 
-def _prioritized_roots(roots: Sequence[Path]) -> Tuple[Path, ...]:
-    """Visit provenance-eligible roots before untrusted roots without reordering peers."""
-
-    indexed = enumerate(Path(root).expanduser() for root in roots)
-    return tuple(
-        root for _index, root in sorted(
-            indexed,
-            key=lambda pair: (source_for(pair[1]) not in TRUSTED_SOURCES, pair[0]),
-        )
-    )
-
-
-
-
 def _validate_roots(roots: Sequence[Path], limits: DiscoveryLimits) -> None:
     """Reject an unbounded root set before any path is materialized or read."""
     if len(roots) > limits.max_explicit_roots:
@@ -689,12 +689,15 @@ def _is_canonical_lane_agent(item: Capability, canonical_agents_root: Optional[P
 
     if canonical_agents_root is None or item.kind != "agent" or item.name not in LANE_AGENT_NAMES:
         return False
-    root = Path(os.path.abspath(os.fspath(canonical_agents_root.expanduser())))
-    path = Path(os.path.abspath(item.path))
-    if path.parent != root or path.name != item.name + ".toml":
+    root = canonical_agents_root.expanduser().absolute()
+    path = Path(item.path).absolute()
+    if item.source != "user" or path.parent != root or path.name != item.name + ".toml":
         return False
-    data, _bytes_read, _warning = _read_bounded_regular(path, MAX_AGENT_FILE_BYTES, "agent")
-    return data is not None and data.startswith(b"# managed-by: laneorchestrator ")
+    data, _bytes_read, _warning = _read_bounded_regular(path, MAX_AGENT_FILE_BYTES, "agent", private=True)
+    # Older exact releases may qualify for migration. Only the current
+    # model-neutral template is evidence of a ready control role.
+    config = EffectiveConfig(SCHEMA_VERSION, DEFAULT_ROLES, "defaults")
+    return data == render_profile(path.name, config).encode("utf-8")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -712,7 +715,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     if len(args.skills_root) > MAX_EXPLICIT_ROOTS or len(args.agents_root) > MAX_EXPLICIT_ROOTS:
         parser.error("explicit roots must not exceed {0} per capability type".format(MAX_EXPLICIT_ROOTS))
-    cwd = Path(args.cwd).resolve()
+    cwd = Path(args.cwd).absolute()
     skill_roots = roots_for(cwd, args.skills_root, args.no_default_roots)
     managed_agents_root = codex_home() / "agents"
     agent_roots = list(dict.fromkeys(Path(item).expanduser() for item in args.agents_root)) or [managed_agents_root]

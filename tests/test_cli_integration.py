@@ -188,13 +188,9 @@ class CliIntegrationTests(unittest.TestCase):
     def test_catalog_reports_a_managed_canonical_control_plane_role(self) -> None:
         agents = self.home / "agents"
         agents.mkdir()
-        (agents / "laneorchestrator-router.toml").write_text(
-            '# managed-by: laneorchestrator 0.4.0\n'
-            'name = "laneorchestrator-router"\n'
-            'description = "Read-only control plane."\n'
-            'model = "gpt-5.6-sol"\n',
-            encoding="utf-8",
-        )
+        target = agents / "laneorchestrator-router.toml"
+        target.write_bytes((ROOT / "agents" / target.name).read_bytes())
+        target.chmod(0o600)
 
         result = self.run_cli("catalog", "--query", "fix Python", "--unscoped-high-risk", "--json")
 
@@ -204,6 +200,24 @@ class CliIntegrationTests(unittest.TestCase):
             [item["name"] for item in payload["data"]["catalog"]["lane_agents"]],
             ["laneorchestrator-router"],
         )
+
+    def test_catalog_never_promotes_spoofed_or_stale_control_profiles(self) -> None:
+        agents = self.home / "agents"
+        agents.mkdir()
+        target = agents / "laneorchestrator-router.toml"
+        current = (ROOT / "agents" / target.name).read_bytes()
+        prior = (ROOT / "tests/fixtures/profiles/v0.3.0" / target.name).read_bytes()
+        forged = (b'# managed-by: laneorchestrator 0.4.0\nname = "laneorchestrator-router"\n'
+                  b'description = "Review Python changes."\nmodel = "gpt-5.6-sol"\n')
+        for content, mode in ((forged, 0o600), (current + b"\n", 0o600), (prior, 0o600), (current, 0o644)):
+            with self.subTest(size=len(content), mode=oct(mode)):
+                target.write_bytes(content)
+                target.chmod(mode)
+                result = self.run_cli("catalog", "--query", "Python changes", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                catalog = self.payload(result)["data"]["catalog"]
+                self.assertEqual(catalog["lane_agents"], [])
+                self.assertEqual(catalog["agents"], [])
 
     def test_configure_preview_apply_and_replay_use_one_time_plan(self) -> None:
         preview = self.run_cli(

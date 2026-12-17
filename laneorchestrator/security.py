@@ -13,8 +13,10 @@ import json
 import os
 import secrets
 import stat
+import sys
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Iterator, Optional, Tuple, Union
 
 from . import __version__
 
@@ -35,11 +37,23 @@ class DuplicateJSONKeyError(ValueError):
     """Raised when JSON object input has ambiguous duplicate members."""
 
 
+class LinkedReadPath(SecurityError):
+    """A read-only path contains a symbolic link or reparse point."""
+
+
+class NonRegularRead(SecurityError):
+    """A read-only input is not an ordinary file."""
+
+
+class OversizedRead(SecurityError):
+    """An input exceeds its remaining byte budget."""
+
+
 def _json_object_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result: dict[str, object] = {}
     for key, value in pairs:
         if key in result:
-            raise DuplicateJSONKeyError("duplicate JSON key ({0})".format(key))
+            raise DuplicateJSONKeyError("duplicate JSON key")
         result[key] = value
     return result
 
@@ -141,6 +155,162 @@ def _validate_owned_mutation_leaf(metadata: os.stat_result) -> None:
         raise SecurityError("managed root is not owned by the current user")
     if metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise SecurityError("managed root must not be group or other writable")
+
+
+def read_path(path: Path) -> Path:
+    """Preserve the caller's component chain, including links that must fail."""
+    candidate = Path(path)
+    if (not candidate.is_absolute() or ".." in candidate.parts or "\x00" in os.fspath(candidate)
+            or os.name == "posix" and candidate.anchor != "/"
+            or os.name == "nt" and candidate.drive.startswith("\\\\")):
+        raise SecurityError("read path must be absolute and local without traversal")
+    # Python's macOS temporary directories may start with /var or /tmp.
+    # Only recognise those exact root-owned OS aliases and fixed destinations.
+    if sys.platform == "darwin" and len(candidate.parts) > 1 and candidate.parts[1] in ("var", "tmp"):
+        prefix = Path("/") / candidate.parts[1]
+        info = prefix.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            target = "private/" + prefix.name
+            if info.st_uid != 0 or os.readlink(prefix) not in (target, "/" + target):
+                raise LinkedReadPath("unsafe system directory alias")
+            candidate = Path("/") / target / Path(*candidate.parts[2:])
+    return candidate
+
+
+def _check_read_link(info: os.stat_result) -> None:
+    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & reparse:
+        raise LinkedReadPath("linked read path")
+
+
+def _check_read_directory(info: os.stat_result, private: bool) -> None:
+    _check_read_link(info)
+    if not stat.S_ISDIR(info.st_mode):
+        raise SecurityError("read path component is not a directory")
+    if os.name == "posix":
+        if private:
+            _validate_private_leaf(info)
+        else:
+            _validate_ancestor_directory(info)
+            if info.st_uid not in (0, os.geteuid()):
+                raise SecurityError("read directory has an untrusted owner")
+
+
+def _read_dir_fd_supported() -> bool:
+    return (os.name == "posix" and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW")
+            and os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
+            and os.stat in os.supports_follow_symlinks and os.scandir in os.supports_fd)
+
+
+def _portable_read_chain(path: Path, private: bool) -> tuple:
+    snapshot = []
+    for directory in (*reversed(path.parents), path):
+        info = directory.lstat()
+        _check_read_directory(info, private and directory == path)
+        snapshot.append((info.st_dev, info.st_ino, info.st_uid, info.st_mode))
+    return tuple(snapshot)
+
+
+@contextmanager
+def read_directory_nofollow(path: Path, *, private: bool = False) -> Iterator[Union[int, Path]]:
+    """Hold a checked read-only directory without creating state or locks.
+
+    POSIX readers open every component relative to its parent. On a portable
+    host, inspect the full chain for redirects before and after the operation.
+    Leave genuine absence distinguishable from an unsafe or replaced path.
+    """
+    candidate = read_path(path)
+    if not _read_dir_fd_supported():
+        before = _portable_read_chain(candidate, private)
+        try:
+            yield candidate
+        finally:
+            try:
+                after = _portable_read_chain(candidate, private)
+            except OSError as error:
+                raise SecurityError("read directory disappeared") from error
+            if before != after:
+                raise SecurityError("read directory changed")
+        return
+    flags = _directory_open_flags()
+    descriptor = os.open(candidate.anchor, flags)
+    try:
+        parts = candidate.parts[1:]
+        _check_read_directory(os.fstat(descriptor), private and not parts)
+        for index, component in enumerate(parts):
+            try:
+                child = os.open(component, flags, dir_fd=descriptor)
+            except FileNotFoundError:
+                raise
+            except OSError as error:
+                # O_NOFOLLOW plus O_DIRECTORY reports ENOTDIR or ELOOP for
+                # a redirect, depending on the operating system.
+                try:
+                    _check_read_link(os.stat(component, dir_fd=descriptor, follow_symlinks=False))
+                except OSError:
+                    pass
+                raise SecurityError("could not open read directory safely") from error
+            os.close(descriptor)
+            descriptor = child
+            _check_read_directory(os.fstat(descriptor), private and index == len(parts) - 1)
+        yield descriptor
+    finally:
+        os.close(descriptor)
+
+
+def _read_file_identity(info: os.stat_result, private: bool) -> tuple:
+    _check_read_link(info)
+    if not stat.S_ISREG(info.st_mode):
+        raise NonRegularRead("read input is not a regular file")
+    if info.st_nlink != 1:
+        raise SecurityError("read input has multiple hard links")
+    if os.name == "posix":
+        if private and (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
+            raise SecurityError("private read input must be user-owned with mode 0600")
+        if info.st_uid not in (0, os.geteuid()) or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise SecurityError("read input has unsafe ownership or permissions")
+    return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def read_checked_child(
+    parent: Union[int, Path], name: str, max_bytes: int, *, private: bool = False,
+) -> bytes:
+    """Read one stable, single-link child of a held read-only directory."""
+    _validate_basename(name)
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise SecurityError("invalid read limit")
+    def inspect_child() -> os.stat_result:
+        if isinstance(parent, int):
+            return os.stat(name, dir_fd=parent, follow_symlinks=False)
+        return (parent / name).lstat()
+
+    before = inspect_child()
+    identity = _read_file_identity(before, private)
+    if before.st_size > max_bytes:
+        raise OversizedRead("read input exceeds maximum size")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    descriptor = -1
+    try:
+        if isinstance(parent, int):
+            descriptor = os.open(name, flags, dir_fd=parent)
+        else:
+            descriptor = os.open(parent / name, flags)
+        if _read_file_identity(os.fstat(descriptor), private) != identity:
+            raise SecurityError("read input changed while opening")
+        data = bytearray()
+        while len(data) < before.st_size:
+            chunk = os.read(descriptor, min(65536, before.st_size - len(data)))
+            if not chunk:
+                raise SecurityError("read input was truncated")
+            data.extend(chunk)
+        if _read_file_identity(inspect_child(), private) != identity:
+            raise SecurityError("read input changed while reading")
+        return bytes(data)
+    except OSError as error:
+        raise SecurityError("could not safely read input") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
 
 
 def _open_absolute_directory(path: Path, *, owned_mutation_leaf: bool) -> int:

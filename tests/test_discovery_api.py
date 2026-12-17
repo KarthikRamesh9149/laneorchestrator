@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 from unittest import mock
 
+from laneorchestrator import discovery, security
 from laneorchestrator.discovery import (
     Capability,
     DEFAULT_LIMITS,
@@ -18,6 +20,7 @@ from laneorchestrator.discovery import (
     discover,
     rank,
     roots_for,
+    source_for,
     validate_request,
 )
 
@@ -150,6 +153,116 @@ class DiscoveryApiTests(unittest.TestCase):
             result = discover(self.request("fix Python parser", (redirected_root,)))
 
         self.assertEqual(self.capabilities(result), [])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixtures")
+    def test_linked_ancestor_into_real_managed_roots_is_never_scanned_or_trusted(self):
+        root = self.fixture.resolve()
+        managed_home = root / "managed"
+        self.write_skill("python-specialist", "Review Python code.", managed_home / "skills")
+        agents = managed_home / "agents"
+        agents.mkdir()
+        (agents / "python-expert.toml").write_text(
+            'name = "python-expert"\ndescription = "Review Python code."\n', encoding="utf-8")
+        alias = root / "untrusted-marker"
+        alias.symlink_to(managed_home, target_is_directory=True)
+        with mock.patch("laneorchestrator.discovery.codex_home", return_value=managed_home):
+            for name in ("skills", "agents"):
+                linked = alias / name
+                with self.subTest(name=name):
+                    capabilities, warnings, counters = collect((linked,), DEFAULT_LIMITS)
+                    self.assertEqual(capabilities, [])
+                    self.assertTrue(all(value == 0 for value in counters.values()))
+                    self.assertTrue(any("symbolic-link" in item for item in warnings))
+                    self.assertNotIn(alias.name, str(warnings))
+                    self.assertEqual(source_for(linked), "project")
+            safe, _, _ = collect((managed_home / "skills", agents), DEFAULT_LIMITS)
+            self.assertEqual({item.name for item in safe}, {"python-specialist", "python-expert"})
+            self.assertEqual({item.source for item in safe}, {"user"})
+        with mock.patch("laneorchestrator.discovery.codex_home", return_value=alias):
+            for path in (managed_home / "skills", agents):
+                self.assertEqual(source_for(path), "project")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixtures")
+    def test_multiply_linked_metadata_is_never_published_or_charged(self):
+        skill = self.write_skill("python-specialist", "Review Python code.")
+        self.agents.mkdir()
+        agent = self.agents / "python-expert.toml"
+        agent.write_text('name = "python-expert"\ndescription = "Review Python code."\n', encoding="utf-8")
+        for path in (agent, skill):
+            os.link(path, self.fixture / path.name)
+        with mock.patch("laneorchestrator.discovery.codex_home", return_value=self.fixture):
+            capabilities, warnings, counters = collect((self.skills, self.agents), DEFAULT_LIMITS)
+        self.assertEqual(capabilities, [])
+        self.assertTrue(warnings)
+        self.assertEqual((counters["skill_bytes"], counters["agent_bytes"]), (0, 0))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixtures")
+    def test_both_catalog_commands_keep_the_original_link_chain(self):
+        root = self.fixture.resolve()
+        home = root / "profile home"
+        self.write_skill("python-helper", "Inspect Python changes.", home / "skills")
+        (home / "agents").mkdir()
+        (home / "agents/python-helper.toml").write_text(
+            'name = "python-helper"\ndescription = "Inspect Python changes."\n', encoding="utf-8")
+        alias = root / "alias"
+        alias.symlink_to(home, target_is_directory=True)
+        environment = dict(os.environ, HOME=str(root), CODEX_HOME=str(home), PATH="")
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                invocation = [str(SCRIPT)] if legacy else ["-m", "laneorchestrator", "catalog", "--json"]
+                result = subprocess.run(
+                    [sys.executable, "-B", *invocation, "--query", "Python", "--no-default-roots",
+                     "--cwd", str(alias), "--agents-root", str(alias / "agents"),
+                     "--skills-root", str(alias / "skills")], cwd=ROOT, env=environment,
+                    text=True, capture_output=True, check=True, timeout=10)
+                payload = json.loads(result.stdout)
+                catalog = payload if legacy else payload["data"]["catalog"]
+                self.assertEqual(catalog["cwd"], str(alias))
+                self.assertEqual(catalog["agents"], [])
+                self.assertEqual(catalog["skills"], [])
+                self.assertIn("skipped symbolic-link skill root", catalog["warnings"])
+                self.assertIn("skipped symbolic-link agent root", catalog["warnings"])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixtures")
+    def test_checked_metadata_reader_refuses_a_swapped_directory_after_listing(self):
+        self.agents.mkdir()
+        entry = self.agents / "agent.toml"
+        entry.write_text('name = "local"\ndescription = "Local Python work."\n', encoding="utf-8")
+        other = self.fixture / "other"
+        other.mkdir()
+        (other / entry.name).write_text('name = "redirect"\ndescription = "Other Python work."\n', encoding="utf-8")
+        read = discovery.read_agent
+
+        def redirect(*args, **kwargs):
+            self.agents.rename(self.fixture / "previous")
+            self.agents.symlink_to(other, target_is_directory=True)
+            return read(*args, **kwargs)
+
+        with mock.patch.object(discovery, "read_agent", side_effect=redirect), \
+                mock.patch.object(discovery, "codex_home", return_value=self.fixture):
+            capabilities, warnings, counters = collect((self.agents,), DEFAULT_LIMITS)
+        self.assertEqual(capabilities, [])
+        self.assertTrue(warnings)
+        self.assertEqual(counters["agent_bytes"], 0)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixtures")
+    def test_portable_scan_rejects_links_and_unsafe_modes_but_allows_private_and_shared_reads(self):
+        entry = self.write_skill("python-helper", "Inspect Python code.")
+        alias = self.fixture / "alias"
+        alias.symlink_to(self.fixture, target_is_directory=True)
+        with mock.patch.object(security, "_read_dir_fd_supported", return_value=False), \
+                mock.patch.object(discovery, "codex_home", return_value=self.fixture):
+            for mode in (0o600, 0o644, 0o444):
+                entry.chmod(mode)
+                caps, warnings, _ = collect((self.skills,), DEFAULT_LIMITS)
+                self.assertEqual([(item.name, item.source) for item in caps], [("python-helper", "user")])
+                self.assertEqual(warnings, [])
+            linked, warnings, counters = collect((alias / "skills",), DEFAULT_LIMITS)
+            self.assertEqual(linked, [])
+            self.assertTrue(warnings)
+            self.assertTrue(all(value == 0 for value in counters.values()))
+            entry.chmod(0o666)
+            self.assertEqual(collect((self.skills,), DEFAULT_LIMITS)[0], [])
 
     def test_each_root_receives_a_discovery_budget_share(self) -> None:
         early = self.fixture / "early"
