@@ -29,6 +29,16 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_read_only_first_task_reports_its_actual_scope(self):
+        review = replace(FACTS, read_only=True, objective=(
+            "Review the installation steps in my README without editing files. "
+            "Tell me which steps you verified."
+        ))
+        summary = owner_summary(review, CFG)
+        self.assertEqual(summary["path"], "investigate")
+        self.assertIn("no edits", summary["checks"])
+        self.assertEqual(summary["reasons"], ["Inspect scope without edits"])
+
     def test_function_contract_after_a_change_request_is_not_a_planning_command(self):
         for text in ("Fix scheduler.plan(day). Plan returns the next available slot.",
                      "Please update plan(items).\nplan yields a sequence of events.",

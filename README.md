@@ -42,7 +42,7 @@ codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.4
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-Open a **new Codex task** in your project. Choose **Set up** if offered, or ask directly.
+Open a **new Codex task** in your project. Choose **Set up** if offered. In the CLI, type `$` and select the installed skill from the picker before entering the request. Some clients show the full names `$laneorchestrator:laneorchestrator-setup` and `$laneorchestrator:laneorchestrator`. The examples use short names.
 
 > `$laneorchestrator-setup Check this installation. Use Essential and leave my profiles and preferences unchanged.`
 

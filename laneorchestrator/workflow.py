@@ -253,8 +253,6 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
         # A diagnostic packet alone cannot resolve a conflicting edit request.
         capacity = 0
         notes.append("Keep this task with the owner. No worker launches")
-    elif uncertain:
-        notes.append("Clarify the target or conflicting scope before editing")
     reviewer = None
     path = "investigate" if investigate else "direct"
     if not investigate and session.get("writable") is not True:

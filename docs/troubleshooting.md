@@ -4,7 +4,9 @@ Start in a new Codex task. Ask `$laneorchestrator-setup` to inspect the installa
 
 ## I cannot find Set up or either skill
 
-Invoke `$laneorchestrator-setup` directly. Check that the plugin is installed and enabled in the Codex home used by this desktop client. Confirm that the local executor has a supported Python interpreter. If another marketplace already uses the same name, follow [switching sources](upgrading.md#switch-an-existing-installation) and open a fresh task.
+Check that the plugin is installed and enabled in the Codex home used by this desktop client. Confirm that the local executor has a supported Python interpreter. If another marketplace already uses the same name, follow [switching sources](upgrading.md#switch-an-existing-installation) and open a fresh task.
+
+Use the [skill picker](https://developers.openai.com/codex/skills/) to select the installed entry. In Codex CLI, open `/skills` or type `$`. If the list includes the plugin prefix, choose `$laneorchestrator:laneorchestrator-setup` for setup or `$laneorchestrator:laneorchestrator` for coding. A short name pasted as plain text can miss the installed skill. Check which skill the host attached before relying on its answer.
 
 ## I installed it but do not see v3
 

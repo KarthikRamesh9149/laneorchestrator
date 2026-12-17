@@ -6,6 +6,8 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [0.6.4] - 2026-12-18
 
+- Keep the CLI health check reliable when another process creates a sibling directory. Check the executable and its parent chain again before launch.
+- Explain how to select the installed skills and keep read-only review instructions focused on inspection.
 - Keep a one-file Economy edit with a prepared owner when an optional worker would use the same settings. Preserve requested handoffs, checks and review holds.
 - Refuse a reviewer from a reused thread when host receipts show a conflict. Reconcile a confirmed in-flight turn after a disconnect.
 - Track coordinator usage from the first reservation on supported hosts. Missing totals and incomplete review stay visible.
