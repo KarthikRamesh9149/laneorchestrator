@@ -48,6 +48,18 @@ class RouteTests(unittest.TestCase):
             "Is a parallel run possible within the current budget?",
             "Would these tasks fit our token budget? Then implement the change.",
             "Can we safely parallelise these tasks?",
+            "Use $laneorchestrator --v3 to check whether two coding tasks can run in parallel within my budget.",
+            "Given this budget, can we run both jobs in parallel?",
+            "Use $laneorchestrator to check whether two coding tasks can run\nin parallel within my budget.",
+            "How many calls do I have left?",
+            "How much of my token allowance is available?",
+            "Please confirm whether these tasks can run in parallel within my budget.",
+            "Do two independent tasks fit our remaining budget?",
+            "Are we within budget?",
+            "Do not launch any workers. What is our budget?",
+            "With 10 calls left, is running in parallel possible?",
+            "Could you check how many tokens we have left?",
+            "What's my remaining budget?",
             "Ｃａｎ we run both jobs in pa\u200brallel?",
         ):
             with self.subTest(objective=objective):
@@ -85,7 +97,7 @@ class RouteTests(unittest.TestCase):
 
     def test_a_plan_is_an_owner_assessment_even_with_a_read_only_packet(self):
         packet = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
-        for text in ("  Plan a filter change.", "Plan the migration.", "Just give me a plan.",
+        for text in ("  Plan a filter change.", "Plan the migration.", "Plan database migration.", "Just give me a plan.",
                      "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
                      "Could you please give me a plan for updating the parser?"):
             with self.subTest(text=text):
@@ -97,6 +109,27 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(requested["execution"]["path"], "delegate")
         self.assertFalse(requested["assignments"][0]["write"])
 
+    def test_preserve_requested_read_only_help_unless_launch_is_forbidden(self):
+        packet = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
+        for text in ("Keep this read-only. Use the backend specialist to diagnose intermittent failures.",
+                     "Just investigate these failures using the backend specialist.",
+                     "Ask the backend specialist to review only."):
+            with self.subTest(text=text):
+                card = route(RouteFacts(text, True, True, 1, "normal", read_only=True), [packet])
+                self.assertEqual(card["execution"]["path"], "delegate")
+                self.assertFalse(card["assignments"][0]["write"])
+        for text in ("Do not launch any workers. Diagnose this.",
+                     "Please don't delegate. Inspect only.",
+                     "No subagents. Review the API.",
+                     "Investigate without spawning agents.",
+                     "Use $laneorchestrator --v3 to plan a schema migration."):
+            with self.subTest(text=text):
+                for proposed in ([packet], PACKETS, []):
+                    card = route(RouteFacts(text, True, True, 2, "normal"), proposed)
+                    self.assertEqual(card["execution"]["path"], "investigate")
+                    self.assertFalse(card["assignments"])
+                    self.assertFalse(card["owner_assignments"])
+
     def test_parallel_implementation_requests_and_local_budget_copy_keep_their_intent(self):
         for text in (
             "Run the two independent fixes in parallel.",
@@ -105,6 +138,8 @@ class RouteTests(unittest.TestCase):
             "Implement a check for whether two tasks can run in parallel.",
             "Show remaining slots in the worker budget panel.",
             "Add a 'Can these jobs overlap?' tooltip.",
+            "Implement a count of calls left in the budget panel.",
+            "Add a 'Do not launch workers' tooltip.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(route(RouteFacts(text, True, True, 2, "normal"), PACKETS)["execution"]["path"],

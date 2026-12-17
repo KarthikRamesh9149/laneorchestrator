@@ -13,7 +13,7 @@ from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECU
 from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
 from .operating import request_session
-from .routing import (RouteFacts, capacity_question, plan_request, validate_route_facts, workflow_editorial_target,
+from .routing import (RouteFacts, capacity_question, owner_assessment, validate_route_facts, workflow_editorial_target,
                       workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
@@ -236,7 +236,7 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
             path = "blocked"
             notes.append(str(error))
     if (investigate and not feasibility and len(packets) == 1 and packets[0]["work"] in READS
-            and not packets[0].get("paths") and capacity and not plan_request(facts.objective)):
+            and not packets[0].get("paths") and capacity and not owner_assessment(facts.objective)):
         try:
             workers.append(_worker(packets[0], session, models, config, critical, advice_by_packet[0]))
             path = "delegate"

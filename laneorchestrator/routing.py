@@ -273,51 +273,58 @@ _QUALIFIED = "(?:" + _END + "|" + _LIMIT + ")"
 _PLAN = r"(?:(?:a|an|the) )?(?:(?:short|brief|detailed|step[ -]by[ -]step|implementation|migration|execution) ){0,3}plan"
 _ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|provide|create|make|draft|outline|return|share|write)"
 _GLOBAL_TARGET = r"(?:anything|(?:(?:any|the) )?(?:files?|code|repo|repository))"
-_INVOCATION = re.compile(r"^\s*(?:(?:please )?use )?\$laneorchestrator(?::laneorchestrator)?(?: to)?[\s,:]+")
+_INVOCATION = re.compile(
+    r"^\s*(?:(?:please )?use )?\$laneorchestrator(?::laneorchestrator)?(?:\s+--v3)?(?:\s+to)?[\s,:]+")
 
 # A feasibility question can mention workers, writable paths and a budget
 # without asking to start anything. Match the request itself, not terms in
 # UI copy or an instruction such as "implement a budget check".
 _CAPACITY_REQUEST = re.compile(
     r"^(?:please )?(?:(?:(?:can|could|would) you (?:please )?)?"
-    r"(?:check|assess|determine|explain|tell (?:me|us)|find out) (?:if|whether|how many|how much) "
+    r"(?:check|assess|determine|explain|confirm|verify|tell (?:me|us)|find out) "
+    r"(?:if|whether|how many|how much) "
     r"|(?:can|could|would|should|will) (?!you\b)"
-    r"|(?:do|does|did) (?:we|i|the team) have |(?:is|are) there "
-    r"|how (?:many|much) |(?:is|would) (?:it|a parallel run) )")
+    r"|(?:do|does|did) (?!you\b)|(?:is|are|am) "
+    r"|how (?:many|much) |what(?:['’]s| is| are) )")
 _CAPACITY_TERM = re.compile(
     r"\b(?:in parallel|parallel run|parallelis[em]|parallelize|simultaneously|at (?:the )?same time|"
     r"(?:run|work) together|concurrently|overlap|concurrency|slots?|capacity|budgets?|launches|"
-    r"credits|afford|enough calls|calls (?:left|available|remain(?:ing)?))\b")
+    r"credits|allowance|afford|(?:enough|many|remaining|available) (?:calls|tokens)|"
+    r"(?:calls|tokens) (?:left|available|remain(?:ing)?))\b")
+_QUESTION_BOUNDARY = re.compile(
+    r"[?!;]|\.(?=\s|$)|[,\n:]\s*(?=(?:please |can |could |would |should |will |"
+    r"do |does |did |is |are |am |how |what\b|check |assess |confirm |verify ))")
 
 
 def capacity_question(objective: str) -> bool:
     """Recognise a requested assessment, without granting any permission."""
-    clauses = re.split(r"(?:[?!;]|\.(?=\s|$)|\n|,\s+(?=(?:is|are) there\b))", _adaptive_text(objective))
-    for clause in clauses:
+    for clause in _QUESTION_BOUNDARY.split(_adaptive_text(objective)):
         request = _INVOCATION.sub("", " ".join(clause.split()))
         if _CAPACITY_REQUEST.match(request) and _CAPACITY_TERM.search(request):
             return True
     return False
 
 
-_PLAN_REQUEST = re.compile(
-    r"^(?:(?:can|could|would) you )?(?:please )?plan "
-    r"(?:(?:a|an|the|our|my|this|these|how|what|for)\b)")
+_PLAN_REQUEST = re.compile(r"^(?:(?:can|could|would) you )?(?:please )?plan(?:\s|$)")
+_WORKERS = r"(?:workers?|(?:sub[ -]?)?agents?|specialists?)"
+_NO_LAUNCH = re.compile(
+    _REQUEST + r"(?:(?:do not|don['’]t|never) (?:delegate|(?:launch|start|spawn|use|reserve) "
+    r"(?:(?:any|new|more|additional|a|the) ){0,3}" + _WORKERS + r")|no (?:delegation|" + _WORKERS + r"))\b"
+    r"|\bwithout (?:delegating|(?:launching|starting|spawning|reserving|using) (?:any )?" + _WORKERS + r")\b")
 
 
 # Anchor requests for a plan to their own clause. An edit to the plan, a
 # read-only field or a quoted label is not a request to defer implementation.
 _PLAN_ONLY = re.compile(
     _REQUEST + r"(?:"
-    r"(?:just|only) (?:plan|inspect|investigate|review)\b"
+    r"(?:just|only) plan\b"
     r"|" + _ASK + r" " + _PLAN + r" (?=for |of |on |to )"
     r"|(?:"
     r"(?:just|only) (?:" + _ASK + r" )?" + _PLAN +
     r"|(?:i|we) (?:only|just) (?:want|need) " + _PLAN +
     r"|" + _ASK + r" (?:just|only) " + _PLAN +
     r"|(?:" + _ASK + r" )?" + _PLAN + r"[ -]only"
-    r"|stop (?:at|after) the plan|planning only|no implementation"
-    r"|keep (?:this|it|the task) read[ -]only)"
+    r"|stop (?:at|after) the plan|planning only)"
     r"(?:" + _QUALIFIED + r"|(?= (?:for|to|of|on|about)\b)))"
 )
 
@@ -327,10 +334,13 @@ def _request_text(objective: str) -> str:
     return _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)).strip())
 
 
-def plan_request(objective: str) -> bool:
-    """Keep the plan itself with the owner, including in a writable host."""
-    visible = _request_text(objective)
-    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible))
+def _owner_only(visible: str) -> bool:
+    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible) or _NO_LAUNCH.search(visible))
+
+
+def owner_assessment(objective: str) -> bool:
+    """A plan or launch prohibition precludes even a read-only reservation."""
+    return _owner_only(_request_text(objective))
 
 
 def workflow_scope_uncertain(objective: str) -> bool:
@@ -343,7 +353,7 @@ def workflow_scope_uncertain(objective: str) -> bool:
         return True
     # A standalone trailing qualifier applies to the task. A narrower
     # clause like "without editing the schema" may allow other files.
-    if _PLAN_ONLY.search(visible) or _PLAN_REQUEST.match(visible):
+    if _owner_only(visible):
         return True
     # A time limit or following instruction does not lift a no-edit order.
     # Keep place-specific exclusions ("files in services/") local.
@@ -355,6 +365,9 @@ def workflow_scope_uncertain(objective: str) -> bool:
     # or a scoped exclusion such as "without editing the toolbar" can be local.
     return bool(re.search(
         _REQUEST + r"(?:"
+        r"(?:just|only) (?:inspect|investigate|review)\b|"
+        r"(?:no implementation|keep (?:this|it|the task) read[ -]only)"
+        r"(?:" + _QUALIFIED + r"|(?= (?:for|to|of|on|about)\b))|"
         r"(?:no |(?:do not|don['’]t) make (?:any )?)(?:(?:code|file) )?"
         r"(?:changes|modifications|edits)(?: to " + _GLOBAL_TARGET + r")?" + _QUALIFIED +
         r"|no (?:edits|writes|file changes)|without editing|"

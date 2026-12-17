@@ -105,6 +105,11 @@ class CLIV3Tests(unittest.TestCase):
                                    "what needs independent review.", True),
                                   ("Use $laneorchestrator to check whether two coding tasks can run "
                                    "in parallel within my budget.", False),
+                                  ("Given this budget, can we run both jobs in parallel?", False),
+                                  ("How many calls do I have left?", False),
+                                  ("Do not launch any workers. What is our budget?", False),
+                                  ("Use $laneorchestrator --v3 to check whether two coding tasks can run "
+                                   "in parallel within my budget.", False),
                                   ("No changes yet. Explain how to handle payment retries.", True)):
             result = self.cli(*self.scope, objective, "--files", "1", "--brief",
                               "--require-direct", status=1)["summary"]
