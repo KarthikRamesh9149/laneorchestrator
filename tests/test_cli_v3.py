@@ -100,6 +100,9 @@ class CLIV3Tests(unittest.TestCase):
                                   ("$laneorchestrator Give me a plan only for adding pagination to the list. "
                                    "Identify which files would change, what could break and how to verify it.", False),
                                   ("Do not make changes without my approval.", False),
+                                  ("Update plan(). Plan returns a list. Give me a plan before editing.", False),
+                                  ("Update plan(). Plan returns a list. Wait for my approval.", False),
+                                  ("Change payment retries. Draft a plan first.", True),
                                   ("Use $laneorchestrator to plan only how to handle payment retries.", True),
                                   ("Use $laneorchestrator to plan a database migration and identify "
                                    "what needs independent review.", True),

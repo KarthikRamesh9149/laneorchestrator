@@ -56,6 +56,12 @@ edit with no delegation, set the host launch budget to zero. If review is
 mandatory, stop before editing. A separate request for a specialist diagnosis
 may use a scoped read-only worker with no writable paths.
 
+Keep approval requirements separate from the scope of an edit. For example,
+“Update `plan()`. Plan returns a list. Wait for my approval before editing.”
+requires an assessment with no reservations. A function description by itself
+does not grant or withdraw permission. Keep the hold in the host, set
+`--read-only-task` and supply no worker slots until the user approves.
+
 Use the full card to enforce a tracked budget, delegate or reserve review.
 The brief command rejects discovery, session and assignment inputs. Its output
 cannot be passed to `select` or used as evidence of execution. If the task

@@ -271,7 +271,7 @@ _END = r"(?=\s*(?:$|[.!?,;:\n\u2013\u2014]))"
 _LIMIT = r"(?= (?:for now|yet|until|and|then|before|unless|without|pending)\b)"
 _QUALIFIED = "(?:" + _END + "|" + _LIMIT + ")"
 _PLAN = r"(?:(?:a|an|the) )?(?:(?:short|brief|detailed|step[ -]by[ -]step|implementation|migration|execution) ){0,3}plan"
-_ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|provide|create|make|draft|outline|return|share|write)"
+_ASK = r"(?:(?:i|we) (?:want|need)|give(?: me| us)?|show (?:me|us)|provide|create|make|draft|outline|return|share|write)"
 _GLOBAL_TARGET = r"(?:anything|(?:(?:any|the) )?(?:files?|code|repo|repository))"
 _INVOCATION = re.compile(
     r"^\s*(?:(?:please )?use )?\$laneorchestrator(?::laneorchestrator)?(?:\s+--v3)?(?:\s+to)?[\s,:]+")
@@ -305,16 +305,19 @@ def capacity_question(objective: str) -> bool:
     return False
 
 
-_PLAN_REQUEST = re.compile(_REQUEST + r"(?P<verb>plan)(?=\s|$|[.!?,;:](?:\s|$))")
+_PRIORITY_REQUEST = _REQUEST + r"(?:(?:first|then) (?:please )?)?"
+_PLAN_REQUEST = re.compile(_PRIORITY_REQUEST + r"(?P<verb>plan)(?=\s|$|[.!?,;:](?:\s|$))")
 _PLAN_CALL = re.compile(r"\bplan\(")
 _PLAN_CONTRACT = re.compile(
-    r"plan (?:accepts|yields|produces|returns) (?:a|an|the) \w+")
+    r"plan (?:accepts|yields|produces|returns) "
+    r"(?:(?:a|an|the) \w+|(?:none|null|undefined|true|false)\b|\[\]|\{\})")
 _WORKERS = (r"(?:(?:any|new|more|other|additional|a|an|the|another|extra|separate|outside|"
             r"parallel|independent|specialist|read[ -]only) ){0,4}"
             r"(?:workers?|(?:sub[ -]?)?agents?|specialists?)")
+_PROHIBIT = r"(?:(?:you )?(?:must not|mustn['’]t|should not|shouldn['’]t|do not|don['’]t)|never)"
 _NO_LAUNCH = re.compile(
-    _REQUEST + r"(?:(?:do not|don['’]t|never) (?:delegate|(?:dispatch|launch|start|spawn|use|reserve|"
-    r"assign|call|involve|invoke|run) " + _WORKERS + r")|no (?:delegation|" + _WORKERS + r")"
+    _PRIORITY_REQUEST + r"(?:" + _PROHIBIT + r" (?:delegate|(?:dispatch|launch|start|spawn|use|reserve|"
+    r"assign|call|involve|invoke|run) " + _WORKERS + r")|no (?:delegation|delegating|" + _WORKERS + r")"
     r"|do (?:it|this) yourself|work (?:alone|solo))\b"
     r"|\bwithout (?:delegating|delegation|(?:dispatching|launching|starting|spawning|reserving|using|assigning|calling|"
     r"involving|invoking|running) " + _WORKERS + r")\b")
@@ -326,9 +329,10 @@ _EDIT_REQUEST = re.compile(
 # Anchor requests for a plan to their own clause. An edit to the plan, a
 # read-only field or a quoted label is not a request to defer implementation.
 _PLAN_ONLY = re.compile(
-    _REQUEST + r"(?:"
+    _PRIORITY_REQUEST + r"(?:"
     r"(?:just|only) plan\b"
-    r"|" + _ASK + r" " + _PLAN + r" (?=for |of |on |to )"
+    r"|" + _ASK + r" " + _PLAN + r"(?!\.\w)(?:" + _END +
+    r"| (?=(?:for|of|on|to|about|first|before|and|then)\b))"
     r"|(?:"
     r"(?:just|only) (?:" + _ASK + r" )?" + _PLAN +
     r"|(?:i|we) (?:only|just) (?:want|need) " + _PLAN +
@@ -339,13 +343,34 @@ _PLAN_ONLY = re.compile(
 )
 
 
+# An explicit hold applies to the entire request. Anchor the instruction so
+# a label or the name of an approval feature does not by itself stop work.
+_APPROVAL = (r"(?:(?:my|our|the|explicit|prior|user|your|final) ){0,3}"
+             r"(?:approval|permission|confirmation|sign[ -]?off|go[ -]?ahead|ok(?:ay)?)")
+_CONFIRM = r"(?:i|we) (?:approve|confirm|agree|give (?:you )?(?:the )?go[ -]?ahead|sign off)"
+_WAIT = re.compile(
+    _PRIORITY_REQUEST + r"(?:"
+    r"(?:wait|pause|hold|ask|stop)(?: and ask)? (?:for |until )"
+    r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|(?:me|us) to (?:approve|confirm|sign off))"
+    r"|(?:get|obtain|seek|request|require) " + _APPROVAL +
+    r"|(?:ask|check with) (?:me|us) (?:first|before|for approval)"
+    r"|(?:pending|await) " + _APPROVAL +
+    r"|hold off (?:on )?(?:edits?|editing|changes|implementation|writing|until)"
+    r"|" + _PROHIBIT + r" (?:proceed|start|make changes|begin|act|continue|implement|edit|write) "
+    r"(?:before|until|without)"
+    r"|(?:only )?(?:edit|write|implement|start|proceed|make changes) (?:only )?(?:after|with|once) "
+    r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
+    r")\b"
+    r"|\bonly (?:after|once|with) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)\b")
+
+
 def _request_text(objective: str) -> str:
     # An opening restriction can follow whitespace or a pasted skill invocation.
     return _INVOCATION.sub("", re.sub(r"[^\S\n]+", " ", _adaptive_text(objective)).strip())
 
 
 def _plan_only(visible: str) -> bool:
-    if _PLAN_ONLY.search(visible):
+    if _PLAN_ONLY.search(visible) or _WAIT.search(visible):
         return True
     # A function description can start a sentence. Only disambiguate
     # after both an edit request and a reference to the callable. Keep
@@ -389,14 +414,14 @@ def workflow_scope_uncertain(objective: str) -> bool:
     # Require clause boundaries for an instruction. A label, a file attribute
     # or a scoped exclusion such as "without editing the toolbar" can be local.
     return bool(re.search(
-        _REQUEST + r"(?:"
+        _PRIORITY_REQUEST + r"(?:"
         r"(?:just|only) (?:inspect|investigate|review)\b|"
         r"(?:no implementation|keep (?:this|it|the task) read[ -]only)"
         r"(?:" + _QUALIFIED + r"|(?= (?:for|to|of|on|about)\b))|"
-        r"(?:no |(?:do not|don['’]t) make (?:any )?)(?:(?:code|file) )?"
+        r"(?:no |" + _PROHIBIT + r" make (?:any )?)(?:(?:code|file) )?"
         r"(?:changes|modifications|edits)(?: to " + _GLOBAL_TARGET + r")?" + _QUALIFIED +
-        r"|no (?:edits|writes|file changes)|without editing|"
-        r"(?:do not|don['’]t) (?:edit|implement|write (?:to disk|code|anything)|"
+        r"|no (?:edits|writes|file changes)|without editing|" +
+        _PROHIBIT + r" (?:edit|implement|write (?:to disk|code|anything)|"
         r"execute (?:it|the plan)|"
         r"(?:change|modify|touch) (?:anything|(?:(?:the|any) )?(?:files|code|repo|repository)))|"
         r"read[ -]only investigation|(?:read[ -]only|review only|inspect only)" + _QUALIFIED +

@@ -30,14 +30,17 @@ class RouteTests(unittest.TestCase):
     def test_function_contract_after_a_change_request_is_not_a_planning_command(self):
         for text in ("Fix scheduler.plan(day). Plan returns the next available slot.",
                      "Please update plan(items).\nplan yields a sequence of events.",
+                     "Update plan(items). Plan returns None if no items match.",
+                     "Update plan(items). Plan returns [] for the empty case.",
                      "Change the API and plan.md in the same patch.",
                      "Refactor the queue and plan(job). Plan accepts an optional timeout.",
                      "Implement `plan(rows)`. Plan produces a grouped result."):
             with self.subTest(text=text):
-                facts = RouteFacts(text, True, True, 2, "normal")
+                facts = RouteFacts(text, True, True, 1, "normal")
                 self.assertEqual(route(facts)["execution"]["path"], "direct")
-                self.assertEqual(route(facts, PACKETS[:1])["execution"]["path"], "delegate")
-                self.assertEqual(route(facts, PACKETS)["execution"]["path"], "parallel")
+                worker = dict(PACKETS[0], paths=["scheduler.py"], reason="Own the scheduling change",
+                              checks=["Check the next slot"])
+                self.assertEqual(route(facts, [worker])["execution"]["path"], "delegate")
 
     def test_function_names_never_grant_authority_or_suppress_another_plan_request(self):
         prefix = "Update plan(day). Plan returns the next slot. "
@@ -47,18 +50,49 @@ class RouteTests(unittest.TestCase):
                      "Update plan(). Please plan returns for a new shop.",
                      "Update plan(). Plan. Wait for approval.",
                      prefix + "Plan a migration.", prefix + "Just give me a plan.",
-                     prefix + "Do not edit.", prefix + "Can both jobs run in parallel?"):
+                     prefix + "Do not edit.", prefix + "You must not edit yet.",
+                     prefix + "You must not make any changes.", prefix + "Can both jobs run in parallel?"):
             with self.subTest(text=text):
                 result = route(RouteFacts(text, True, True, 2, "normal"), PACKETS)
                 self.assertEqual(result["execution"]["path"], "investigate")
                 self.assertFalse(result["assignments"])
         facts = RouteFacts(prefix, True, True, 2, "normal", read_only=True)
         self.assertFalse(route(facts, PACKETS)["assignments"])
+        probe = dict(id="read", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
+        for hold in ("No delegating.", "You must not delegate.", "Do not use any subagents."):
+            restricted = RouteFacts(prefix + hold, True, True, 2, "normal", read_only=True)
+            self.assertFalse(route(restricted, [probe])["assignments"])
         owner = RouteFacts(prefix + "Do not delegate.", True, True, 2, "normal")
         self.assertEqual(route(owner, PACKETS)["execution"]["path"], "direct")
         high = RouteFacts(prefix, True, True, 2, "high")
         self.assertTrue(route(high, PACKETS)["verification"]["independent_review_required"])
         self.assertEqual(route(high, PACKETS, dict(SESSION, launches=0))["execution"]["path"], "blocked")
+
+    def test_separate_plan_and_approval_holds_survive_an_explicit_edit_request(self):
+        probe = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
+        for prefix in ("Fix the report. ", "Update plan(day). Plan returns the next slot. "):
+            for hold in ("Give me a plan before editing.", "Please provide a plan before you edit.",
+                         "Create a plan and wait for my approval.", "Draft an implementation plan first.",
+                         "Draft a plan before making changes.", "Wait for my approval before editing.",
+                         "First give me a plan before editing.", "First plan the change.",
+                         "Please first give me a plan.", "Then please wait for my confirmation.",
+                         "Before editing, give me a plan.", "Ask for my confirmation before proceeding.",
+                         "Hold off on edits until I approve.", "Only edit after my approval.",
+                         "Wait for me to approve.", "Pause until we confirm.", "You must not start until I agree.",
+                         "Get explicit approval.", "Await my approval.", "First ask me before making changes.",
+                         "Wait until I confirm.", "Get my approval first.", "Ask me before editing.",
+                         "Then wait for my OK.", "Apply the change only after I approve.",
+                         "Wait for explicit user approval.", "Only edit once approved.",
+                         "Do not proceed until I approve.", "Wait for sign-off.",
+                         "I need a plan.", "Show me the plan first.", "Give me a plan first, then wait."):
+                with self.subTest(prefix=prefix, hold=hold):
+                    for proposed in ([], PACKETS, [probe]):
+                        card = route(RouteFacts(prefix + hold, True, True, 2, "high"), proposed)
+                        self.assertEqual(card["execution"]["path"], "investigate")
+                        self.assertFalse(card["assignments"])
+                        self.assertFalse(card["owner_assignments"])
+                        self.assertTrue(card["verification"]["future_review"])
+                        self.assertIn("no edits", card["verification"]["checks"])
 
     def test_capacity_questions_never_launch_a_worker_to_find_out(self):
         read = dict(id="inspect", work="diagnosis", agent=BACK, reason="Investigate", checks=["Inspect"])
@@ -153,6 +187,8 @@ class RouteTests(unittest.TestCase):
                 self.assertFalse(card["assignments"][0]["write"])
         for text in ("Do not launch any workers. Diagnose this.",
                      "Do not dispatch any workers. Review the code.",
+                     "No delegating. Review the code.",
+                     "You must not delegate. Inspect the code.",
                      "Do not use other agents. Inspect only.",
                      "Review the API without using a specialist.",
                      "Please don't delegate. Inspect only.",
@@ -170,6 +206,8 @@ class RouteTests(unittest.TestCase):
         for text in ("Fix a typo in the README without delegating.",
                      "Fix a typo in README. Do not delegate.",
                      "Implement the change without using a worker.",
+                     "Update plan(day). Plan returns the next slot. No delegating.",
+                     "Update plan(day). Plan returns the next slot. You must not delegate.",
                      "Refactor the filter without launching a new agent.",
                      "No sub-agents. Update both components.",
                      "Please don't use any other agents. Fix the tests.",
@@ -203,6 +241,10 @@ class RouteTests(unittest.TestCase):
             "Add a 'Can these jobs overlap?' tooltip.",
             "Implement a count of calls left in the budget panel.",
             "Add a 'Do not launch workers' tooltip.",
+            "Add a 'Wait for approval' label.",
+            "Update api.plan(day). Plan returns a list. Separately repair the form layout.",
+            "Create a plan.md file with a release checklist.",
+            "Implement a plan selector and add an approval column.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(route(RouteFacts(text, True, True, 2, "normal"), PACKETS)["execution"]["path"],
