@@ -1,0 +1,14 @@
+sample,pairs,native_passes,lane_passes,native_strict,lane_strict,native_total_tokens,lane_total_tokens,total_tokens_change,native_uncached_plus_output,lane_uncached_plus_output,uncached_plus_output_change,native_standard_equivalent,lane_standard_equivalent,standard_equivalent_change,native_turn_seconds,lane_turn_seconds,turn_seconds_change,native_process_seconds,lane_process_seconds,process_seconds_change
+All eight,8,8,7,8,6,341676,258242,24.42% lower,65579,67492,2.92% higher,22.72877,22.0963,2.78% lower,256.23908,240.69461,6.07% lower,277.48545,260.76937,6.02% lower
+Short modules,4,4,4,4,3,162946,131693,19.18% lower,33444,36558,9.31% higher,11.21022,11.86135,5.81% higher,124.05645,128.93647,3.93% higher,135.27354,139.10024,2.83% higher
+Large modules,4,4,3,4,3,178730,126549,29.20% lower,32135,30934,3.74% lower,11.51855,10.23495,11.14% lower,132.18263,111.75814,15.45% lower,142.21191,121.66913,14.45% lower
+Native first,4,4,3,4,2,170611,121676,28.68% lower,36185,35739,1.23% lower,11.92606,11.13997,6.59% lower,127.28554,115.48165,9.27% lower,138.65069,125.62383,9.40% lower
+Lane first,4,4,4,4,4,171065,136566,20.17% lower,29394,31753,8.03% higher,10.80271,10.95633,1.42% higher,128.95354,125.21296,2.90% lower,138.83476,135.14554,2.66% lower
+Omit Video edit labels,7,7,6,7,6,300569,224717,25.24% lower,60655,54202,10.64% lower,20.51014,18.15755,11.47% lower,222.09887,199.2747,10.28% lower,240.32387,216.4572,9.93% lower
+Omit Diverging chart layout,7,7,6,7,5,301133,225450,25.13% lower,53691,54758,1.99% higher,19.29502,18.45772,4.34% lower,228.35566,209.80272,8.12% lower,246.18546,227.21673,7.71% lower
+Omit Spelling tile suggestions,7,7,6,7,5,301047,225782,25.00% lower,60887,62430,2.53% higher,20.6438,20.06512,2.80% lower,226.14557,214.82699,5.00% lower,245.42519,232.49142,5.27% lower
+Omit Fractional drawing dimensions,7,7,6,7,5,301009,225326,25.14% lower,53639,62020,15.62% higher,19.2559,19.84346,3.05% higher,224.29977,209.93756,6.40% lower,242.73374,227.81189,6.15% lower
+Omit Repair desk turnaround,7,7,7,7,6,297167,238373,19.78% lower,52119,64510,23.77% higher,18.82308,21.05103,11.84% higher,224.11951,226.62819,1.12% higher,242.52301,243.93482,0.58% higher
+Omit Transcript phrase search,7,7,6,7,5,297510,222764,25.12% lower,59807,60715,1.52% higher,20.43683,19.57949,4.20% lower,228.3288,207.17342,9.27% lower,247.219,224.71867,9.10% lower
+Omit Car park occupancy,7,7,6,7,5,295949,222406,24.85% lower,58537,60312,3.03% higher,19.73672,19.32654,2.08% lower,213.17275,205.76235,3.48% lower,232.27739,223.50512,3.78% lower
+Omit Questionnaire navigation,7,7,6,7,5,297348,222876,25.05% lower,59718,53497,10.42% lower,20.3999,18.19319,10.82% lower,227.15263,211.45634,6.91% lower,245.71049,229.24974,6.70% lower

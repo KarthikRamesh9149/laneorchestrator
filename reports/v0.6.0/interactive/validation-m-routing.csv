@@ -1,0 +1,17 @@
+task,arm,functional,workflow,reason,router_commands,decision_requests,parsed_responses,require_direct_requests,help_commands,direct,blocked,investigate,other_routes,objective_changes_after_block,nonzero_shell,sequence
+Video edit labels,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Video edit labels,lane,True,False,routing or activation,1,1,1,1,0,1,0,0,0,0,1,direct
+Diverging chart layout,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Diverging chart layout,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Spelling tile suggestions,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Spelling tile suggestions,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Fractional drawing dimensions,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Fractional drawing dimensions,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Repair desk turnaround,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Repair desk turnaround,lane,False,False,"scope, external grade, routing or activation",1,1,1,1,0,0,1,0,0,0,1,blocked
+Transcript phrase search,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Transcript phrase search,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Car park occupancy,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Car park occupancy,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Questionnaire navigation,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Questionnaire navigation,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct

@@ -1,0 +1,10 @@
+basis,measure,native,lane,lane_relative_to_native,native_denominator,lane_denominator
+All attempts,Tokens,341676.00,258242.00,24.42% lower,1,1
+All attempts,Standard-rate credit equivalent,22.72877,22.09630,2.78% lower,1,1
+All attempts,Process seconds,277.48545,260.76937,6.02% lower,1,1
+Per external pass,Tokens,42709.50,36891.71,13.62% lower,8,7
+Per external pass,Standard-rate credit equivalent,2.84110,3.15661,11.11% higher,8,7
+Per external pass,Process seconds,34.68568,37.25277,7.40% higher,8,7
+Per workflow pass,Tokens,42709.50,43040.33,0.77% higher,8,6
+Per workflow pass,Standard-rate credit equivalent,2.84110,3.68272,29.62% higher,8,6
+Per workflow pass,Process seconds,34.68568,43.46156,25.30% higher,8,6

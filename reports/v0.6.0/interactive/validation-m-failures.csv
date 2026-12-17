@@ -1,0 +1,4 @@
+task,arm,functional,workflow,reason,command_number,kind,router_response,require_direct,objective_change,after_block,exit_status,duration_ms,output_characters
+Video edit labels,lane,True,False,routing or activation,1,route request,direct,True,initial,False,1,33,2306
+Video edit labels,lane,True,False,routing or activation,2,checks or diff,,False,,False,0,0,838
+Repair desk turnaround,lane,False,False,"scope, external grade, routing or activation",1,route request,blocked,True,initial,False,1,25,275

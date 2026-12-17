@@ -2,6 +2,12 @@
 
 For a single, well-defined edit, native Codex is a good default. The plugin adds a routing decision. Its main value is making ownership, settings, limits and verification explicit when those decisions matter.
 
+## Account for unfinished work
+
+On [eight fresh tasks with M](validation-m.md) all eight Lane sessions requested a single guarded decision. Seven edits passed the external checks. One session stopped for independent review without delivering a change. One working edit failed the strict workflow check because the combined command returned a nonzero status. Native passed all eight checks. Lane used 24.42% fewer total tokens but 0.77% more per workflow pass.
+
+For offline replay, run `python3 scripts/interactive_outcomes.py` from the repository root. Each study stands alone. The calculation divides every attempt's combined cost by the number of verified workflows. A missing counter or zero denominator gives an unknown result. The output includes task medians, nearest-rank p95, wins, ties and losses. With eight tasks, p95 is the slowest case.
+
 ## Lower token counts can still cost more
 
 On [eight maintenance tasks with L](validation-l.md) both arms passed the eight external checks. Lane used 11.38% fewer tokens and 0.74% more process time. More of its input was uncached, so the standard-rate estimate rose 9.86%. The four short cases used 28.33% fewer tokens and finished 9.10% sooner. The four longer ones used 4.88% more tokens and took 9.81% longer.

@@ -116,7 +116,7 @@ class PublishedEvidenceTests(unittest.TestCase):
                 self.assertLessEqual(float(row["child_seconds_within_parent"]), float(row["team_process_seconds"]))
 
     def test_interactive_pairs_reconcile_with_reported_counters(self):
-        for prefix in ("release-i", "context-i", "validation-k", "validation-l"):
+        for prefix in ("release-i", "context-i", "validation-k", "validation-l", "validation-m"):
             study = json.loads((REPORT / "interactive" / f"{prefix}-safe.json").read_text(encoding="utf-8"))
             pairs = read_csv(f"interactive/{prefix}-safe.csv")
             count = study["pairs"]
@@ -162,6 +162,10 @@ class PublishedEvidenceTests(unittest.TestCase):
         events = read_csv("interactive/validation-l-routes.csv")
         actors = read_csv("interactive/validation-l-actors.csv")
         self.assertEqual(len(events), 8)
+        self.assertEqual(len({r["task"] for r in events}), len(events))
+        self.assertEqual(sum(int(r["lane_router_commands"]) for r in events), 11)
+        self.assertEqual(sum(len({r["patch_sha256"] for r in actors if r["case"] == case}) == 1
+                             for case in {r["case"] for r in actors}), 4)
         self.assertEqual(sum(int(r["lane_route_responses"]) for r in events), 10)
         self.assertEqual(sum(int(r["lane_help_calls"]) for r in events), 1)
         failures = [r for r in events if r["lane_workflow"] != "True"]
@@ -171,9 +175,48 @@ class PublishedEvidenceTests(unittest.TestCase):
             run, = (r for r in actors if r["arm"] == "lane" and r["task"] == event["task"])
             self.assertEqual(run["strict"], event["lane_workflow"])
             self.assertEqual(run["nonzero_commands"], event["lane_shell_nonzero"])
+            self.assertEqual(run["routes"], event["lane_router_commands"])
+            self.assertEqual(run["case"] == "L07", event["lane_workflow"] == "False")
             self.assertEqual(int(run["routes"]),
                              int(event["lane_route_responses"]) + int(event["lane_help_calls"]))
         summary = json.loads((REPORT / "interactive/validation-l-safe.json").read_text(encoding="utf-8"))
         for arm, passes in (("native", 8), ("lane", 7)):
             totals = summary["totals"][arm]
             self.assertAlmostEqual(totals["tokens_per_strict_pass"], totals["total_tokens"] / passes)
+
+    def test_per_pass_totals_include_failures_and_na_is_preserved(self):
+        from scripts.interactive_outcomes import compare, replay
+        reports = replay()
+        m = reports["validation-m-actors"]
+        self.assertEqual((m["native"]["verified"], m["lane"]["verified"]), (8, 6))
+        self.assertEqual(m["lane"]["functional"], 7)
+        self.assertEqual(m["lane"]["total_tokens"]["per_verified"], 258242 / 6)
+        self.assertEqual(m["total_tokens_change_pct"]["lower"], 8)
+        self.assertAlmostEqual(m["total_tokens_change_pct"]["per_verified"], 0.77, places=2)
+        self.assertAlmostEqual(m["standard_equivalent_change_pct"]["per_verified"], 29.62, places=2)
+        self.assertAlmostEqual(m["process_seconds_change_pct"]["per_verified"], 25.30, places=2)
+        self.assertAlmostEqual(reports["release-i-economy"]["lane"]["standard_equivalent"]["total"],
+                               49.6559, places=4)
+        sample = read_csv("interactive/validation-m-actors.csv")[:2]
+        for broken in ([], sample[:1], sample + sample, [dict(sample[0], total_tokens="nan"), sample[1]]):
+            with self.assertRaises(ValueError):
+                compare(broken)
+        sample[0]["total_tokens"] = ""
+        partial = compare(sample)
+        self.assertIsNone(partial["native"]["total_tokens"]["total"])
+        self.assertIsNone(partial["total_tokens_change_pct"]["total"])
+        self.assertIsNone(partial["lane"]["standard_equivalent"]["per_verified"])
+        self.assertEqual(partial["total_tokens_change_pct"]["missing"], 1)
+
+    def test_guarded_outcomes_retain_refusals_and_unsuccessful_commands(self):
+        rows = read_csv("interactive/validation-m-routing.csv")
+        self.assertEqual(len(rows), 16)
+        self.assertEqual(len({(r["task"], r["arm"]) for r in rows}), 16)
+        for r in rows:
+            self.assertEqual(int(r["arm"] == "lane"), int(r["require_direct_requests"]))
+            self.assertEqual(r["objective_changes_after_block"], "0")
+            self.assertEqual(r["help_commands"], "0")
+        self.assertEqual(sum(int(r["blocked"]) for r in rows), 1)
+        self.assertEqual(sum(int(r["direct"]) for r in rows), 7)
+        self.assertEqual(Counter((r["sequence"], r["functional"]) for r in rows if r["workflow"] == "False"),
+                         Counter({("direct", "True"): 1, ("blocked", "False"): 1}))

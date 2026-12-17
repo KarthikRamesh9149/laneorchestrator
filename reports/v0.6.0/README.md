@@ -12,7 +12,7 @@
 
 ## Evidence boundaries
 
-The interactive studies include [L maintenance](validation-l.md), [K maintenance](validation-k.md), [H delegation](economy-h.md), [I delegation](economy-i.md), [I direct edits](direct-i.md) and [I on larger files](context-i.md) with an [outlier check](context-i-sensitivity.md). The [overview](interactive.md) includes earlier failures. For I, J, K and L the per-session counters also include a SHA-256 digest of the scoped diff and the starter Git tree. Public percentage displays use the retained values. The public actor and group tables overlap. Use one table at a time.
+The interactive studies include [M maintenance](validation-m.md), [L maintenance](validation-l.md), [K maintenance](validation-k.md), [H delegation](economy-h.md), [I delegation](economy-i.md), [I direct edits](direct-i.md) and [I on larger files](context-i.md) with an [outlier check](context-i-sensitivity.md). The [overview](interactive.md) includes earlier failures. For I, J, K, L and M the per-session counters also include a SHA-256 digest of the scoped diff and the starter Git tree. Public percentage displays use the retained values. The public actor and group tables overlap. Use one table at a time.
 
 The separate A through H snapshot studies contain 1,220 comparisons. After removing 48 shared control references, 2,593 calls remain. They include 2,443 implementation attempts (51 corrections) and 150 reviews. The 2,591 complete counters report **46,558,493 tokens**. Two timeouts on the same terminal exercise leave the total unknown. Input was 44,811,276 including 17,799,897 cached. Output was 1,747,217 including 956,210 reasoning.
 
