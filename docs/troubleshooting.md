@@ -16,6 +16,12 @@ Check `version --json` in the installed plugin root. The historical `v0.3.0` tag
 
 The marketplace installs the plugin into the client cache. Use the installed skills in your project. For a manual command, move to the trusted package root and try `doctor --essential --json`. If you use the standalone setup helper by absolute path, run the installed copy with Python's `-IB` flags. See [setup](onboarding.md).
 
+## A command cannot safely read configuration
+
+Keep your current Codex home. A restricted session may allow access to the project but deny access to your settings. On systems with directory search descriptors, the reader can traverse checked parent directories without listing their contents. It still needs to read the settings directory if it exists.
+
+If the error persists, pause edits. Check that your intended Codex home is available to the current session. A linked path or an unsafe owner or mode also causes refusal. Run the Essential diagnostic from a trusted session with access to that same home. Do not point at an empty home to skip project or user settings.
+
 ## The original doctor reports missing controls or Codex
 
 The original `doctor --json` checks the Codex CLI and control profiles. `CODEX_CLI` means the version probe failed or could not find an executable. Inspect the diagnostic and the environment of the terminal running that command. Check the host's model availability separately.

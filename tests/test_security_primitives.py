@@ -50,6 +50,44 @@ class SecurityPrimitiveTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
 
+    def test_read_uses_search_only_for_parents_and_still_checks_each_component(self) -> None:
+        # A restricted host may permit traversal but deny listing a parent.
+        opened = []
+        real_open = os.open
+        search = 1 << 43  # Separate marker, some hosts include O_DIRECTORY in O_SEARCH.
+
+        def restricted_open(path, flags, **kwargs):
+            opened.append((path, flags))
+            if path == self.root.name and not (flags & search):
+                raise PermissionError("parent listing denied")
+            return real_open(path, flags & ~search, **kwargs)
+
+        with mock.patch.object(os, "O_SEARCH", search, create=True), \
+                mock.patch.object(os, "open", restricted_open), \
+                mock.patch.object(os, "supports_dir_fd", os.supports_dir_fd | {restricted_open}):
+            with security_module.read_directory_nofollow(self.private, private=True) as leaf:
+                self.assertEqual(os.fstat(leaf).st_ino, self.private.stat().st_ino)
+                with os.scandir(leaf) as entries:
+                    self.assertEqual(list(entries), [])
+        self.assertEqual(len(opened), len(self.private.parts))
+        self.assertTrue(all(flags & search for _, flags in opened[:-1]))
+        self.assertEqual(opened[-1][1] & search, 0)
+        self.assertTrue(all(flags & os.O_NOFOLLOW and flags & os.O_DIRECTORY for _, flags in opened))
+
+    def test_read_only_traversal_rejects_unsafe_parents_and_missing_leaf_is_distinct(self) -> None:
+        link = self.root / "redirect"
+        link.symlink_to(self.private, target_is_directory=True)
+        with self.assertRaises(SecurityError):
+            with security_module.read_directory_nofollow(link / "absent"):
+                self.fail("followed a redirect")
+        with self.assertRaises(FileNotFoundError):
+            with security_module.read_directory_nofollow(self.private / "absent"):
+                self.fail("created missing state")
+        self.private.chmod(0o777)
+        with self.assertRaises(SecurityError):
+            with security_module.read_directory_nofollow(self.private / "absent"):
+                self.fail("accepted an unsafe ancestor")
+
     def assert_lock_is_contended_by_child(self) -> None:
         code = """
 import fcntl

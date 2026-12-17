@@ -211,7 +211,10 @@ def load_config(state_root: Path) -> EffectiveConfig:
     except FileNotFoundError:
         return EffectiveConfig(SCHEMA_VERSION, DEFAULT_ROLES, "defaults")
     except (OSError, SecurityError) as error:
-        raise ConfigError("could not safely read configuration") from error
+        raise ConfigError(
+            "could not safely read configuration. Check access to the configured Codex home "
+            "and its parent directories. Keep existing settings and stop before editing."
+        ) from error
     return validate_config_payload(parse_config_bytes(content))
 
 

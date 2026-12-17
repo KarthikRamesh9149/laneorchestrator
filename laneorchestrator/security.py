@@ -232,14 +232,19 @@ def read_directory_nofollow(path: Path, *, private: bool = False) -> Iterator[Un
             if before != after:
                 raise SecurityError("read directory changed")
         return
+    # Some hosts permit traversing a directory without enumerating it.
+    # Hold checked search descriptors for ancestors where available. Keep
+    # the leaf readable for scandir and keep all mutation opens unchanged.
+    parts = candidate.parts[1:]
     flags = _directory_open_flags()
-    descriptor = os.open(candidate.anchor, flags)
+    parent_flags = flags | getattr(os, "O_SEARCH", 0)
+    descriptor = os.open(candidate.anchor, parent_flags if parts else flags)
     try:
-        parts = candidate.parts[1:]
         _check_read_directory(os.fstat(descriptor), private and not parts)
         for index, component in enumerate(parts):
             try:
-                child = os.open(component, flags, dir_fd=descriptor)
+                access = flags if index == len(parts) - 1 else parent_flags
+                child = os.open(component, access, dir_fd=descriptor)
             except FileNotFoundError:
                 raise
             except OSError as error:
