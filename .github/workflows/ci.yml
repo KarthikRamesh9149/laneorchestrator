@@ -27,6 +27,11 @@ jobs:
           - os: ubuntu-latest
             python: "3.9"
             runner: ubuntu-24.04
+          # Exercise Intel and Apple silicon with the same full POSIX suite.
+          # Use the current Intel image for the oldest Python version.
+          - os: macos-latest
+            python: "3.9"
+            runner: macos-26-intel
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

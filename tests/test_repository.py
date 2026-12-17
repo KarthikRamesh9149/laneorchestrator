@@ -65,6 +65,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('name: POSIX Python ${{ matrix.python }} on ${{ matrix.os }}', ci)
         self.assertIn('runs-on: ${{ matrix.runner || matrix.os }}', ci)
         self.assertRegex(ci, r'- os: ubuntu-latest\s+python: "3.9"\s+runner: ubuntu-24.04')
+        self.assertRegex(ci, r'- os: macos-latest\s+python: "3.9"\s+runner: macos-26-intel')
         self.assertIn("windows-control-plane", ci)
         windows_partition = ci.split("windows-control-plane:", 1)[1].split("candidate-evidence:", 1)[0]
         self.assertNotIn("sh scripts/validate.sh", windows_partition)

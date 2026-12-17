@@ -38,4 +38,8 @@ Delegation requires a loaded, compatible role and effective host permissions. A 
 
 The [CI workflow](../.github/workflows/ci.yml) targets Ubuntu and macOS with Python 3.9 and 3.14, plus a native Windows read-only subset at both versions. The protected check named `POSIX Python 3.9 on ubuntu-latest` uses Ubuntu 24.04 for Python 3.9 availability. The Python 3.14 job follows the latest Ubuntu image.
 
+The protected check named `POSIX Python 3.9 on macos-latest` uses the
+Intel macOS 26 image. Python 3.14 runs on the default Apple silicon image.
+Both run the same full POSIX suite.
+
 The historical `v0.2.3` commit completed that matrix successfully on 2026-08-12. Check the actual results for the exact revision you intend to install. The matrix tests local code. Client integration, model access and observed execution need separate evidence.
