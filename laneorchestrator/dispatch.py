@@ -68,12 +68,17 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
         if card["execution"]["path"] in ("blocked", "investigate"):
             raise ValueError("this route does not permit implementation or dispatch")
         needs_review = card["verification"]["independent_review_required"]
+        # Only the rebuilt plan can vouch for disjoint work. Keep these
+        # digests separate from the caller's reservation fields.
+        scope = _owner_scope(card)
+        route = dict(scope=scope, parallel=card["execution"]["path"] == "parallel",
+                     workers=[_assignment_digest(card, a) for a in card["assignments"] if a["stage"] == "worker"])
         request = dict(request, launch_limit=session.get("launches", 0))
         if assignment == "owner":
             if session.get("writable") is not True or card["execution"]["investigation_only"]:
                 raise ValueError("owner edits require confirmed write authority")
             result = operate(root, task, "init", dict(request, review_required=needs_review),
-                             owner_scope=_owner_scope(card))
+                             owner_scope=scope, _route=route)
             return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
     except ValueError:
         if assignment == "owner":
@@ -92,7 +97,7 @@ def admit(root, task, card, assignment, request, session, models, config, *, use
                    assignment_digest=_assignment_digest(card, row),
                    review_required=needs_review)
     result = operate(root, task, "reserve", payload,
-                     owner_scope=_owner_scope(card) if needs_review else None)
+                     owner_scope=scope if needs_review else None, _route=route)
     if not result["allowed"]:
         return dict(result, status="blocked", runtime_observed=False)
     selected = dict(model=settings["model"], reasoning_effort=settings["effort"], reason=row["reason"])
@@ -132,6 +137,8 @@ def outcome(root, task, payload, proof):
     # The ledger groups retries of a held check even when its label changes.
     attempts = report["accounting"]["attempts"]
     latest = {row["assignment"]: row for row in launches if attempts[row["launch_id"]]["latest"]}
+    workers = [a for a in assignments if a["stage"] == "worker"]
+
     def matches(assignment):
         record = latest.get(assignment["id"])
         return (record is not None and not record.get("invalidated")
@@ -142,7 +149,11 @@ def outcome(root, task, payload, proof):
     if needed:
         verdict = "missing"
         row = latest.get("review")
+        # A later worker restores the review hold. Do not report an earlier
+        # pass against pending, failed or changed implementation work.
         if (review and row and row["stage"] == "review" and row["status"] == "completed"
+                and "review" not in report["remaining_holds"]
+                and all(matches(a) and latest[a["id"]]["status"] == "completed" for a in workers)
                 and row.get("verification_complete") and any(a["stage"] == "review" and matches(a) for a in assignments)
                 and review["launch_id"] == row["launch_id"] and review["independent"] is True
                 and row.get("diff_id") == proof["diff_id"] == review["diff_id"]):
@@ -153,6 +164,7 @@ def outcome(root, task, payload, proof):
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
     owner_required = (card["execution"].get("path") == "direct" or card.get("owner_assignments")
+                      or (not investigate and not any(a.get("write") is True for a in workers))
                       or card["verification"]["independent_review_required"])
     owner_missing = bool(owner_required and report["owner_scope"] != _owner_scope(card))
     if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
@@ -164,7 +176,7 @@ def outcome(root, task, payload, proof):
     elif any(r["status"] != "completed" for r in latest.values() if r["stage"] != "review"):
         state = "failed"
     elif (report["remaining_holds"].get("verification", {}).get("calls") or
-          any(a["stage"] == "worker" and not matches(a) for a in assignments)):
+          any(not matches(a) for a in workers)):
         state = "unfinished"
     elif needed and (verdict != "pass" or "review" in report["remaining_holds"]):
         state = "awaiting_review"

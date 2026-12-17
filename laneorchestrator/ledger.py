@@ -548,13 +548,53 @@ def revoke_owner_preflight(state_root, task):
         raise ValueError("could not safely revoke owner preflight") from error
 
 
-def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None) -> dict:
+def _route_reasons(row, launches, policy, route):
+    """Check the revalidated plan against the same snapshot that reserves the call."""
+    scope = route["scope"] if route else None
+    bound_owner = policy.get("owner_scope")
+    if scope is not None:
+        row["route_scope"] = scope
+    if row["stage"] == "worker":
+        if bound_owner and bound_owner != scope:
+            return ["owner_scope_conflict"]
+        for active in launches:
+            if active["stage"] != "worker" or active["status"] not in ACTIVE:
+                continue
+            # Standalone ledger clients retain their own concurrency policy.
+            # A routed launch cannot be joined by presenting a copied card ID.
+            if not (route or active.get("card_id") or row.get("card_id")):
+                continue
+            if not route or not route["parallel"] or active.get("route_scope") != scope:
+                return ["worker_scope_conflict"]
+    elif row["stage"] in CHECKS:
+        if not route and "planned_workers" in policy and not bound_owner:
+            return ["owner_preflight_missing"]
+        if row["stage"] == "review" and bound_owner and not route:
+            return ["review_scope_required"]
+        expected = route["workers"] if route else policy.get("planned_workers", [])
+        if expected and (route or policy["holds"].get(row["stage"], {}).get("calls")):
+            latest = {r["assignment"]: r for r in launches if r["stage"] == "worker"}
+            completed = {r.get("assignment_digest") for r in latest.values() if r["status"] == "completed"
+                         and not r.get("invalidated") and r.get("route_scope")}
+            if not completed.issuperset(expected):
+                return ["implementation_outstanding"]
+    return []
+
+
+def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None, _route=None) -> dict:
     """Check and persist a reservation or apply host evidence, in one transaction."""
     _identifier(task)
     admission = operation in ("init", "reserve")
     if owner_scope is not None and (not admission or not isinstance(owner_scope, str)
                                     or not re.fullmatch("[0-9a-f]{64}", owner_scope)):
         raise ValueError("invalid owner preflight")
+    if _route is not None:
+        _fields(_route, ("scope", "parallel", "workers"))
+        if (not admission or type(_route["parallel"]) is not bool
+                or not isinstance(_route["workers"], list) or len(_route["workers"]) > 2
+                or any(not isinstance(d, str) or not re.fullmatch("[0-9a-f]{64}", d)
+                       for d in [_route["scope"], *_route["workers"]])):
+            raise ValueError("invalid dispatch scope")
     if admission:
         _validate_reserve(request, operation == "init")
     elif operation in ("settle", "reconcile"):
@@ -603,10 +643,14 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     proposed = [dict(r, invalidated=True) if r["stage"] in CHECKS else r for r in launches]
                 proposed_limit = min(ceiling, request.get("launch_limit", ceiling))
                 row, reasons = _admit(dict(request, launch_limit=proposed_limit), proposed, limits, holds)
+                if row is not None:
+                    reasons.extend(_route_reasons(row, proposed, saved, _route))
                 binding = operation == "init" and owner_scope is not None
                 if binding:
-                    # A new owner edit cannot overlap checks or spend a check
+                    # A new owner edit cannot overlap workers or checks, or spend a check
                     # that was completed against an earlier version of the work.
+                    if any(r["stage"] == "worker" and r["status"] in ACTIVE for r in proposed):
+                        reasons.append("worker_active")
                     checks = [r for r in proposed if r["stage"] in CHECKS and not r.get("invalidated")]
                     if any(r["status"] in ACTIVE for r in checks):
                         reasons.append("check_active")
@@ -631,6 +675,10 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                         saved.update(limits=limits, holds=holds, launch_limit=ceiling)
                         if binding or adding_review:
                             saved["owner_scope"] = owner_scope
+                        if binding and _route and holds:
+                            # A refused recheck revokes permission, not the
+                            # prerequisites for spending an existing hold.
+                            saved["planned_workers"] = _route["workers"]
                         db.execute("INSERT OR REPLACE INTO policy VALUES (1, ?)", (json.dumps(saved),))
                     if row is not None:
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))

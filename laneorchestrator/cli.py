@@ -615,16 +615,25 @@ def handle_policy(args: argparse.Namespace) -> CommandResult:
 def handle_select(args: argparse.Namespace) -> CommandResult:
     from .adaptive import spawn_settings, validate_selection
     _home, state, _agents = _runtime_paths()
-    config = load_config(state)
     if args.card:
-        from .dispatch import admit
-        if (args.decision or args.task_kind or args.user_override or args.preset or
-                not all((args.session, args.assignment, args.task, args.request))):
-            raise ValueError("card selection requires session, assignment, task and request without v2 flags")
-        session, models = _host_inputs(args)
-        data = admit(state, args.task, _read_card(args.card), args.assignment,
-                     _read_json(args.request), session, models, config, user_preference=args.user_preference)
+        from .dispatch import admit, checked_card
+        card = checked_card(_read_card(args.card), args.task)
+        try:
+            if (args.decision or args.task_kind or args.user_override or args.preset or
+                    not all((args.session, args.assignment, args.task, args.request))):
+                raise ValueError("card selection requires session, assignment, task and request without v2 flags")
+            config = load_config(state)
+            session, models = _host_inputs(args)
+            request = _read_json(args.request)
+        except (ValueError, OSError):
+            if args.assignment == "owner":
+                from .ledger import revoke_owner_preflight
+                revoke_owner_preflight(state, args.task)
+            raise
+        data = admit(state, args.task, card, args.assignment, request, session, models, config,
+                     user_preference=args.user_preference)
         return _admission_result("select", data)
+    config = load_config(state)
     if args.user_preference is not None or any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
         raise ValueError("use a task kind with --decision or use --card")
     decision = _read_json(args.decision, 64 * 1024)

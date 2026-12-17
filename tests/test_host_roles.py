@@ -1,5 +1,6 @@
 """Trusted host role evidence and optional, assignment-local specialist advice."""
 import copy
+from dataclasses import replace
 import os
 from pathlib import Path
 import tempfile
@@ -175,17 +176,20 @@ class HostRoleDispatchTests(unittest.TestCase):
         self.assertEqual(self.reserve(card)["status"], "reserved_for_dispatch")
 
     def test_refresh_preserves_only_matching_actual_role_intent_and_advice(self):
+        def investigate(packet, session=HOST):
+            return plan(replace(FACTS, read_only=True), session, MODELS, [packet], CFG)
+
         packet = dict(READ, specialist=AUDITOR)
-        card = route(packet)
+        card = investigate(packet)
         launch = self.reserve(card)
         self.assertFalse(launch["worker_brief"]["write"])
         operate(self.root, HOST["task"], "settle", dict(launch_id="one", status="completed"))
         proof = dict(diff_id="a" * 64, checks_passed=True, scope_ok=True, blockers=False)
         def result(refreshed):
             return outcome(self.root, HOST["task"], refreshed, proof)["outcome"]
-        self.assertEqual(result(route(packet)), "accepted")
-        for refreshed in (route(dict(packet, agent="worker")), route(dict(packet, specialist=BACK)),
-                          route(READ), route(packet, dict(HOST, role_intents={"inspector": "workspace-write"}))):
+        self.assertEqual(result(investigate(packet)), "accepted")
+        for refreshed in (investigate(dict(packet, agent="worker")), investigate(dict(packet, specialist=BACK)),
+                          investigate(READ), investigate(packet, dict(HOST, role_intents={"inspector": "workspace-write"}))):
             self.assertEqual(result(refreshed), "unfinished")
 
     def test_generic_reviewer_still_needs_a_hold_and_verified_final_diff(self):

@@ -112,6 +112,19 @@ the launch ID against host evidence. `status` alone never authorises dispatch.
   `hard_cap_confirmed: true` from a host that can enforce an in-flight limit.
   Local projections can overshoot when the host reports higher actual usage.
 
+### Concurrent work and review
+
+Use one ledger per task. Two active assignments must share the same approved parallel plan. A new decision cannot turn independent reservations into an unchecked pair. Follow these stops before requesting another launch.
+
+| Stop | Next action |
+| --- | --- |
+| `worker_active` or `worker_scope_conflict` | Wait for the current worker or reconcile an interruption. Check ownership and isolation before the next wave. |
+| `owner_scope_conflict` | Confirm that the owner and worker are using the same assessed scope and permissions. Recheck the owner after the previous wave finishes. |
+| `implementation_outstanding` | Finish and settle all planned workers, integrate the edits and verify the current diff before review. |
+| `review_scope_required` | Reserve the reviewer with `select --assignment review` against the approved card. A standalone `usage reserve` cannot stand in for a card-bound review. |
+
+Standalone ledger clients can account for launches without cards. They do not receive host dispatch authority from the ledger. For an implementation with only read-only advisers, the owner must still pass preflight before editing. A reviewer cannot approve stale work after corrections.
+
 ## Record evidence and recover
 
 Save a launch-specific snapshot in `event.json`. Counters are cumulative

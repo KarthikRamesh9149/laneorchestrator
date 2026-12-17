@@ -15,6 +15,6 @@ Finish or reconcile all tracked tasks. A successful explicit finish removes the 
 
 ## Recover a previous installation
 
-If activation stops early, run status in a new process and preview the remaining files. Discard expired approvals. If a controlled call stopped reporting, reconcile it against the host before starting another writer. If permissions or receipts no longer match, stop and preserve the files for inspection. A support request should contain only redacted diagnostics.
+If activation stops early, run status in a new process and preview the remaining files. Discard expired approvals. A hard stop during activation can leave hidden `.laneorchestrator-*.tmp` staging files. A repair only installs the missing active profiles. After all writers stop, inspect any leftovers individually and preserve files of uncertain origin. Never delete an entire agents directory to recover one plugin. If a controlled call stopped reporting, reconcile it against the host before starting another writer. If permissions or receipts no longer match, stop and preserve the files for inspection. A support request should contain only redacted diagnostics.
 
 To revert the plugin code, remove the newer plugin and reinstall a verified earlier tag using the [upgrade guide](upgrading.md). This does not reverse repository edits or migrate state backwards. Keep newer state separate, preserve user-authored files, review previous backups and reapply only compatible settings after inspection. A new installation works without optional profiles.
