@@ -337,7 +337,7 @@ class DocumentationTests(unittest.TestCase):
                     continue
                 if command == "python3 -m unittest tests.test_host_roles.HandoffTests":
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("Ran 5 tests", result.stderr)
+                    self.assertIn("Ran 6 tests", result.stderr)
                     self.assertIn("OK", result.stderr)
                     continue
                 payload = json.loads(result.stdout)

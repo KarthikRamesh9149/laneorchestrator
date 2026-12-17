@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Tuple
 
+from laneorchestrator.catalogue import family_of
 from laneorchestrator.dispatch import checked_card
 
 
@@ -54,6 +55,27 @@ _DENY = 'Source handoff requires a current, approved, bounded snapshot'
 def _require(ok):
     if not ok:
         raise ValueError(_DENY)
+
+
+def bounded_session(session: dict, work: str, config) -> dict:
+    """Opt in to a narrower Economy choice before planning a single handoff.
+
+    Pass the same result to plan and admit. The host classifies work from
+    the actual dependency contract. Never infer it from paths or file text.
+    Do not apply this example to an explicit setting override or review.
+    """
+    _require(type(session) is dict and work in ("code", "integration"))
+    for name in ("adapt_model", "adapt_effort"):
+        _require(type(session.get(name, False)) is bool)
+    scoped = session.copy()
+    active = session.get("active")
+    _require(type(active) is dict and type(active.get("model")) is str)
+    if (work == "integration" and session.get("operating_mode") == "economy"
+            and config.preset == "astra-adaptive" and active.get("effort") == "high"
+            and family_of(active["model"]) == "astra"):
+        # Retain the existing owner settings for coupled work. No new permission.
+        scoped.update(adapt_model=False, adapt_effort=False)
+    return scoped
 
 
 def _paths(paths):

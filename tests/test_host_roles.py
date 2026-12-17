@@ -232,6 +232,50 @@ class HandoffTests(unittest.TestCase):
     def make(self, **extra):
         return worker_input(dict(self.row, **extra), self.g, self.g, self.files, launch_id='arm', assignment='edit')
 
+    def test_balanced_handoff_honours_both_locks_and_never_uses_path_count(self):
+        from scripts.source_handoff import bounded_session
+        active = dict(model="gpt-6.3-astra", effort="high")
+        session = dict(HOST, operating_mode="economy", active=active)
+        before = copy.deepcopy(session)
+        from laneorchestrator.operating import request_session
+        raw = dict(HOST, active=active)
+        self.assertEqual(bounded_session(raw, "integration", CFG), raw)
+        self.assertFalse(bounded_session(request_session(raw, mode="economy"),
+                                         "integration", CFG)["adapt_model"])
+        for work in ("code", "integration"):
+            for model in (True, False):
+                for effort in (True, False):
+                    original = dict(session, adapt_model=model, adapt_effort=effort)
+                    bound = bounded_session(original, work, CFG)
+                    self.assertIsNot(bound, original)
+                    self.assertEqual(bound["adapt_model"], model and work == "code")
+                    self.assertEqual(bound["adapt_effort"], effort and work == "code")
+                    for agent in ("worker", BACK):
+                        for paths in (["main.py"], ["main.py", "parse.py"]):
+                            packet = dict(WORKER, agent=agent, work=work, paths=paths)
+                            if agent == BACK:
+                                bound = dict(bound, profiles={**bound["profiles"], BACK: "neutral"})
+                            choice = route(packet, bound)["assignments"][0]
+                            self.assertEqual(choice["settings"], dict(
+                                model="gpt-6.1-terra" if model and work == "code" else active["model"],
+                                effort="medium" if effort and work == "code" else active["effort"]))
+        self.assertEqual(session, before)
+        self.assertEqual(bounded_session(dict(session, active=HOST["active"]), "integration", CFG),
+                         dict(session, active=HOST["active"]))
+        for mode in ("quality", "auto", "fast"):
+            unchanged = dict(session, operating_mode=mode)
+            self.assertEqual(bounded_session(unchanged, "integration", CFG), unchanged)
+        for preset in ("selected", "all-astra", "manual"):
+            self.assertEqual(bounded_session(session, "integration", replace(CFG, preset=preset)), session)
+        for key in ("adapt_model", "adapt_effort"):
+            with self.assertRaises(ValueError):
+                bounded_session(dict(session, **{key: "yes"}), "integration", CFG)
+        for work in ("review", "recovery", "extract", "unknown"):
+            with self.assertRaises(ValueError):
+                bounded_session(session, work, CFG)
+        locked = bounded_session(dict(session, adapt_model=False, adapt_effort=False), "code", CFG)
+        self.assertFalse(locked["adapt_model"] or locked["adapt_effort"])
+
     def test_separate_read_only(self):
         message, data = self.make()
         self.assertNotIn('start a tool', message)

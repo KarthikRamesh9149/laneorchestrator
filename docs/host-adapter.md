@@ -112,3 +112,29 @@ consent, freshness or one-time use. Consume the reservation once, bind the
 acknowledgement and account for the turn as above. Cancel only a launch you
 know never started. On a lost acknowledgement, mark it unresolved. Check
 the submitted diff and test results independently before accepting it.
+
+### Keep the active settings for coupled changes
+
+For an optional single-worker Economy handoff, the source example also
+offers `bounded_session(session, work, config)`. Use it only after the host
+has confirmed the user's permissions and the work type. Resolve the mode
+first with `laneorchestrator.operating.request_session(session, mode="economy")`
+when Economy is authorised. The helper reads the resolved session. Supplying
+the mode only to the planner is too late. Treat nested values as immutable.
+Pass the returned shallow copy to both `plan` and `admit` for that assignment. Skip it if the user
+chose a specific worker setting, if the scope is uncertain or if a reviewer
+is required. It cannot change the current session or grant authority.
+
+- For a self-contained edit (`code`), use the existing policy, which checks
+  model and effort permissions independently.
+- For a change that has to preserve a shared contract (`integration`), the
+  adaptive preset in Economy keeps an active Astra High pair. Otherwise
+  the existing policy applies. A shared data format is an example. The
+  number of paths alone does not decide the work type.
+
+Retaining the active pair can cost more per token. Use this option when a
+longer handoff or repeated corrections would be expensive. Prefer the normal
+policy if the priority is the lowest estimated credit use. This decision
+does not replace the admission, independent verification or disclosure
+checks above. Neither this policy nor source sharing runs automatically
+in the desktop skills.
