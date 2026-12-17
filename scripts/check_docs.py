@@ -8,6 +8,7 @@ import os
 import re
 import stat
 import sys
+import zlib
 from pathlib import Path
 from typing import Iterable, List, Sequence
 
@@ -15,6 +16,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.fspath(Path(__file__).resolve().parents[1]))
 
 from laneorchestrator.security import SecurityError, read_regular_nofollow
+from scripts.check_manifests import check_png
 
 
 MARKDOWN_LINK = re.compile(r"!?(?:\[[^]]*\])\(([^)]+)\)")
@@ -25,7 +27,7 @@ MAX_DOCUMENT_BYTES = 1024 * 1024
 MAX_DOCUMENT_TOTAL_BYTES = 12 * 1024 * 1024
 MAX_DOCUMENT_ENTRIES = 512
 MAX_DOCUMENT_DEPTH = 32
-MEDIA_LIMITS = {".gif": 5 * 1024 * 1024, ".mp4": 10 * 1024 * 1024}
+MEDIA_LIMITS = {".png": 2 * 1024 * 1024, ".gif": 5 * 1024 * 1024, ".mp4": 10 * 1024 * 1024}
 
 
 class DocumentationError(ValueError):
@@ -47,7 +49,8 @@ def _regular_nofollow(path: Path) -> bool:
 
 
 def _public_files(root: Path) -> Iterable[Path]:
-    names = ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "RELEASING.md", "SECURITY.md", "SUPPORT.md")
+    names = ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "RELEASING.md", "SECURITY.md", "SUPPORT.md",
+             "PRIVACY.md", "TERMS.md")
     for name in names:
         path = root / name
         try:
@@ -129,6 +132,14 @@ def check_docs(root: Path) -> List[str]:
             if total_bytes > MAX_DOCUMENT_TOTAL_BYTES:
                 errors.append("documentation: total byte limit exceeded")
                 break
+            if suffix == ".png":
+                try:
+                    if relative != "docs/assets/laneorchestrator-product-demo.png":
+                        raise ValueError("undeclared poster")
+                    check_png(content, 1920, 1080)
+                except (ValueError, zlib.error):
+                    errors.append("{0}: unexpected or malformed image".format(relative))
+                continue
             if suffix == ".gif":
                 if content[:6] not in {b"GIF87a", b"GIF89a"}:
                     errors.append("{0}: invalid GIF signature".format(relative))

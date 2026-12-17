@@ -1,0 +1,3 @@
+arm,tasks,functional,strict,total_tokens,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,standard_equivalent,turn_seconds,process_seconds,grade_seconds,preflight_seconds,commands,patch_events,focus_commands,shell_output_characters,nonzero,guide_reads,direct_responses,route_attempts,diff_commands,python_checks,errors,warnings,tokens_per_strict_pass,tokens_per_functional_pass
+native,8,8,8,377270,367958,323705,9312,298,21.39965,275.92722,297.68301,3.6613,7.57551,19,8,0,51185,0,0,0,0,8,8,0,8,47158.75,47158.75
+lane,8,8,7,334330,323967,271826,10363,233,23.50946,280.9083,299.87302,3.2246,8.36765,20,0,0,59821,1,0,8,11,9,9,0,8,47761.42857142857,41791.25

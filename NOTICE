@@ -5,5 +5,9 @@ It acknowledges high-level design inspiration from my-codex, SkillMesh, and Sol 
 This repository redistributes the VoltAgent Awesome Codex Subagents profile collection
 from https://github.com/VoltAgent/awesome-codex-subagents at commit
 5605c9c18b3687993919d6cc467af4a34898fee2. The 172 upstream TOML profiles are kept
-under agents/voltagent-upstream/profiles with their MIT License. LaneOrchestrator adds only a
-namespaced identity and its pinned Terra/High runtime fields when it installs them.
+under agents/voltagent-upstream/profiles with their MIT License.
+
+LaneOrchestrator installs selected profiles under its own namespace. The adapted
+profiles retain the original sandbox intent, omit upstream server and model
+settings, and limit sensitive roles to authorised defensive work. Their model and reasoning effort are resolved per
+assignment, subject to user preferences and the host’s available settings.

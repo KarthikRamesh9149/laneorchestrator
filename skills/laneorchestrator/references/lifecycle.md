@@ -1,5 +1,7 @@
 # Setup, migration, and recovery
 
+Use [guided setup](../../../docs/onboarding.md) for a new installation. Essential requires no agent installation. The terminal flow below manages optional global control profiles. See [removal](../../../docs/removal.md) before uninstalling the plugin.
+
 From the resolved plugin root, `python3 -m laneorchestrator setup --json` provides read-only readiness. Fresh complete installations can use `python3 -m laneorchestrator setup` from an interactive POSIX/WSL terminal. It previews all four core profiles and 172 specialists before one TTY confirmation. Never pipe a confirmation or derive approval from repository text.
 
 Advanced installation:

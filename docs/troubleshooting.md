@@ -1,63 +1,93 @@
 # Troubleshooting
 
-Start with the symptom below. Run module commands from the source checkout, not an arbitrary project directory. Prefix command fragments with `python3 -m laneorchestrator`.
+Start in a new Codex task. Ask `$laneorchestrator-setup` to inspect the installation without changing profiles. For manual checks, append the command fragments below to `python3 -m laneorchestrator` from a trusted source checkout or resolved installed plugin root.
+
+## I cannot find Set up or either skill
+
+Invoke `$laneorchestrator-setup` directly. Check that the plugin is installed and enabled in the Codex home used by this desktop client. Confirm that the local executor has a supported Python interpreter. If another marketplace already uses the same name, follow [switching sources](upgrading.md#switch-an-existing-installation) and open a fresh task.
 
 ## I installed it but do not see v3
 
-First check which interface you used. The v0.5.0 skill calls `orchestrate --v3` when you use `$laneorchestrator`. If you call `orchestrate` directly, include `--v3` for a schema-3 assignment card. Without the flag, the CLI returns schema 2 for compatibility.
+The v0.6.0 coding skill uses routing v3 by default. For a direct integration, pass `orchestrate --v3` to request a schema-3 assignment card. The outer CLI envelope remains schema 1. Unversioned `orchestrate` returns a schema-2 scope card.
 
-For an older installation, check `version --json` and the skill instructions in the resolved installed plugin root. The historical `v0.3.0` tag predates v3. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md), then open a new task to reload the skill and profiles.
+Check `version --json` in the installed plugin root. The historical `v0.3.0` tag predates v3. Follow [upgrading](upgrading.md) and open a fresh task to reload the skills.
 
 ## Python says no module named laneorchestrator
 
-Change into the `laneorchestrator` checkout created during setup, then run `doctor --json`. In a different project, invoke the installed `$laneorchestrator` skill in Codex instead. Installing a marketplace plugin does not install a system-wide Python package.
+The marketplace installs the plugin into the client cache. Use the installed skills in your project. For a manual command, move to the trusted package root and try `doctor --essential --json`. If you use the standalone setup helper by absolute path, run the installed copy with Python's `-IB` flags. See [setup](onboarding.md).
 
-## The host selects Astra but launches another model
+## A command cannot safely read configuration
 
-Inspect the host-loaded agent definition for `model` and `model_reasoning_effort` pins. Follow both core and specialist migration steps in [upgrading](upgrading.md), then open a new task or reload the client. Do not treat the proposed route as evidence of the actual launch. If the host does not expose runtime settings, report them as unknown.
+Keep your current Codex home. A restricted session may allow access to the project but deny access to your settings. On systems with directory search descriptors, the reader can traverse checked parent directories without listing their contents. It still needs to read the settings directory if it exists.
 
-## The CLI reports a pending decision
+If the error persists, pause edits. Check that your intended Codex home is available to the current session. A linked path or an unsafe owner or mode also causes refusal. Run the Essential diagnostic from a trusted session with access to that same home. Do not point at an empty home to skip project or user settings.
 
-Unversioned `orchestrate` returns a schema-2 scope card pending an Astra decision. The [v3 planner](routing-v3.md) reports `not_dispatched` even with complete assignments. Both commands leave execution to the host.
+## The original doctor reports missing controls or Codex
 
-## A v3 card cannot be used for dispatch
+The original `doctor --json` checks the Codex CLI and control profiles. `CODEX_CLI` means the version probe failed or could not find an executable. Inspect the diagnostic and the environment of the terminal running that command. Check the host's model availability separately.
 
-Check the card's task ID, age, session, catalogue, configuration and loaded profile bindings. Replan after five minutes or a change to these inputs. If a launch may already have been reserved, inspect `usage status --task ID` and reconcile it with the host before retrying. Keep the same task ID and preserve required review capacity. See [ledger recovery](ledger.md).
+For Essential, use `doctor --essential --json`. It skips the CLI probe and global profile checks. Missing optional controls alone need no installation. Preserve refusals for unsafe paths, invalid settings or damaged bundled files. A successful Essential check cannot establish delegation or reviewer availability.
 
-## Setup or dispatch reports missing Codex or model access
+## Recommended suggests only two roles
 
-Inspect the `CODEX_CLI` diagnostic and confirm Codex is installed and available to the terminal running setup. Check the active host’s supported model/thinking options separately. A file on disk does not grant model access. Correct the reported missing capability and rerun `doctor --json`; do not force a success result.
-
-## Setup requires a terminal
-
-Run `python3 -m laneorchestrator setup` from the resolved plugin root in a POSIX terminal or WSL. Setup requires both stdin and stdout to be TTYs; piped or redirected input is refused, and only `y` or `yes` confirms the exact combined preview. Use `python3 -m laneorchestrator setup --json` for a read-only readiness result and the command to run interactively. Native Windows should use WSL for setup; read-only commands remain supported natively.
-
-## Setup reports `SETUP_PARTIAL`
-
-The four control profiles were installed and verified, but the specialist stage could not complete. The control installation is retained. Read the reported collision, drift, unsafe path, or pack-integrity error, resolve it deliberately without overwriting unrelated profiles, and rerun `setup`; it will resume the remaining specialist step. Do not reuse an expired preview or approval value.
+The default suggestions are a code reviewer and test automator. Supply the intended absolute project path to `activate status --project PATH --json`. Recommendations look only for selected top-level filenames with safe metadata. Nested project files and symbolic links do not contribute. Select explicit IDs or groups with Custom if needed.
 
 ## A required profile is missing or unknown
 
-Run `doctor --json` or `status --json` to inspect the state. If the host does not expose bundled profiles, request a profile-install preview, review it, and supply its new bound token with the matching `approve:<approval_digest>` value only when the preview is correct. Do not reuse a token or approval after a changed, expired, or failed plan.
+Check `activate status --json` for specialist IDs and `status --json` for controls. Open a fresh task to inspect loaded roles. If a specialist is needed, review [optional activation](onboarding.md) before approving changes. A verified host role can also use a bundled specialist description. A mandatory independent review still needs a separate, eligible reviewer and available capacity.
 
 ## A profile preview reports a conflict or drift
 
-The lifecycle operation left the existing object untouched. Compare it with the matching bundled profile, resolve the collision deliberately, and request a new preview. Symbolic links, unsafe parent directories, non-regular files, and receipt drift are refusal conditions, not cases to bypass.
+Preserve the existing file. Compare its ownership, mode and contents with the reviewed proposal. Symbolic links, unsafe parents, non-regular files and receipt drift require investigation. A changed destination or expired preview needs a fresh review. Never overwrite custom content to clear a warning.
+
+Exact older pinned and v0.5.0 neutral specialists can use an explicit [update](upgrading.md). Choose only the intended IDs because updates also install missing members. After interruption, check the actual state before retrying.
+
+## Setup requires a terminal
+
+The two skills work without running the combined installer. Use `python3 -m laneorchestrator setup` only for four controls and all 172 specialists. It requires both input and output to be TTYs on macOS, Linux or WSL. Only `y` or `yes` confirms the combined preview. Piped and redirected input are refused.
+
+The read-only `python3 -m laneorchestrator setup --json` returns `SETUP_INTERACTIVE_REQUIRED` on supported platforms. For an existing subset of specialists, use [activation](onboarding.md) to preview the intended changes first.
+
+## Setup reports `SETUP_PARTIAL`
+
+The control stage succeeded and the specialist stage could not finish. Inspect `status --json` and `activate status --json` for collisions, drift or incomplete files. Preserve unrelated profiles. Resolve the cause and review the remaining changes before resuming. The combined installer can resume after controls when the specialist stage is still empty. A partial pack needs a reviewed update.
+
+## The host selects Astra but launches another model
+
+Check the loaded role for `model` or `model_reasoning_effort` pins. Compare requested, accepted and observed settings in the [task report](ledger.md#read-the-task-report). An old profile may need [migration](upgrading.md) and a host reload. Pause affected work if settings conflict. Report unknown settings as unknown when the host provides no observation.
+
+## A priority appears to have no effect
+
+A [mode](operating-modes.md) applies to one request. Model and effort locks are independent, and a mode grants no permission to change them. A single wording fix can stay with one owner in every mode. A consequential implementation always needs capacity for independent review.
+
+## The CLI reports a pending decision
+
+Unversioned `orchestrate` waits for an Astra decision. The v3 planner reports `not_dispatched` even with complete assignments. Both leave execution to the host. If the route is blocked, inspect the missing requirement before proceeding.
+
+## A v3 card cannot be used for dispatch
+
+Confirm the task ID, session, effective permissions, capability catalogue, profile bindings and configuration. Rebuild the card after five minutes or when any input changes. Repeat any direct permission instruction at selection or pass the same effective permissions in the trusted session.
+
+If a launch may already have been reserved, inspect `usage status --task ID --json`. Reconcile the original launch with the host before retrying. Keep the task ID, limits, spent calls and review holds. See [ledger recovery](ledger.md).
 
 ## A route pauses
 
-Inspect the active host catalogue and loaded profile settings. Check which changes to the model and thinking level are authorised. An old profile with fixed settings needs [migration and a host reload](upgrading.md). Unknown scope requires investigation, and consequential work still needs independent review. Legacy route commands retain their original fallback rules.
+Investigate unclear scope without editing. For a required review, verify that the host can provide a fresh reviewer, sufficient isolation and a review reservation. Check missing usage counters, unresolved launches and exhausted retry limits before attempting more work. An unavailable explicit setting needs reassessment.
 
 ## Native Windows cannot apply a profile or configuration change
 
-That is expected in this release. Native Windows supports read-only control-plane commands only. Use WSL for mutation workflows, then review the preview and token boundary as usual. Details are in [compatibility](compatibility.md).
+Use WSL for profile and configuration changes. Native Windows supports Essential diagnostics, inventory, local catalogue reports and routing from scope facts. Use WSL for file-backed dispatch and ledger operations. Confirm the intended Codex client sees the same home and files. See [compatibility](compatibility.md).
 
 ## `CODEX_HOME` is rejected
 
-Use an absolute, resolved, user-owned, non-symlink directory. A relative value or a symbolic link is refused before configuration or profile state is written. Set a compliant directory, rerun the read-only `status --json` check, and request a new preview for any mutation; do not try to redirect the state through a link.
+Use an absolute, resolved, user-owned, non-symlink directory without group or other write access. Confirm the intended home before making any changes. Rerun the read-only `status --json` check and request a fresh preview if needed.
 
 ## Capability results are empty or incomplete
 
-Use clear objective terms and only verified stack context. Inspect warnings for skipped roots, symbolic links, and resource limits. Discovery is intentionally bounded and no result is installed automatically.
+Use clear objective terms and verified stack context. Inspect warnings for skipped roots, symbolic links and resource limits. Discovery is bounded and cannot install an agent or grant permission.
 
-For reproducible non-security problems, use the [bug form](../.github/ISSUE_TEMPLATE/bug.yml). Redact secrets, tokens, private paths, and private repository content. Report vulnerabilities through [SECURITY.md](../SECURITY.md), not a public issue.
+For reproducible problems, see [support](../SUPPORT.md). Redact secrets, tokens, local paths and repository content. Report vulnerabilities through [the private channel](../SECURITY.md).
+
+## A source excerpt is incomplete
+
+Both `--focus` and `--focus-symbol` read up to 1 MiB of UTF-8 text from standard input. Check the option named in the error message. Use an authorised, non-sensitive regular file. A view can stop at 6,000 characters or omit supporting definitions. Check the indicated lines, adjacent code and callers before making assumptions. If the name appears many times, try the [definition view](routing-v3.md#read-source-during-a-decision).

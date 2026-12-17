@@ -102,6 +102,78 @@ class CLIV3Tests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.cli("orchestrate", "--brief", "--objective", "Set filters", *flags, status=2)
 
+    def test_require_direct_stops_the_shell_and_preserves_review_evidence(self):
+        for obj, flags, path in [
+            ("Change invoice totals", [], "blocked"),
+            ("Compute estimates", ["--require-independent-review"], "blocked"),
+            ("Describe the current format", ["--read-only-task"], "investigate"),
+            ("Describe account deletion", ["--read-only-task"], "investigate"),
+        ]:
+            with self.subTest(obj=obj), patch("laneorchestrator.focus.source_view",
+                                               side_effect=AssertionError("read after stop")):
+                args = [*self.scope, obj, *flags, "--brief", "--require-direct"]
+                result = io.StringIO()
+                with redirect_stdout(result):
+                    self.assertEqual(main([*args, "--focus", "name"]), 1)
+                self.assertIn("v3 " + path + " | STOP", result.getvalue())
+                self.assertIn("no edits", result.getvalue())
+                self.assertIn("do not rephrase", result.getvalue())
+                self.assertNotIn(obj, result.getvalue())
+                summary = self.cli(*args, status=1)["summary"]
+                self.assertEqual(summary, self.cli(*args[:-1])["summary"])
+                self.assertEqual(summary["path"], path)
+                if path == "blocked":
+                    self.assertTrue(summary["independent_review_required"])
+
+    def test_require_direct_cannot_turn_an_invalid_request_into_an_admission(self):
+        self.cli(*self.scope, "Add sorting", "--require-direct", status=2)
+        self.cli("orchestrate", "--objective", "Add sorting", "--brief", "--require-direct", status=2)
+        args = [*self.scope, "Add sorting", "--brief", "--require-direct"]
+        self.assertEqual(self.cli(*args)["summary"]["path"], "direct")
+        self.cli(*args, "--session", self.session, status=2)
+
+    def test_repeated_route_facts_cannot_replace_stricter_inputs(self):
+        for flags in (
+            ["--obj", "Lower priority"], ["--risk-assessment=low"],
+            ["--change-scope", "behavior", "--change-scope=editorial"],
+            ["--files", "9", "--files", "1"], ["--mode", "quality", "--mode=fast"],
+            ["--user-preference=keep settings", "--user-preference=choose"],
+            ["--focus", "first", "--focus=second"],
+        ):
+            with self.subTest(flags=flags):
+                self.cli(*self.scope, "Review invoices", "--brief", "--require-direct", *flags, status=2)
+        self.cli(*self.scope, "Review invoices", "--objective=Fix heading", status=2)
+        self.cli(*self.scope, "Review invoices", *self.host, "--session", self.session, status=2)
+
+    def test_help_cannot_succeed_as_a_guarded_route(self):
+        for options in (["--help", "--require-direct"], ["--require-direct", "-h"],
+                        ["--require-d", "--hel"], ["--json", "--require-direct", "--help"],
+                        ["--help", "--require-direct=false"]):
+            with self.subTest(options=options), redirect_stdout(io.StringIO()):
+                self.assertEqual(main([*self.scope, "Change permissions", "--brief", *options]), 2)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--help", "orchestrate", "--require-direct"]), 2)
+            with self.assertRaises(SystemExit) as normal:
+                main(["orchestrate", "--help"])
+            self.assertEqual(normal.exception.code, 0)
+
+    @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
+    def test_guarded_skill_read_runs_only_for_direct_edits(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        for goal, flags, code in [
+            ("Rename the theme label", [], 0),
+            ("Adjust payment amounts", [], 1),
+            ("Change sorting", ["--read-only-task"], 1),
+            ("Review invoices", ["--read-only-task", "--help"], 2),
+        ]:
+            with self.subTest(goal=goal):
+                run = subprocess.run(
+                    ["sh", "-c", '"$@" && echo SOURCE_READ', "guard", sys.executable, "-IB", str(script),
+                     "--brief", "--require-direct", *self.scope[2:], goal, "--files", "1", *flags],
+                    cwd=self.home, capture_output=True, text=True, timeout=15)
+                self.assertEqual(run.returncode, code, run.stderr)
+                self.assertEqual("SOURCE_READ" in run.stdout, code == 0)
+
     def test_brief_skill_wrapper_in_one_read_from_unrelated_workspace(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
         for obj, flags, expected in [
@@ -209,6 +281,63 @@ class CLIV3Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 excerpts(bad, b"hello")
 
+    def test_symbol_view_shows_definition_context_without_expanding_every_use(self):
+        from laneorchestrator.focus import excerpts
+        source = ("from lib import Model\nclass Service:\n"
+                  "    @staticmethod\n    async def compute(x):\n"
+                  + "        x += 1\n" * 23 + "        return x\n\n"
+                  + "    def unrelated(self):\n        return 88\n"
+                  + ("\nresult = compute(1)\n" * 70)).encode()
+        view = excerpts("compute", source, symbol=True)
+        self.assertIn("1: from lib import Model", view)
+        self.assertIn("2: class Service:", view)
+        self.assertIn("3:     @staticmethod", view)
+        self.assertIn("4:     async def compute(x):", view)
+        self.assertIn("28:         return x", view)
+        self.assertNotIn("return 88", view)
+        self.assertLess(len(view), 1100)
+        self.assertNotIn("unrelated", view)
+        self.assertIn("truncated", excerpts("run", b"def run():\n" + b"    abc()\n" * 2000, symbol=True))
+        self.assertIn("truncated", excerpts("run", b"def run():\n    " + b"x" * 12000, symbol=True))
+
+    def test_symbol_fallback_and_safe_rendering(self):
+        from laneorchestrator.focus import excerpts
+        for term, data in (("run", b"const run = value => value + 1;\n"),
+                           ("run", b"void run(void) {\n    log();\n}\n"), ("absent", b"def run(): pass")):
+            self.assertEqual(excerpts(term, data, symbol=True), excerpts(term, data))
+        view = excerpts("run", "def run_all(): return 42\ndef run():\n    # é\x1b[4m\u202e\n    pass\n".encode(),
+                        encoding="ascii", symbol=True)
+        self.assertIn(r"\xe9\x1b[4m\u202e", view)
+        self.assertNotIn("\x1b", view)
+        for name in ("", "*", "one,two", "run()", "x"*81, "run\n"):
+            with self.assertRaises(ValueError):
+                excerpts(name, b"pass", symbol=True)
+
+    def test_source_errors_identify_the_selected_option_without_showing_input(self):
+        from laneorchestrator.focus import excerpts, source_view
+        for symbol, option in ((False, "--focus"), (True, "--focus-symbol")):
+            with self.subTest(option=option):
+                for data in (b"private\x00", b"private\xff", b"x" * (1024 * 1024 + 1)):
+                    with self.assertRaisesRegex(ValueError, "^" + option + " requires UTF-8 text") as caught:
+                        excerpts("run", data, symbol=symbol)
+                    self.assertNotIn("private", str(caught.exception))
+                with patch("sys.stdin", None):
+                    with self.assertRaisesRegex(ValueError, "into " + option + " on standard input"):
+                        source_view("run", symbol=symbol)
+
+    def test_symbol_view_respects_the_same_boundaries_as_literal_focus(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        def run(*args):
+            return subprocess.run([sys.executable, "-IB", str(script), *self.scope[2:], "Fix formatter",
+                                   "--focus-symbol", "render", *args], input=b"def render():\n    return 42",
+                                  cwd=self.home, capture_output=True, timeout=10)
+        self.assertIn(b"2:     return 42", run("--brief").stdout)
+        refused = run("--brief", "--require-independent-review")
+        self.assertTrue(refused.stdout.startswith(b"v3 blocked"))
+        self.assertNotIn(b"return 42", refused.stdout)
+        for args in ((), ("--brief", "--json"), ("--brief", "--focus", "render")):
+            self.assertEqual(run(*args).returncode, 2)
+
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
         self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")
@@ -226,8 +355,11 @@ class CLIV3Tests(unittest.TestCase):
         self.assertNotIn("src/form.ts", json.dumps(handoff))
         self.assertNotIn("Apply filters", json.dumps(handoff))
         self.assertIn("Return blockers", handoff["guidance"])
+        self.assertIn("Preserve existing contracts", handoff["guidance"])
+        self.assertIn("boundary values and failures", handoff["guidance"])
         self.assertIn("in sequence", handoff["guidance"])
         self.assertIn("required checks", handoff["guidance"])
+        self.assertIn("completion fields and evidence in the final reply", handoff["guidance"])
         self.assertLess(len(handoff["guidance"]), 320)
         self.assertFalse(handoff["independent_review_required"])
         self.assertFalse(data["runtime_observed"])
@@ -399,6 +531,41 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(outcome(), "blocked")
         self.cli(*args, "--request", self.save("req", dict(request, hard_cap_confirmed=True)))
         self.assertEqual(outcome(), "accepted")
+
+    def test_advice_alone_cannot_satisfy_a_write_task_after_owner_refusal(self):
+        advice = dict(PACKETS[0], work="diagnosis", paths=[])
+        card = self.cli(*self.scope, "Add filters", *self.host, "--assignments",
+                        self.save("packets", [advice]))["route_card"]
+        path = self.save("card", card)
+        select = ["select", *self.host, "--task", "sample", "--card", path]
+        req = dict(launch_id="read", limits={"hard_cap_required": True}, hard_cap_confirmed=True)
+        result = self.cli(*select, "--assignment", "api", "--request", self.save("req", req))
+        self.assertFalse(result["assignment"]["write"])
+        self.cli("usage", "settle", "--task", "sample", "--request",
+                 self.save("event", dict(launch_id="read", status="completed")))
+        owner = [*select, "--assignment", "owner", "--request"]
+        self.assertFalse(self.cli(*owner, self.save("req", {}), status=1)["allowed"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        assess = ["usage", "outcome", "--task", "sample", "--card", path, "--request", self.save("proof", proof)]
+        self.assertTrue(self.cli(*assess)["owner_preflight_missing"])
+        self.assertEqual(self.cli(*assess)["outcome"], "blocked")
+        self.assertTrue(self.cli(*owner, self.save("req", {"hard_cap_confirmed": True}))["allowed"])
+        self.assertEqual(self.cli(*assess)["outcome"], "accepted")
+
+    def test_large_card_round_trips_via_select_and_usage(self):
+        packets = [dict(p, work="code", paths=[
+            p["id"] + "/" + ("界" * 60 + "/") * 3 + str(n) + ".py" for n in range(64)]) for p in PACKETS]
+        route = self.cli(*self.scope, "Apply translations", "--files", "128", *self.host,
+                         "--assignments", self.save("packets", packets))["route_card"]
+        path = self.save("card", route)
+        self.assertGreater(Path(path).stat().st_size, 256 * 1024)
+        args = ["--task", "sample", "--card", path, "--request"]
+        self.assertTrue(self.cli("select", *self.host, "--assignment", "api", *args,
+                                 self.save("req", {"launch_id": "work"}))["allowed"])
+        proof = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
+        self.assertNotEqual(self.cli("usage", "outcome", *args, self.save("proof", proof))["outcome"], "accepted")
+        Path(path).write_bytes(b" " * (2 * 1024 * 1024 + 1))
+        self.cli("usage", "outcome", *args, self.save("proof", proof), status=1)
 
     def test_investigation_cannot_pay_for_a_denied_owner_preflight(self):
         packet = dict(PACKETS[0], work="diagnosis", paths=[])

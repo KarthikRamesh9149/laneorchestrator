@@ -1,0 +1,321 @@
+{
+ "actual_charges_available": false,
+ "archive_sha256": "03bb927b1a8ed7e078d6ca96635f5bd11b86de34a0ff98324fca41c7f9dd7d17",
+ "author_lock": "3c65b911f97f1a0711b32eff31a733765535aa0051d28e521c5d86798a0b55cf",
+ "candidate": "K",
+ "cohort": "K",
+ "commit": "05e665a8eba08cac97b2f55c4c7c7d88b366a619",
+ "concurrency": 2,
+ "effort": "high",
+ "elapsed_seconds": 253.94174,
+ "estimated_credits_if_complete": {
+  "lane": null,
+  "native": null
+ },
+ "first_per_arm": 3,
+ "independent_grades_rechecked": 12,
+ "inspection": {
+  "lane_faster": 3,
+  "lane_pairs_with_excerpts": 6,
+  "median_difference_seconds": -0.00435,
+  "preflight_seconds": {
+   "lane": {
+    "median": 0.88942,
+    "total": 5.92056
+   },
+   "native": {
+    "median": 0.87962,
+    "total": 5.78085
+   }
+  },
+  "total_difference_seconds": 0.13971,
+  "totals": {
+   "lane": {
+    "distinct_matching_nonblank_lines": 223,
+    "focus_matched_characters": 9158,
+    "focus_requests": 6,
+    "focus_responses": 6,
+    "focus_truncations": 1,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 60691,
+    "shell_characters": 60691,
+    "symbol_requests": 6,
+    "symbol_responses": 6,
+    "text_requests": 0,
+    "text_responses": 0,
+    "whole_module_outputs": 0
+   },
+   "native": {
+    "distinct_matching_nonblank_lines": 0,
+    "focus_matched_characters": 0,
+    "focus_requests": 0,
+    "focus_responses": 0,
+    "focus_truncations": 0,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 62022,
+    "shell_characters": 62022,
+    "symbol_requests": 0,
+    "symbol_responses": 0,
+    "text_requests": 0,
+    "text_responses": 0,
+    "whole_module_outputs": 6
+   }
+  }
+ },
+ "lane_configuration_refusals": 0,
+ "lane_direct": 6,
+ "lane_functional": 6,
+ "lane_guide_rereads": 0,
+ "lane_invocations": 6,
+ "lane_mode": "Essential, Auto, fixed binding",
+ "lane_strict": 6,
+ "lane_typed_triggers": 6,
+ "manifest_sha256": "8d4564b13bc76f7a979e949561e26ad84a7ac43f79ddacee18a97dc896651258",
+ "model": "GPT-6.3 Astra",
+ "mutant_failures": 6,
+ "native_functional": 6,
+ "native_invocations": 0,
+ "native_strict": 6,
+ "order_change_percent": {
+  "lane": {
+   "process_seconds": -7.244,
+   "standard_equivalent": -13.184,
+   "total_tokens": -1.64,
+   "turn_seconds": -7.994,
+   "uncached_plus_output": -18.696
+  },
+  "native": {
+   "process_seconds": 8.846,
+   "standard_equivalent": 8.265,
+   "total_tokens": 25.326,
+   "turn_seconds": 9.439,
+   "uncached_plus_output": 5.193
+  }
+ },
+ "paired_sensitivity": {
+  "process_seconds": {
+   "change_percent": 0.622,
+   "fewer": 2,
+   "median_pair_percent": 6.107,
+   "percentile_interval": [
+    -14.113,
+    16.283
+   ]
+  },
+  "standard_equivalent": {
+   "change_percent": -3.356,
+   "fewer": 3,
+   "median_pair_percent": -10.547,
+   "percentile_interval": [
+    -27.902,
+    33.061
+   ]
+  },
+  "total_tokens": {
+   "change_percent": 10.979,
+   "fewer": 1,
+   "median_pair_percent": 24.938,
+   "percentile_interval": [
+    -6.383,
+    27.727
+   ]
+  },
+  "turn_seconds": {
+   "change_percent": 0.546,
+   "fewer": 2,
+   "median_pair_percent": 6.776,
+   "percentile_interval": [
+    -14.805,
+    17.539
+   ]
+  },
+  "uncached_plus_output": {
+   "change_percent": -8.304,
+   "fewer": 3,
+   "median_pair_percent": -22.681,
+   "percentile_interval": [
+    -45.549,
+    52.286
+   ]
+  }
+ },
+ "pairs": 6,
+ "positive_harness_passes": 6,
+ "preserved_baseline_passes": 6,
+ "reconciled_usage": 12,
+ "relative_change": {
+  "process_seconds": "0.62% higher",
+  "standard_equivalent": "3.36% lower",
+  "total_tokens": "10.98% higher",
+  "turn_seconds": "0.55% higher",
+  "uncached_plus_output": "8.30% lower"
+ },
+ "scope": "six maintenance edits in short and large Python modules",
+ "setting": "Restricted macOS task-only environment",
+ "source_lines": [
+  73,
+  76,
+  307,
+  353,
+  360,
+  386
+ ],
+ "starter_failures": 6,
+ "strata": {
+  "change_percent": {
+   "All six": {
+    "process_seconds": 0.622,
+    "standard_equivalent": -3.356,
+    "total_tokens": 10.979,
+    "turn_seconds": 0.546,
+    "uncached_plus_output": -8.304
+   },
+   "Lane first": {
+    "process_seconds": -7.244,
+    "standard_equivalent": -13.184,
+    "total_tokens": -1.64,
+    "turn_seconds": -7.994,
+    "uncached_plus_output": -18.696
+   },
+   "Large modules": {
+    "process_seconds": -5.589,
+    "standard_equivalent": 8.455,
+    "total_tokens": 3.517,
+    "turn_seconds": -6.3,
+    "uncached_plus_output": 18.857
+   },
+   "Native first": {
+    "process_seconds": 8.846,
+    "standard_equivalent": 8.265,
+    "total_tokens": 25.326,
+    "turn_seconds": 9.439,
+    "uncached_plus_output": 5.193
+   },
+   "Omit Clay batch returns": {
+    "process_seconds": -1.797,
+    "standard_equivalent": -12.577,
+    "total_tokens": 8.376,
+    "turn_seconds": -1.955,
+    "uncached_plus_output": -22.833
+   },
+   "Omit Dropped quiz questions": {
+    "process_seconds": -0.685,
+    "standard_equivalent": -5.009,
+    "total_tokens": 8.582,
+    "turn_seconds": -0.727,
+    "uncached_plus_output": -10.009
+   },
+   "Omit Image crop orientation": {
+    "process_seconds": -0.419,
+    "standard_equivalent": 1.729,
+    "total_tokens": 8.022,
+    "turn_seconds": -0.848,
+    "uncached_plus_output": 2.369
+   },
+   "Omit Local website backlinks": {
+    "process_seconds": 1.438,
+    "standard_equivalent": -12.102,
+    "total_tokens": 12.593,
+    "turn_seconds": 1.694,
+    "uncached_plus_output": -23.267
+   },
+   "Omit Overnight ferry departures": {
+    "process_seconds": 9.825,
+    "standard_equivalent": 9.253,
+    "total_tokens": 21.913,
+    "turn_seconds": 10.129,
+    "uncached_plus_output": 6.549
+   },
+   "Omit Rotatable parcel limits": {
+    "process_seconds": -3.424,
+    "standard_equivalent": 1.013,
+    "total_tokens": 7.749,
+    "turn_seconds": -3.696,
+    "uncached_plus_output": 1.853
+   },
+   "Short modules": {
+    "process_seconds": 16.28,
+    "standard_equivalent": -26.909,
+    "total_tokens": 29.199,
+    "turn_seconds": 18.185,
+    "uncached_plus_output": -52.938
+   }
+  },
+  "leave_one_max": {
+   "process_seconds": 9.825,
+   "standard_equivalent": 9.253,
+   "total_tokens": 21.913,
+   "turn_seconds": 10.129,
+   "uncached_plus_output": 6.549
+  },
+  "leave_one_min": {
+   "process_seconds": -3.424,
+   "standard_equivalent": -12.577,
+   "total_tokens": 7.749,
+   "turn_seconds": -3.696,
+   "uncached_plus_output": -23.267
+  }
+ },
+ "tasks_sha256": "fc6b09e2b1e9dc5b93bcc9b6fac34c69837e893b6df7ba7bf39d2f731e4f4c39",
+ "thread_credit_estimates": {
+  "lane": 0,
+  "native": 0
+ },
+ "thread_estimates": 0,
+ "totals": {
+  "lane": {
+   "cached_input_tokens": 293185,
+   "commands": 19,
+   "diff_commands": 6,
+   "direct_responses": 6,
+   "errors": 0,
+   "focus_commands": 6,
+   "functional": 6,
+   "grade_seconds": 2.618,
+   "guide_reads": 0,
+   "input_tokens": 344273,
+   "nonzero": 0,
+   "output_tokens": 7403,
+   "preflight_seconds": 5.92056,
+   "process_seconds": 236.95463,
+   "python_checks": 6,
+   "reasoning_tokens": 177,
+   "route_attempts": 6,
+   "shell_output_characters": 60691,
+   "standard_equivalent": 20.55245,
+   "strict": 6,
+   "total_tokens": 351676,
+   "turn_seconds": 222.15793,
+   "warnings": 6
+  },
+  "native": {
+   "cached_input_tokens": 253097,
+   "commands": 15,
+   "diff_commands": 7,
+   "direct_responses": 0,
+   "errors": 0,
+   "focus_commands": 0,
+   "functional": 6,
+   "grade_seconds": 2.606,
+   "guide_reads": 0,
+   "input_tokens": 309413,
+   "nonzero": 0,
+   "output_tokens": 7472,
+   "preflight_seconds": 5.78085,
+   "process_seconds": 235.48981,
+   "python_checks": 7,
+   "reasoning_tokens": 332,
+   "route_attempts": 0,
+   "shell_output_characters": 62022,
+   "standard_equivalent": 21.26617,
+   "strict": 6,
+   "total_tokens": 316885,
+   "turn_seconds": 220.95226,
+   "warnings": 6
+  }
+ }
+}

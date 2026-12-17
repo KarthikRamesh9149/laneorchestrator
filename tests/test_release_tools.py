@@ -18,7 +18,10 @@ from unittest import mock
 from pathlib import Path, PurePosixPath
 
 from scripts.build_release import (
+    BRAND_PNGS,
+    BRAND_SVGS,
     MAX_MEMBERS,
+    PRODUCT_POSTER,
     RELEASE_BINARY_FILES,
     RELEASE_FILES,
     RELEASE_EXECUTABLES,
@@ -33,6 +36,7 @@ from scripts.check_docs import check_docs
 from scripts.check_manifests import check_manifests
 from scripts import healthcheck
 from scripts.verify_release import (
+    MAX_TAR_DECOMPRESSED_BYTES,
     MAX_ZIP_CENTRAL_DIRECTORY_BYTES,
     ReleaseVerificationError,
     _parse_sums,
@@ -117,7 +121,7 @@ class ReleaseToolTests(unittest.TestCase):
         (self.output_two / "extra.txt").unlink()
 
         credential = b"Bearer " + b"abcdefghijklmnopqrstuvwxyz"
-        self._replace_tar_member(release.tar_path, "laneorchestrator-0.5.0/README.md", credential + b"\n")
+        self._replace_tar_member(release.tar_path, "laneorchestrator-0.6.0/README.md", credential + b"\n")
         self._rewrite_sums(self.output_two)
         with self.assertRaisesRegex(ReleaseVerificationError, "content"):
             verify_release(self.output_two, root=self.root)
@@ -132,7 +136,7 @@ class ReleaseToolTests(unittest.TestCase):
                     verify_release(directory, root=self.root)
 
     def test_windows_unsafe_names_and_canonical_collisions_are_rejected(self) -> None:
-        prefix = "laneorchestrator-0.5.0"
+        prefix = "laneorchestrator-0.6.0"
         for relative in ("docs/CON.txt", "docs/name.", "docs/name ", "docs/colon:name.md", "docs/LPT9.log", "docs/COM¹.txt", "docs/LPT².txt"):
             with self.subTest(relative=relative):
                 with self.assertRaises(ReleaseError):
@@ -252,6 +256,66 @@ class ReleaseToolTests(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseVerificationError, "product MP4"):
             _check_content(mp4_name, mp4[:4] + b"bad!" + mp4[8:])
 
+    def test_source_pngs_have_distinct_dimensions_and_no_unvalidated_payloads(self) -> None:
+        expected = {"assets/logo.png", "assets/logo-dark.png", "assets/icon.png", "assets/icon-dark.png"}
+        self.assertEqual(set(BRAND_PNGS), expected)
+        self.assertEqual(PRODUCT_POSTER, "docs/assets/laneorchestrator-product-demo.png")
+        for name in sorted(expected | {PRODUCT_POSTER}):
+            with self.subTest(name=name):
+                self.assertIn(name, RELEASE_BINARY_FILES)
+                data = (self.root / name).read_bytes()
+                _check_content(name, data)
+                other = "assets/logo.png" if name == PRODUCT_POSTER else PRODUCT_POSTER
+                with self.assertRaisesRegex(ReleaseVerificationError, "PNG"):
+                    _check_content(other, data)
+                for invalid in (data[:-1], data + b"extra", data[:20] + b"bad!" + data[24:]):
+                    with self.assertRaisesRegex(ReleaseVerificationError, "PNG"):
+                        _check_content(name, invalid)
+        with self.assertRaisesRegex(ReleaseVerificationError, "PNG"):
+            _check_content("assets/icon.png", (self.root / "assets/logo.png").read_bytes())
+        for disguised in (b"plain text", (self.root / PRODUCT_POSTER).read_bytes()):
+            with self.assertRaises(ReleaseVerificationError):
+                _check_content("docs/assets/unreviewed.png", disguised)
+        with self.assertRaisesRegex(ReleaseVerificationError, "binary content"):
+            _check_content("reports/unreviewed.csv", b"opaque\x00content")
+
+    def test_editable_brand_marks_reject_scripts_entities_external_paint_and_wrong_dimensions(self) -> None:
+        self.assertEqual(set(BRAND_SVGS), {"assets/logo.svg", "assets/logo-dark.svg"})
+        for name in BRAND_SVGS:
+            data = (self.root / name).read_bytes()
+            _check_content(name, data)
+            for invalid in (
+                data.replace(b"</svg>", b"<script/></svg>"),
+                data.replace(b"<svg ", b'<svg onload="run()" '),
+                data.replace(b'width="512"', b'width="400"'),
+                data.replace(b'fill="#', b'fill="url(https://example.invalid) #', 1),
+                b'<!DOCTYPE svg [<!ENTITY x "x">]>' + data,
+                data[:100],
+            ):
+                with self.subTest(name=name), self.assertRaisesRegex(ReleaseVerificationError, "SVG"):
+                    _check_content(name, invalid)
+
+    def test_source_release_requires_the_offline_install_and_brand_inventory(self) -> None:
+        (self.root / "assets/unreviewed.png").write_bytes(b"local only")
+        root = self.root.resolve()
+        names = {path.relative_to(root).as_posix() for path in archive_members(root)}
+        self.assertNotIn("assets/unreviewed.png", names)
+        for required in (
+            "PRIVACY.md", "TERMS.md", *BRAND_SVGS, *BRAND_PNGS, PRODUCT_POSTER,
+            "skills/laneorchestrator-setup/SKILL.md", "skills/laneorchestrator-setup/agents/openai.yaml",
+            "skills/laneorchestrator-setup/scripts/onboard.py", "laneorchestrator/activation.py",
+            "docs/operating-modes.md", "docs/onboarding.md", "docs/removal.md",
+            "scripts/plugin_contents.py", "scripts/build_plugin.py", "scripts/verify_plugin.py",
+        ):
+            self.assertIn(required, names)
+        for name in (PRODUCT_POSTER, "skills/laneorchestrator-setup/scripts/onboard.py", "docs/removal.md"):
+            path = self.root / name
+            original = path.read_bytes()
+            path.unlink()
+            with self.subTest(name=name), self.assertRaisesRegex(ReleaseError, "missing required"):
+                archive_members(self.root)
+            path.write_bytes(original)
+
     def test_fresh_trusted_archive_extracts_and_runs_the_complete_validator(self) -> None:
         if os.environ.get("LANEORCHESTRATOR_EXTRACTED_VALIDATION") == "1":
             self.skipTest("nested extracted validation is intentionally single-depth")
@@ -262,8 +326,9 @@ class ReleaseToolTests(unittest.TestCase):
         with tarfile.open(release.tar_path) as archive:
             # The archive was freshly built and verified above; do not use this
             # extraction pattern for an arbitrary user-supplied archive.
-            archive.extractall(extracted)
-        root = extracted / "laneorchestrator-0.5.0"
+            options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            archive.extractall(extracted, **options)
+        root = extracted / "laneorchestrator-0.6.0"
         result = subprocess.run(
             ["sh", "scripts/validate.sh"], cwd=root, text=True,
             capture_output=True, check=False,
@@ -293,8 +358,9 @@ class ReleaseToolTests(unittest.TestCase):
 
         payload = io.BytesIO()
         with tarfile.open(fileobj=payload, mode="w") as archive:
-            for index in range(13):
-                info = tarfile.TarInfo("laneorchestrator-0.5.0/file-{0}".format(index))
+            # Cross the expansion ceiling even as the distribution grows.
+            for index in range(MAX_TAR_DECOMPRESSED_BYTES // (1024 * 1024) + 1):
+                info = tarfile.TarInfo("laneorchestrator-0.6.0/file-{0}".format(index))
                 info.size = 1024 * 1024
                 info.mode = 0o644
                 archive.addfile(info, io.BytesIO(b"\0" * info.size))
@@ -305,7 +371,7 @@ class ReleaseToolTests(unittest.TestCase):
             stream.write(payload.getvalue())
         compressed = output.getvalue()
         with self.assertRaisesRegex(ReleaseVerificationError, "decompression"):
-            _tar_members(compressed, "laneorchestrator-0.5.0")
+            _tar_members(compressed, "laneorchestrator-0.6.0")
 
         central_directory = b"x" * (MAX_ZIP_CENTRAL_DIRECTORY_BYTES + 1)
         eocd = (
@@ -316,7 +382,7 @@ class ReleaseToolTests(unittest.TestCase):
             _zip_entry_count(central_directory + eocd)
 
     def test_distribution_entry_limit_is_enforced_without_archive_parsing(self) -> None:
-        release = build_release(self.root, self.output_one)
+        build_release(self.root, self.output_one)
         for index in range(3):
             (self.output_one / "extra-{0}".format(index)).write_text("x", encoding="ascii")
         with self.assertRaisesRegex(ReleaseVerificationError, "unexpected"):
@@ -324,7 +390,7 @@ class ReleaseToolTests(unittest.TestCase):
 
     def test_verifier_inspects_zip_independently_and_requires_identical_content(self) -> None:
         release = build_release(self.root, self.output_one)
-        self._replace_zip_member(release.zip_path, "laneorchestrator-0.5.0/README.md", b"changed zip only\n")
+        self._replace_zip_member(release.zip_path, "laneorchestrator-0.6.0/README.md", b"changed zip only\n")
         self._rewrite_sums(self.output_one)
         with self.assertRaisesRegex(ReleaseVerificationError, "differs"):
             verify_release(self.output_one, root=self.root)
@@ -342,7 +408,7 @@ class ReleaseToolTests(unittest.TestCase):
             verify_release(self.output_one, root=self.root)
 
     def test_checksum_parser_rejects_order_duplicates_and_garbage(self) -> None:
-        names = ("laneorchestrator-0.5.0.tar.gz", "laneorchestrator-0.5.0.zip")
+        names = ("laneorchestrator-0.6.0.tar.gz", "laneorchestrator-0.6.0.zip")
         digest = "a" * 64
         for content in (
             "{0}  {2}\n{0}  {1}\n".format(digest, names[0], names[1]),
@@ -372,19 +438,19 @@ class ReleaseToolTests(unittest.TestCase):
                 for member in archive.getmembers()
             }
             names = set(payloads)
-            benchmark = "laneorchestrator-0.5.0/benchmarks/README.md"
+            benchmark = "laneorchestrator-0.6.0/benchmarks/README.md"
             self.assertIn(benchmark, names)
-            self.assertIn("laneorchestrator-0.5.0/docs/benchmarks.md", names)
-            self.assertIn("laneorchestrator-0.5.0/reports/2026-08-13-laneorchestrator-200-scenario-evaluation.md", names)
-            self.assertIn("laneorchestrator-0.5.0/scripts/validate.sh", names)
-            self.assertIn("laneorchestrator-0.5.0/scripts/private_static_analysis.py", names)
-            self.assertIn("laneorchestrator-0.5.0/skills/laneorchestrator/scripts/catalog.py", names)
-            self.assertIn("laneorchestrator-0.5.0/skills/laneorchestrator/scripts/route.py", names)
-            self.assertIn("laneorchestrator-0.5.0/skills/laneorchestrator/scripts/orchestrate.py", names)
-            self.assertIn("laneorchestrator-0.5.0/.github/workflows/security.yml", names)
-            self.assertIn("laneorchestrator-0.5.0/tests/test_release_tools.py", names)
-            self.assertIn("laneorchestrator-0.5.0/.github/workflows/ci.yml", names)
-            prefix = "laneorchestrator-0.5.0/"
+            self.assertIn("laneorchestrator-0.6.0/docs/benchmarks.md", names)
+            self.assertIn("laneorchestrator-0.6.0/reports/2026-08-13-laneorchestrator-200-scenario-evaluation.md", names)
+            self.assertIn("laneorchestrator-0.6.0/scripts/validate.sh", names)
+            self.assertIn("laneorchestrator-0.6.0/scripts/private_static_analysis.py", names)
+            self.assertIn("laneorchestrator-0.6.0/skills/laneorchestrator/scripts/catalog.py", names)
+            self.assertIn("laneorchestrator-0.6.0/skills/laneorchestrator/scripts/route.py", names)
+            self.assertIn("laneorchestrator-0.6.0/skills/laneorchestrator/scripts/orchestrate.py", names)
+            self.assertIn("laneorchestrator-0.6.0/.github/workflows/security.yml", names)
+            self.assertIn("laneorchestrator-0.6.0/tests/test_release_tools.py", names)
+            self.assertIn("laneorchestrator-0.6.0/.github/workflows/ci.yml", names)
+            prefix = "laneorchestrator-0.6.0/"
             for name, content in payloads.items():
                 if not name.endswith(".md"):
                     continue
@@ -411,22 +477,23 @@ class ReleaseToolTests(unittest.TestCase):
     def test_manifest_and_release_identity_reject_duplicate_json_keys(self) -> None:
         manifest = self.root / "plugin.json"
         original = manifest.read_text(encoding="utf-8")
-        manifest.write_text(original.replace('"version": "0.5.0",', '"version": "0.0.1",\n  "version": "0.5.0",', 1), encoding="utf-8")
-        self.assertEqual(check_manifests(self.root), ["plugin.json: duplicate JSON key (version)"])
+        manifest.write_text(original.replace('"version": "0.6.0",', '"version": "0.0.1",\n  "version": "0.6.0",', 1), encoding="utf-8")
+        self.assertEqual(check_manifests(self.root), ["plugin.json: duplicate JSON key"])
         with self.assertRaisesRegex(ReleaseError, "duplicate JSON key"):
             build_release(self.root, self.output_one)
 
     def test_healthcheck_rejects_duplicate_json_keys(self) -> None:
         manifest = self.root / ".codex-plugin" / "plugin.json"
         original = manifest.read_text(encoding="utf-8")
-        manifest.write_text(original.replace('"version": "0.5.0",', '"version": "0.0.1",\n  "version": "0.5.0",', 1), encoding="utf-8")
+        manifest.write_text(original.replace('"version": "0.6.0",', '"version": "0.0.1",\n  "version": "0.6.0",', 1), encoding="utf-8")
         output = io.StringIO()
         with mock.patch.object(healthcheck, "ROOT", self.root), \
                 mock.patch.object(healthcheck, "REQUIRED", (manifest,)), \
                 mock.patch.object(healthcheck, "EXPECTED_MODELS", {}), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(healthcheck.main(), 1)
-        self.assertIn("duplicate JSON key (version)", output.getvalue())
+        self.assertIn("duplicate JSON key", output.getvalue())
+        self.assertNotIn("key (version)", output.getvalue())
 
     @unittest.skipUnless(os.name == "posix", "symbolic links are POSIX-specific")
     def test_document_validator_rejects_symlinked_content_without_reading_it(self) -> None:
@@ -447,7 +514,7 @@ class ReleaseToolTests(unittest.TestCase):
 
     def test_verifier_rejects_duplicate_link_and_extra_archive_members(self) -> None:
         release = build_release(self.root, self.output_one)
-        self._append_tar_member(release.tar_path, "laneorchestrator-0.5.0/README.md", b"duplicate")
+        self._append_tar_member(release.tar_path, "laneorchestrator-0.6.0/README.md", b"duplicate")
         self._rewrite_sums(self.output_one)
         with self.assertRaisesRegex(ReleaseVerificationError, "duplicate"):
             verify_release(self.output_one, root=self.root)
@@ -461,7 +528,7 @@ class ReleaseToolTests(unittest.TestCase):
 
     def _rewrite_sums(self, directory: Path) -> None:
         rows = []
-        for name in ("laneorchestrator-0.5.0.tar.gz", "laneorchestrator-0.5.0.zip"):
+        for name in ("laneorchestrator-0.6.0.tar.gz", "laneorchestrator-0.6.0.zip"):
             rows.append("{0}  {1}".format(hashlib.sha256((directory / name).read_bytes()).hexdigest(), name))
         (directory / "SHA256SUMS").write_text("\n".join(rows) + "\n", encoding="ascii")
 
@@ -510,7 +577,7 @@ class ReleaseToolTests(unittest.TestCase):
         return 0o755 if relative in RELEASE_EXECUTABLES else 0o644
 
     def _write_hostile_dist(self, directory: Path, name: str) -> None:
-        version = "0.5.0"
+        version = "0.6.0"
         tar_path = directory / "laneorchestrator-{0}.tar.gz".format(version)
         zip_path = directory / "laneorchestrator-{0}.zip".format(version)
         with tar_path.open("wb") as output:

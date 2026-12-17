@@ -28,7 +28,8 @@ from .security import (
     open_parent_directory_nofollow,
     open_private_lock_at,
     private_temporary_name,
-    read_regular_nofollow,
+    read_checked_child,
+    read_directory_nofollow,
     validate_destination_at,
     write_all,
 )
@@ -66,7 +67,7 @@ def reject_duplicate_pairs(pairs: Sequence[Tuple[str, object]]) -> Mapping[str, 
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ConfigError("duplicate JSON object key: {0}".format(key))
+            raise ConfigError("duplicate JSON object key")
         result[key] = value
     return result
 
@@ -91,7 +92,9 @@ def parse_config_bytes(content: bytes) -> object:
         raise ConfigError("configuration JSON nesting exceeds {0}".format(MAX_CONFIG_NESTING)) from error
     except (UnicodeDecodeError, RecursionError) as error:
         raise ConfigError("configuration must be UTF-8") from error
-    except json.JSONDecodeError as error:
+    except ConfigError:
+        raise
+    except ValueError as error:
         raise ConfigError("configuration is not valid JSON") from error
 
 
@@ -141,9 +144,8 @@ def _mapping(value: object, label: str) -> Mapping[str, object]:
 
 
 def _exact_fields(payload: Mapping[str, object], allowed: frozenset, label: str) -> None:
-    unknown = sorted(set(payload) - allowed)
-    if unknown:
-        raise ConfigError("unknown {0} field: {1}".format(label, unknown[0]))
+    if set(payload) - allowed:
+        raise ConfigError("unknown {0} field".format(label))
 
 
 def _validate_control_model(role: str, model: object) -> None:
@@ -186,9 +188,8 @@ def validate_config_payload(payload: object) -> EffectiveConfig:
     ):
         raise ConfigError("schema_version must be {0}".format(SCHEMA_VERSION))
     role_payloads = _mapping(document["roles"], "roles")
-    unknown_roles = sorted(set(role_payloads) - set(LOGICAL_ROLES))
-    if unknown_roles:
-        raise ConfigError("unknown logical role: {0}".format(unknown_roles[0]))
+    if set(role_payloads) - set(LOGICAL_ROLES):
+        raise ConfigError("unknown logical role")
     roles = dict(DEFAULT_ROLES)
     for role in LOGICAL_ROLES:
         if role in role_payloads:
@@ -204,17 +205,16 @@ def validate_config_payload(payload: object) -> EffectiveConfig:
 def load_config(state_root: Path) -> EffectiveConfig:
     """Load ``config.json`` or return complete built-in defaults when absent."""
 
-    path = Path(state_root) / "config.json"
     try:
-        path.lstat()
+        with read_directory_nofollow(state_root, private=True) as parent:
+            content = read_checked_child(parent, CONFIG_NAME, MAX_CONFIG_BYTES, private=True)
     except FileNotFoundError:
         return EffectiveConfig(SCHEMA_VERSION, DEFAULT_ROLES, "defaults")
-    except OSError as error:
-        raise ConfigError("could not inspect configuration") from error
-    try:
-        content = read_regular_nofollow(path, MAX_CONFIG_BYTES)
     except (OSError, SecurityError) as error:
-        raise ConfigError("could not safely read configuration") from error
+        raise ConfigError(
+            "could not safely read configuration. Check access to the configured Codex home "
+            "and its parent directories. Keep existing settings and stop before editing."
+        ) from error
     return validate_config_payload(parse_config_bytes(content))
 
 
@@ -307,7 +307,7 @@ def _read_config_at(parent_fd: int, metadata: os.stat_result) -> bytes:
 
     if stat.S_IMODE(metadata.st_mode) != 0o600:
         raise ConfigError("configuration file mode must be 0600")
-    flags = os.O_RDONLY | os.O_NOFOLLOW
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
     try:
@@ -316,7 +316,9 @@ def _read_config_at(parent_fd: int, metadata: os.stat_result) -> bytes:
         raise ConfigError("could not open configuration safely") from error
     try:
         opened = os.fstat(descriptor)
-        if (metadata.st_dev, metadata.st_ino) != (opened.st_dev, opened.st_ino):
+        if ((metadata.st_dev, metadata.st_ino) != (opened.st_dev, opened.st_ino)
+                or not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                or opened.st_uid != os.geteuid() or stat.S_IMODE(opened.st_mode) != 0o600):
             raise ConfigError("configuration changed while opening")
         content = b""
         while len(content) <= MAX_CONFIG_BYTES:
@@ -330,7 +332,7 @@ def _read_config_at(parent_fd: int, metadata: os.stat_result) -> bytes:
         if len(content) > MAX_CONFIG_BYTES:
             raise ConfigError("configuration exceeds maximum size")
         current = validate_destination_at(parent_fd, CONFIG_NAME)
-        if current is None or (opened.st_dev, opened.st_ino) != (
+        if current is None or stat.S_IMODE(current.st_mode) != 0o600 or (opened.st_dev, opened.st_ino) != (
             current.st_dev,
             current.st_ino,
         ):

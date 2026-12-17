@@ -4,6 +4,17 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
+- Combine a direct routing check with a [focused source read](docs/routing-v3.md#read-source-during-a-decision). Keep deferred no-edit requests read-only and avoid asking workers to repeat the assessment.
+- Publish [paired results](reports/v0.6.0/README.md) with offline checks for shared controls, missing counters, required reviews and corrections.
+- Add the [setup skill](docs/onboarding.md). Essential leaves global profiles and preferences unchanged. Recommended, Custom and Complete offer reviewed activation of up to 172 specialists.
+- Add [Auto, Economy, Quality and Fast](docs/operating-modes.md) for individual tasks. Keep the model and reasoning effort locked independently unless the user permits a change and the host supports it.
+- Expand [task accounting](docs/ledger.md) with measured and estimated usage, coverage, retries, elapsed time and settings mismatches. Preserve review capacity and spending across corrections.
+- Limit each specialist to its assigned work and remove the MCP server declarations from the generated browser debugger and documentation researcher profiles. Support [reviewed updates](docs/upgrading.md) of exact earlier pinned and model-neutral profiles. Leave customised files intact.
+- Add a separately verified, skills-only desktop plugin ZIP, light and dark artwork, a [silent walkthrough](docs/media-production.md), [privacy information](PRIVACY.md) and [removal instructions](docs/removal.md).
+- Document the [v0.6.0 evaluation](docs/evaluation-0.6.0.md), including what the checks establish and where host evidence is still needed.
+
 ## [0.5.0] - 2026-12-17
 
 - Route once and hand each reserved specialist a focused brief with its allowed files, checks and review requirements.

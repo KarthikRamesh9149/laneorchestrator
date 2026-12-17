@@ -13,7 +13,6 @@ import argparse
 import gzip
 import hashlib
 import io
-import json
 import os
 import re
 import stat
@@ -22,7 +21,7 @@ import tarfile
 import unicodedata
 import zipfile
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 if __package__ in (None, ""):
@@ -36,9 +35,16 @@ from laneorchestrator.security import (
 )
 
 
+BRAND_PNGS = {
+    "assets/icon.png": 128, "assets/icon-dark.png": 128,
+    "assets/logo.png": 512, "assets/logo-dark.png": 512,
+}
+BRAND_SVGS = ("assets/logo.svg", "assets/logo-dark.svg")
+PRODUCT_POSTER = "docs/assets/laneorchestrator-product-demo.png"
 RELEASE_FILES = (
     "CHANGELOG.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "LICENSE",
     "NOTICE", "README.md", "RELEASING.md", "SECURITY.md", "SUPPORT.md",
+    "PRIVACY.md", "TERMS.md", *BRAND_PNGS, *BRAND_SVGS,
     "plugin.json", ".codex-plugin/plugin.json", ".agents/plugins/marketplace.json",
     ".github/CODEOWNERS", ".github/pull_request_template.md",
 )
@@ -46,22 +52,36 @@ RELEASE_FILES = (
 # the validator and installer, so their scripts, tests, benchmark corpus and
 # CI evidence definitions are deliberately shipped as bounded trees too.
 RELEASE_TREES = (
-    "agents", "laneorchestrator", "skills/laneorchestrator", "docs", "benchmarks", "reports",
+    "agents", "laneorchestrator", "skills/laneorchestrator", "skills/laneorchestrator-setup",
+    "docs", "benchmarks", "reports",
     "scripts", "tests", ".github/ISSUE_TEMPLATE", ".github/workflows",
 )
 MAX_MEMBER_BYTES = 1024 * 1024
 MAX_MEMBERS = 512
-MAX_TOTAL_BYTES = 12 * 1024 * 1024
+# The source release includes the film and disjoint trial receipts. Keep the
+# 1 MiB per-document bound and the desktop plugin's separate allowlist.
+MAX_TOTAL_BYTES = 16 * 1024 * 1024
 RELEASE_EXECUTABLES = frozenset((
     "scripts/install-agents.sh",
     "scripts/install_agents.py",
     "scripts/validate.sh",
 ))
 RELEASE_BINARY_FILES = frozenset((
+    *BRAND_PNGS, PRODUCT_POSTER,
     "docs/assets/laneorchestrator-demo.gif",
     "docs/assets/laneorchestrator-product-demo.gif",
     "docs/assets/laneorchestrator-product-demo.mp4",
 ))
+REQUIRED_MEMBERS = frozenset(RELEASE_FILES) | RELEASE_BINARY_FILES | {
+    "laneorchestrator/activation.py", "laneorchestrator/operating.py",
+    "docs/operating-modes.md", "docs/onboarding.md", "docs/removal.md",
+    "docs/routing-v3.md", "docs/ledger.md",
+    "skills/laneorchestrator/SKILL.md", "skills/laneorchestrator/agents/openai.yaml",
+    "skills/laneorchestrator/scripts/orchestrate.py",
+    "skills/laneorchestrator-setup/SKILL.md", "skills/laneorchestrator-setup/agents/openai.yaml",
+    "skills/laneorchestrator-setup/scripts/onboard.py",
+    "scripts/build_plugin.py", "scripts/plugin_contents.py", "scripts/verify_plugin.py",
+}
 _VERSION = re.compile(r'^__version__\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', re.MULTILINE)
 _WINDOWS_RESERVED = frozenset(
     ("con", "prn", "aux", "nul", "clock$")
@@ -253,6 +273,9 @@ def archive_members(root: Path) -> List[Path]:
     members = validate_release_members(root, explicit + trees)
     if len(members) > MAX_MEMBERS:
         raise ReleaseError("release has too many members")
+    missing = REQUIRED_MEMBERS.difference(path.relative_to(root).as_posix() for path in members)
+    if missing:
+        raise ReleaseError("missing required release file: {0}".format(min(missing)))
     return members
 
 

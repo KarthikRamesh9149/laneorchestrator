@@ -45,7 +45,7 @@ body:
     id: source
     attributes:
       label: Source version and commit
-      description: Release tag or main, plus the Git commit. The source Astra version still reports package version 0.2.4.
+      description: Include the release tag or Git commit and the package version reported by version --json.
     validations:
       required: true
   - type: input

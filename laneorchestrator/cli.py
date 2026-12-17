@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 from . import __version__
+from .activation import add_arguments as add_activation_arguments, run as run_activation
+from .operating import OPERATING_MODES
 from .benchmark import run_benchmark
 from .catalogue import PRESETS, describe, normalise_catalogue
 from .config import (
@@ -46,7 +48,7 @@ from .setup import json_status as setup_json_status, render_result as render_set
 from .voltagent import PackError, apply_install as apply_voltagent_install, pack_inventory, pack_status, preview_install as preview_voltagent_install
 
 
-COMMANDS = ("setup", "doctor", "status", "configure", "route", "orchestrate", "catalog", "profiles", "voltagent", "benchmark", "version", "policy", "select", "usage")
+COMMANDS = ("setup", "activate", "doctor", "status", "configure", "route", "orchestrate", "catalog", "profiles", "voltagent", "benchmark", "version", "policy", "select", "usage")
 PROFILE_ACTIONS = ("install", "update", "adopt", "uninstall")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
@@ -66,6 +68,17 @@ class _ArgumentError(ValueError):
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         raise _ArgumentError(message)
+
+
+class _RouteFact(argparse.Action):
+    """Do not let a later scalar option erase earlier routing evidence."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        seen = vars(namespace).setdefault("_route_facts_seen", set())
+        if self.dest in seen:
+            raise _ArgumentError("provide each routing fact once")
+        seen.add(self.dest)
+        setattr(namespace, self.dest, values)
 
 
 def _add_json_option(parser: argparse.ArgumentParser) -> None:
@@ -101,11 +114,15 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json_option(parser)
     commands = parser.add_subparsers(dest="command", required=True, parser_class=_Parser)
 
-    _subparser(commands, "doctor")
-    _subparser(commands, "status")
+    _subparser(commands, "doctor").add_argument(
+        "--essential", action="store_true", help="Check direct local use without probing the CLI or global agents")
+    _subparser(commands, "status").add_argument(
+        "--essential", action="store_true", help="Allow an intentionally empty set of optional control profiles")
     _subparser(commands, "version")
     _subparser(commands, "setup")
+    add_activation_arguments(_subparser(commands, "activate"), _subparser, _Parser)
     policy = _subparser(commands, "policy")
+    policy.add_argument("--mode", choices=OPERATING_MODES)
     policy.add_argument("--host-models", help="inspect visible host capabilities and v3 preferences")
     usage = _subparser(commands, "usage")
     usage.add_argument("operation", nargs="?", choices=("init", "reserve", "settle", "reconcile", "status",
@@ -122,6 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument("--decision")
     select.add_argument("--card", help="v3 route or orchestrate JSON envelope")
     select.add_argument("--session")
+    select.add_argument("--user-preference", help="Repeat only the direct user setting instruction for this card")
     select.add_argument("--assignment")
     select.add_argument("--task")
     select.add_argument("--request")
@@ -146,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     route.add_argument("--risk-assessment", choices=VALID_RISKS, default="unknown")
 
     orchestrate = _subparser(commands, "orchestrate")
+    # Explicit append actions still accept multiple context and discovery roots.
+    orchestrate.register("action", None, _RouteFact)
     orchestrate.add_argument("--objective", required=True)
     orchestrate.add_argument("--known-area", action="store_true")
     orchestrate.add_argument("--acceptance-criteria", action="store_true")
@@ -163,10 +183,17 @@ def build_parser() -> argparse.ArgumentParser:
     versions.add_argument("--v3", action="store_true", help="Use the skill's default schema-3 assignment routing")
     orchestrate.add_argument("--brief", action="store_true",
                              help="Summarise a v3 owner decision without discovery or dispatch inputs")
-    orchestrate.add_argument("--focus", metavar="TERMS",
-                             help="Show source around comma-separated literals from stdin with human --brief")
+    orchestrate.add_argument("--require-direct", action="store_true",
+                             help="With --brief, stop with status 1 before reading source unless the route is direct")
+    focus = orchestrate.add_mutually_exclusive_group()
+    focus.add_argument("--focus", metavar="TERMS",
+                       help="Show source around comma-separated literals from stdin with human --brief")
+    focus.add_argument("--focus-symbol", metavar="NAME",
+                       help="Prefer a Python definition and its context in source supplied on stdin")
     orchestrate.add_argument("--host-models")
     orchestrate.add_argument("--session")
+    orchestrate.add_argument("--mode", choices=OPERATING_MODES, help="priority for this v3 task only")
+    orchestrate.add_argument("--user-preference", help="single direct user preference, never project text")
     orchestrate.add_argument("--assignments", help="coordinator-proposed independent work packets")
 
     catalog = _subparser(commands, "catalog")
@@ -209,7 +236,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _runtime_paths() -> Tuple[Path, Path, Path]:
     configured = os.environ.get("CODEX_HOME")
-    if configured and not Path(configured).is_absolute():
+    if configured == "":
+        raise SecurityError("CODEX_HOME is empty. Set an explicit home or unset the override")
+    if configured is not None and not Path(configured).is_absolute():
         raise DomainError("UNSAFE_CODEX_HOME", "CODEX_HOME must be an absolute path")
     home = codex_home()
     return home, home / "laneorchestrator", home / "agents"
@@ -231,12 +260,12 @@ def _settings(values: Sequence[str]) -> Mapping[str, str]:
 
 def handle_doctor(args: argparse.Namespace) -> CommandResult:
     _home, state, agents = _runtime_paths()
-    return run_doctor(Path(__file__).absolute().parents[1], state, agents)
+    return run_doctor(Path(__file__).absolute().parents[1], state, agents, essential=args.essential)
 
 
 def handle_status(args: argparse.Namespace) -> CommandResult:
     _home, state, agents = _runtime_paths()
-    return run_status(state, agents)
+    return run_status(state, agents, essential=args.essential)
 
 
 def handle_setup(args: argparse.Namespace) -> CommandResult:
@@ -380,7 +409,7 @@ def handle_catalog(args: argparse.Namespace) -> CommandResult:
             "INVALID_ARGUMENTS", "combined --context must not exceed {0} characters".format(MAX_CONTEXT_CHARS)
         )
     _home, _state, managed_agents_root = _runtime_paths()
-    cwd = Path(args.cwd).resolve()
+    cwd = Path(args.cwd).absolute()
     skill_roots = roots_for(cwd, args.skills_root, args.no_default_roots)
     agent_roots = list(dict.fromkeys(Path(item).expanduser() for item in args.agents_root)) or [managed_agents_root]
     skills, skill_warnings, _skill_counters = _collect_skills(skill_roots, DEFAULT_LIMITS)
@@ -425,11 +454,17 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise DomainError("INVALID_ARGUMENTS", "--objective must not exceed {0} characters".format(MAX_QUERY_CHARS))
     _home, state, agents = _runtime_paths()
     config = load_config(state)
-    if args.focus is not None and (not args.brief or getattr(args, "json", False)):
-        raise ValueError("--focus requires human --brief output")
+    symbol = args.focus_symbol is not None
+    selector = args.focus_symbol if symbol else args.focus
+    if selector is not None and (not args.brief or getattr(args, "json", False)):
+        raise ValueError(("--focus-symbol" if symbol else "--focus") + " requires human --brief output")
+    if args.require_direct and not args.brief:
+        raise ValueError("--require-direct needs --brief")
     if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
                        or args.assignments is not None or args.context or args.agents_root):
         raise ValueError("--brief requires --v3 with scope facts only")
+    if not args.v3 and (args.mode is not None or args.user_preference is not None):
+        raise ValueError("operating preferences require --v3")
     if not args.v3 and any((args.session, args.host_models, args.assignments)):
         raise ValueError("session, catalogue and assignments require --v3")
     if not getattr(args, "legacy", False):
@@ -440,15 +475,20 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         if args.v3:
             from .workflow import owner_summary, plan
             if args.brief:
-                summary = owner_summary(facts, config)
+                summary = owner_summary(facts, config, mode=args.mode, user_preference=args.user_preference)
                 data = {"summary": summary}
-                if args.focus is not None and summary["path"] in ("direct", "investigate"):
+                if args.require_direct and summary["path"] != "direct":
+                    return command_result("orchestrate", data=data, errors=({
+                        "code": "DIRECT_UNAVAILABLE",
+                        "message": "STOP. No edits. Keep the original scope and review requirements.",
+                    },))
+                if selector is not None and summary["path"] in ("direct", "investigate"):
                     from .focus import source_view
-                    data["excerpts"] = source_view(args.focus)
+                    data["excerpts"] = source_view(selector, symbol=symbol)
                 return command_result("orchestrate", data=data)
             session, models = _host_inputs(args)
             packets = _read_json(args.assignments) if args.assignments else []
-            card = plan(facts, session, models, packets, config)
+            card = plan(facts, session, models, packets, config, mode=args.mode, user_preference=args.user_preference)
             if args.context or args.agents_root:
                 from .discovery import rank
                 from .assignments import role_intents
@@ -476,7 +516,15 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
 
 
 def handle_benchmark(args: argparse.Namespace) -> CommandResult:
-    return run_benchmark(Path(__file__).absolute().parents[1], args.repeat)
+    root = Path(__file__).resolve().parents[1]
+    if not (root / "benchmarks").is_dir():
+        raise DomainError("SOURCE_REQUIRED", "The offline benchmark corpus is in the GitHub source distribution")
+    return run_benchmark(root, args.repeat)
+
+
+def handle_activate(args: argparse.Namespace) -> CommandResult:
+    _home, state, agents = _runtime_paths()
+    return run_activation(args, state, agents)
 
 
 def handle_profiles(args: argparse.Namespace) -> CommandResult:
@@ -551,6 +599,30 @@ def _read_json(path, limit=256 * 1024):
     return parse_config_bytes(read_regular_nofollow(Path(path), limit))
 
 
+def _read_report_input(path, limit=256 * 1024):
+    """Portable inspection only. Dispatch, ledger and mutation inputs stay fail-closed."""
+    if hasattr(os, "O_NOFOLLOW"):
+        return _read_json(path, limit)
+    from .config import parse_config_bytes
+    from .security import read_checked_child, read_directory_nofollow
+
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        if candidate.anchor:
+            raise SecurityError("expected a local JSON path")
+        candidate = Path.cwd() / candidate
+    if any(":" in part or part.endswith((" ", ".")) for part in candidate.parts[1:]):
+        raise SecurityError("ambiguous JSON path")
+    with read_directory_nofollow(candidate.parent) as parent:
+        return parse_config_bytes(read_checked_child(parent, candidate.name, limit))
+
+
+def _read_card(path):
+    # The bounded packet file and the resulting assignments both contain
+    # the owned paths. ASCII-escaped Unicode can further expand a saved card.
+    return _read_json(path, 2 * 1024 * 1024)
+
+
 def _host_inputs(args):
     session = _read_json(args.session) if args.session else {}
     if not isinstance(session, dict):
@@ -558,20 +630,7 @@ def _host_inputs(args):
     if not args.host_models:
         return session, {}
     raw = _read_json(args.host_models, 2 * 1024 * 1024)
-    models = normalise_catalogue(raw)
-    if any(k in raw and k not in models for k in ("data", "models", "result")):
-        from .host import parse_catalogue
-        result = raw.get("result", raw)
-        for entry in [result] + result.get("data", result.get("models", [])):
-            if "modelProvider" in entry:
-                if session.setdefault("provider", entry["modelProvider"]) != entry["modelProvider"]:
-                    raise ValueError("model catalogue provider conflicts with current session")
-        images = set(parse_catalogue(raw, required_inputs=("text", "image")))
-        supplied = session.get("image_models", list(images))
-        if not isinstance(supplied, list) or not all(isinstance(m, str) for m in supplied):
-            raise ValueError("invalid image capabilities")
-        session["image_models"] = sorted(images.intersection(supplied))
-    return session, models
+    return session, normalise_catalogue(raw)
 
 
 def _admission_result(command, data):
@@ -586,30 +645,41 @@ def handle_policy(args: argparse.Namespace) -> CommandResult:
     _home, state, _agents = _runtime_paths()
     result["preset"] = load_config(state).preset
     if args.host_models:
-        from .assignments import START
-        models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
-        from .catalogue import resolve_family
-        starts = {work: dict(model=resolve_family(models, family, level), effort=level, reason=reason)
-                  for work, (family, level, reason) in START.items()}
+        from .catalogue import capability_report
+        from .operating import starting_points
+        models = normalise_catalogue(_read_report_input(args.host_models, 2 * 1024 * 1024))
+        mode = args.mode or "auto"
         result = dict(schema_version=3, preset=result["preset"], catalogue=describe(models),
-                      adaptive_starting_points=starts, runtime_observed=False)
+                      capabilities=capability_report(models), operating_mode=mode,
+                      adaptive_starting_points=starting_points(models, mode), runtime_observed=False)
+    elif args.mode:
+        raise ValueError("policy --mode requires --host-models")
     return command_result("policy", data=result)
 
 
 def handle_select(args: argparse.Namespace) -> CommandResult:
     from .adaptive import spawn_settings, validate_selection
     _home, state, _agents = _runtime_paths()
-    config = load_config(state)
     if args.card:
-        from .dispatch import admit
-        if (args.decision or args.task_kind or args.user_override or args.preset or
-                not all((args.session, args.assignment, args.task, args.request))):
-            raise ValueError("card selection requires session, assignment, task and request without v2 flags")
-        session, models = _host_inputs(args)
-        data = admit(state, args.task, _read_json(args.card), args.assignment,
-                     _read_json(args.request), session, models, config)
+        from .dispatch import admit, checked_card
+        card = checked_card(_read_card(args.card), args.task)
+        try:
+            if (args.decision or args.task_kind or args.user_override or args.preset or
+                    not all((args.session, args.assignment, args.task, args.request))):
+                raise ValueError("card selection requires session, assignment, task and request without v2 flags")
+            config = load_config(state)
+            session, models = _host_inputs(args)
+            request = _read_json(args.request)
+        except (ValueError, OSError):
+            if args.assignment == "owner":
+                from .ledger import revoke_owner_preflight
+                revoke_owner_preflight(state, args.task)
+            raise
+        data = admit(state, args.task, card, args.assignment, request, session, models, config,
+                     user_preference=args.user_preference)
         return _admission_result("select", data)
-    if any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
+    config = load_config(state)
+    if args.user_preference is not None or any((args.session, args.assignment, args.task, args.request)) or not args.task_kind:
         raise ValueError("use a task kind with --decision or use --card")
     decision = _read_json(args.decision, 64 * 1024)
     models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
@@ -643,7 +713,7 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
                 raise ValueError("estimation does not open task state")
             if args.operation == "estimate" and set(request) == {"usage", "rates"}:
                 return command_result("usage", data={"estimated_microcredits": estimate_microcredits(**request)})
-            if args.operation == "forecast" and set(request) == {"group", "observations"}:
+            if args.operation == "forecast" and set(request) in ({"group", "observations"}, {"group", "observations", "max_age_ms"}):
                 return command_result("usage", data=forecast(**request))
             raise ValueError("missing or unexpected estimation fields")
         if not args.task:
@@ -652,7 +722,7 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
         _home, state, _agents = _runtime_paths()
         if args.operation == "outcome":
             from .dispatch import outcome
-            return command_result("usage", data=outcome(state, args.task, _read_json(args.card), request))
+            return command_result("usage", data=outcome(state, args.task, _read_card(args.card), request))
         return _admission_result("usage", operate(state, args.task, args.operation, request))
     if args.task or args.request or args.card or not args.ledger or not args.packet:
         raise ValueError("usage requires --ledger and --packet or an operation")
@@ -668,6 +738,7 @@ def dispatch(args: argparse.Namespace) -> CommandResult:
         "usage": handle_usage,
         "select": handle_select,
         "setup": handle_setup,
+        "activate": handle_activate,
         "doctor": handle_doctor,
         "status": handle_status,
         "configure": handle_configure,
@@ -749,8 +820,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         args = parser.parse_args(raw_arguments)
         as_json = bool(getattr(args, "json", False))
-    except _ArgumentError as error:
-        result = error_result(_command_for_error(raw_arguments), "INVALID_ARGUMENTS", str(error))
+    except SystemExit as exit_request:
+        # argparse can print help and exit before validating any other option.
+        # No route was evaluated, so a guarded shell chain must not continue.
+        if exit_request.code == 0 and any(
+            arg.startswith("--require-d") and "--require-direct".startswith(arg.partition("=")[0])
+            for arg in raw_arguments
+        ):
+            return 2
+        raise
+    except _ArgumentError:
+        # argparse can include an entire unparsed suffix, even duplicated
+        # approvals and data accidentally pasted into an unrelated command.
+        command = _command_for_error(raw_arguments)
+        help_command = "laneorchestrator" if command == "unknown" else "laneorchestrator " + command
+        result = error_result(command, "INVALID_ARGUMENTS",
+                              f"Check the command and arguments with {help_command} --help")
         _render(result, as_json)
         return 2
 

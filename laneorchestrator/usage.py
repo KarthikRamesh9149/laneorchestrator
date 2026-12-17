@@ -6,6 +6,7 @@ admission see ledger. Neither path controls in-flight provider consumption.
 from collections import Counter
 from decimal import Decimal, ROUND_CEILING, localcontext
 import re
+import time
 
 IDENTIFIER = re.compile(r'^[A-Za-z0-9_.-]{1,80}$')
 
@@ -106,9 +107,9 @@ def validate_counters(usage):
     included = usage.get("reasoning_included", True)
     if included is not None and type(included) is not bool:
         raise ValueError("reasoning_included must be boolean or null")
-    if (usage.get("cached_input_tokens") or 0) > (usage.get("input_tokens") or 0):
+    if usage.get("input_tokens") is not None and (usage.get("cached_input_tokens") or 0) > usage["input_tokens"]:
         raise ValueError("cached input exceeds input")
-    if included and (usage.get("reasoning_tokens") or 0) > (usage.get("output_tokens") or 0):
+    if included and usage.get("output_tokens") is not None and (usage.get("reasoning_tokens") or 0) > usage["output_tokens"]:
         raise ValueError("included reasoning exceeds output")
 
 
@@ -141,29 +142,52 @@ def estimate_microcredits(usage, rates):
         return int(cost.to_integral_value(rounding=ROUND_CEILING))
 
 
-def forecast(group, observations):
-    """Nearest-rank p90 for an exact group, only with complete coverage."""
-    if (not isinstance(group, dict) or set(group) != GROUP_FIELDS
-            or not all(isinstance(v, str) and IDENTIFIER.fullmatch(v) for v in group.values())
-            or not isinstance(observations, list) or len(observations) > 10000):
+def _valid_group(group):
+    return (isinstance(group, dict) and set(group) == GROUP_FIELDS
+            and all(isinstance(v, str) and IDENTIFIER.fullmatch(v) for v in group.values()))
+
+
+def forecast(group, observations, *, max_age_ms=None):
+    """Nearest-rank p90 for complete, comparable observations within an optional window."""
+    if not _valid_group(group) or not isinstance(observations, list) or len(observations) > 10000:
         raise ValueError("invalid comparison group or observations")
+    if max_age_ms is not None:
+        _integer(max_age_ms, "max_age_ms")
+    now = time.time_ns() // 1_000_000
+    excluded = dict(other_group=0, undated=0, stale=0, future=0)
     seen = set()
+    count = 0
     values = {"tokens": [], "microcredits": []}
+    required = {"id", "group", "status", *values}
     for row in observations:
-        if (not isinstance(row, dict) or set(row) != {"id", "group", "status", *values}
+        if (not isinstance(row, dict) or not required <= set(row) <= required | {"observed_ms"}
                 or not isinstance(row["id"], str) or not IDENTIFIER.fullmatch(row["id"])
-                or row["status"] not in ("completed", "failed")):
+                or not _valid_group(row["group"]) or row["status"] not in ("completed", "failed")):
             raise ValueError("invalid observation")
-        if row["group"] != group:
-            continue
         if row["id"] in seen:
             raise ValueError("duplicate observation")
         seen.add(row["id"])
-        for key, data in values.items():
+        timestamp = row.get("observed_ms")
+        if timestamp is not None:
+            _integer(timestamp, "observed_ms", 10**15)
+        for key in values:
             if row[key] is not None:
-                data.append(_integer(row[key], key))
-    count = len(seen)
+                _integer(row[key], key)
+        if row["group"] != group:
+            excluded["other_group"] += 1
+        elif timestamp is not None and timestamp > now:
+            excluded["future"] += 1
+        elif max_age_ms is not None and timestamp is None:
+            excluded["undated"] += 1
+        elif max_age_ms is not None and now - timestamp > max_age_ms:
+            excluded["stale"] += 1
+        else:
+            count += 1
+            for key, data in values.items():
+                if row[key] is not None:
+                    data.append(row[key])
     rank = (9 * count + 9) // 10
     estimates = {key: sorted(data)[rank-1] if len(data) == count and count >= 20 else None
                  for key, data in values.items()}
-    return dict(observations=count, coverage={k: len(v) for k, v in values.items()}, estimate=estimates)
+    return dict(observations=count, coverage={k: len(v) for k, v in values.items()}, estimate=estimates,
+                max_age_ms=max_age_ms, excluded=excluded)

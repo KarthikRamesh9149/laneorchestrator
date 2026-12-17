@@ -1,23 +1,28 @@
-# LaneOrchestrator launch media
+# LaneOrchestrator launch film
 
-The launch deliverable is one 78-second film at 1920×1080 and 30 fps. It uses five scenes: a LaneOrchestrator opening, three sustained workflows, and a LaneOrchestrator closing. The interfaces are deliberately labeled **DEMO RE-CREATION**. They illustrate how the skill is used; they are not recordings of a desktop session or proof of a successful model run. See [live validation](live-validation.md) for separate execution evidence.
+[Watch the silent 78-second film](assets/laneorchestrator-product-demo.mp4) · [Open the 20-second preview](assets/laneorchestrator-product-demo.gif) · [View the still](assets/laneorchestrator-product-demo.png)
 
-The [production renderer](../scripts/render_astra_launch.py) uses the existing dark purple/cyan identity, readable Arial typography, progressive task and code displays, restrained transitions, and an original synthesized score. Its MP4 uses H.264 video, stereo AAC audio and fast-start metadata. Separate SRT captions and an uncompressed audio master are generated alongside it.
+The v0.6.0 film illustrates three coding decisions. The desktop and CLI sequences are labelled re-creations. All prompts, diagrams and example edits are scripted. For actual execution evidence, see [live validation](live-validation.md) and the [v0.6.0 evaluation](evaluation-0.6.0.md).
 
-Rendering requires optional Pillow, NumPy, an ffmpeg executable, and Arial/SF or DejaVu Sans fonts. Supply the executable through `--ffmpeg` and a destination through `--output`. The default export is the complete film. `--preview` exports one still per scene. These are optional production dependencies; the plugin runtime remains standard-library-only.
+## What happens in the film
 
-The [GIF renderer](../scripts/render_demo_gif.py) produces a compact 20-second preview from the same desktop and CLI scenes. Both README placements link to the same full film. The release verifier checks the declared media formats and dimensions, with a 1 MB preview target and a 10 MiB full-film limit.
-
-The procedural artwork and synthesized score are original project assets distributed under the repository's MIT license. No stock music, third-party footage or voiceover is used. Fonts are rendered locally and are not redistributed.
-
-## The three routing examples
-
-All prompts describe work without naming a model. These are authored product demonstrations grounded in the [adaptive routing policy](../skills/laneorchestrator/references/routing-policy.md), not recordings or measurements of these three tasks.
-
-| Workflow | Inspected context | Automatic selection illustrated |
+| Time | Scene | Decision |
 | --- | --- | --- |
-| Event-stream recovery | Replay ordering, duplicate delivery and transactional checkpoints interact across failure paths. | Astra/xhigh implements; a separate Astra/high agent reviews the diff and acceptance criteria. |
-| Notification preferences | Existing settings components and API, with integration across form state, persistence and defaults. | Astra coordinates, Sol/high implements, Astra/high independently reviews. |
-| Project pagination, in Codex CLI | Existing cursor helper and response schema; separate backend and typed-client file ownership. | Astra coordinates Terra/medium for the established backend pattern and Terra/high for the bounded typed-client change, then reviews contract consistency. |
+| 0:00 | Opening | How much help does your coding task need? |
+| 0:06 | [Event-stream recovery](examples/high-risk-change.md) | A crash between applying an event and saving its checkpoint can cause duplicate work. Reserve an independent reviewer before editing. Give the reviewer the requirements, verified diff, digest and tests. |
+| 0:28 | A report filter | Agree on invalid values and empty results. Give the API and UI specialists separate files and checks. Test the combined behaviour. The [pagination example](examples/parallel-specialists.md) applies the same approach. |
+| 0:48 | [One README heading](examples/small-change.md) | The CLI returns a direct decision in Economy mode. After confirming write permission, the owner corrects one word and checks the diff. |
+| 1:03 | [Operating modes](operating-modes.md) | Auto, Economy, Quality and Fast apply to one request. Permission to change the model and reasoning effort remains separate. |
+| 1:12 | Closing | Start a Codex task with `$laneorchestrator`. |
 
-These choices illustrate task-dependent reasoning, not a fixed mapping of feature names to models or a comparative model benchmark. The live host must support each selected model/thinking pair. Consequential implementation retains separate review even when every participating agent uses Astra.
+The command shown in the README scene computes a local decision. It cannot edit a file, approve a change or launch an agent. To try your own decision, use the [offline example](routing-v3.md#try-a-decision-without-spending-credits).
+
+## Rendering and assets
+
+The [production renderer](../scripts/render_product_launch.py) draws the scenes from shapes, text and the [light](../assets/logo.svg) and [dark](../assets/logo-dark.svg) logo outlines. The MP4 contains 1920 × 1080 H.264 video at 30 frames per second with fast-start metadata and no audio track. The GIF uses selected frames at 1200 × 675. The README supplies a still for clients that honour reduced motion.
+
+Rendering uses optional `skia-python` and Pillow packages. The film uses FFmpeg via `imageio-ffmpeg` or a local executable supplied with `--ffmpeg`. The brand export also needs `resvg-py`. Text uses locally available Helvetica Neue and Menlo, with Arial or DejaVu fallbacks. These tools and fonts are independent of the plugin runtime.
+
+Run the renderer in a production environment with `--output` set to a directory outside the checkout. The default `--target preview` exports reference frames. Choose `film`, `gif`, `poster`, `brand` or `press` for individual exports, or `all` for the complete set. Check the final frames, dimensions and file sizes before replacing tracked assets. Keep the preview under 1 MiB and the full film under 10 MiB.
+
+The [earlier walkthrough](assets/laneorchestrator-demo.gif) and its [renderer](../scripts/render_demo_gif.py) remain available for historical reference.

@@ -19,8 +19,8 @@ The specialist inherits the current model and thinking level. If changes to both
 - Saved preferences survive a reload.
 - Existing users receive valid defaults.
 - A failed save preserves the edited form and reports the failure.
-- Existing user isolation and settings behavior remain intact.
+- Existing user isolation and settings behaviour remain intact.
 
 The final handoff reports the checks that ran, any required review and unresolved gaps.
 
-The [v0.3.0 launch film](../assets/laneorchestrator-product-demo.mp4) recreates the earlier schema-2 workflow with Astra coordinating, Sol implementing and a separate Astra task reviewing. See [fixture evidence](../live-validation.md) and the [legacy payload](legacy/normal-feature.md).
+See [fixture evidence](../live-validation.md) for earlier implementation checks and the [legacy payload](legacy/normal-feature.md) for the historical routing interface. The [v0.6.0 film](../media-production.md) uses a report filter to illustrate a separate UI and API assignment.

@@ -1,10 +1,10 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "laneorchestrator",
-  "version": "0.5.0",
-  "description": "Choose direct work or a specialist, set model and thinking, and reserve verification within budget.",
+  "version": "0.6.0",
+  "description": "Plan coding tasks, decide when a specialist would help and reserve time for verification and independent review.",
   "author": {
-    "name": "KarthikRamesh9149",
+    "name": "Karthik Ramesh",
     "url": "https://github.com/KarthikRamesh9149"
   },
   "homepage": "https://github.com/KarthikRamesh9149/laneorchestrator#readme",
@@ -18,5 +18,39 @@
     "python",
     "security",
     "open-source"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "onboardingSkill": "./skills/laneorchestrator-setup/SKILL.md",
+      "interface": {
+        "displayName": "LaneOrchestrator",
+        "shortDescription": "Plan code changes and checks",
+        "longDescription": "For developers working in a local project, LaneOrchestrator helps decide which edits to handle directly, when a specialist could help and which checks to run. It can reserve a separate review for a risky change and account for a task budget. It keeps your selected model and reasoning effort unless you approve a change. Requires local Python 3.9 to 3.14. The host controls agent availability and execution. Installing optional profiles requires approval and a POSIX environment or WSL.",
+        "developerName": "Karthik Ramesh",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Plan a code change",
+          "Choose when to delegate",
+          "Reserve independent review",
+          "Track a task budget"
+        ],
+        "websiteURL": "https://github.com/KarthikRamesh9149/laneorchestrator#readme",
+        "supportURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/SUPPORT.md",
+        "privacyPolicyURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/KarthikRamesh9149/laneorchestrator/blob/main/TERMS.md",
+        "defaultPrompt": [
+          "Use $laneorchestrator to fix a typo in my README and verify the edit.",
+          "Use $laneorchestrator to plan a database migration and identify what needs independent review.",
+          "Use $laneorchestrator to check whether two coding tasks can run in parallel within my budget."
+        ],
+        "brandColor": "#0B6574",
+        "brandColorDark": "#6AE0D3",
+        "composerIcon": "./assets/icon.png",
+        "composerIconDark": "./assets/icon-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      }
+    }
+  }
 }

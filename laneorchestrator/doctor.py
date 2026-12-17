@@ -41,7 +41,7 @@ from .profiles import (
     TEMPLATE_VERSION,
     render_profiles,
 )
-from .security import SecurityError, read_regular_nofollow
+from .security import SecurityError, read_bundled_asset
 
 
 CODEX_TIMEOUT_SECONDS = 5.0
@@ -109,7 +109,7 @@ def _root_state(path: Path, kind: str) -> Tuple[bool, str]:
         if not stat.S_ISDIR(metadata.st_mode):
             return False, "not_directory"
         final = index == len(parts) - 1
-        if not final:
+        if not final and os.name == "posix":
             writable = metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
             if writable and not metadata.st_mode & stat.S_ISVTX:
                 return False, "unsafe_ancestor_mode"
@@ -712,7 +712,7 @@ def check_codex_cli(env: Optional[Mapping[str, str]] = None) -> Diagnostic:
 
 def _read_repo_file(path: Path, max_bytes: int) -> bytes:
     try:
-        return read_regular_nofollow(path, max_bytes)
+        return read_bundled_asset(path, max_bytes)
     except (FileNotFoundError, OSError, SecurityError) as error:
         raise _InspectionError("repository file is missing or unsafe") from error
 
@@ -725,13 +725,23 @@ def check_manifests(repo_root: Path) -> Sequence[Diagnostic]:
     )
     manifest_evidence: Dict[str, str] = {}
     valid = True
+    local_executor = False
     for label, path in zip(("codex", "plugin", "marketplace"), paths):
+        # A directory ZIP is itself a plugin, not a marketplace. Never ignore
+        # a malformed, partial or linked marketplace in a source installation.
+        if label == "marketplace" and local_executor and not os.path.lexists(Path(repo_root) / ".agents"):
+            manifest_evidence[label] = "not_bundled"
+            continue
         try:
             payload = _strict_json(_read_repo_file(path, MAX_MANIFEST_BYTES))
             if not isinstance(payload, Mapping) or payload.get("name") != "laneorchestrator":
                 raise _InspectionError("manifest identity mismatch")
             if label != "marketplace" and payload.get("version") != __version__:
                 raise _InspectionError("manifest version mismatch")
+            if label == "plugin":
+                extensions = payload.get("extensions")
+                overlay = extensions.get("com.openai") if isinstance(extensions, Mapping) else None
+                local_executor = isinstance(overlay, Mapping) and overlay.get("requires_local_executor") is True
             if label == "marketplace":
                 plugins = payload.get("plugins")
                 if not isinstance(plugins, list) or len(plugins) != 1 or not isinstance(plugins[0], Mapping) or plugins[0].get("name") != "laneorchestrator":
@@ -829,7 +839,7 @@ def _validate_receipt(content: bytes, agents_root: Path) -> Mapping[str, object]
         seen.add(name)
         if entry["destination"] != os.fspath(agents_root / name):
             raise _InspectionError("receipt destination")
-        if entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", TEMPLATE_VERSION):
+        if entry["template_version"] not in ("0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.3.0", TEMPLATE_VERSION):
             raise _InspectionError("receipt template")
         if not isinstance(entry["content_sha256"], str) or _HASH_RE.fullmatch(entry["content_sha256"]) is None:
             raise _InspectionError("receipt content hash")
@@ -874,7 +884,7 @@ def _inspect_profiles_readonly(
             receipt_invalid = True
     if receipt_invalid:
         for name in PROFILE_NAMES:
-            if statuses.get(name) not in ("missing", "bad_mode", "unsafe"):
+            if statuses.get(name) not in ("bad_mode", "unsafe"):
                 statuses[name] = "invalid_receipt"
         return statuses, None
 
@@ -1030,18 +1040,26 @@ def run_doctor(
     state_root: Path,
     agents_root: Path,
     env: Optional[Mapping[str, str]] = None,
+    *,
+    essential: bool = False,
 ) -> CommandResult:
-    """Run every stable read-only readiness check in canonical order."""
+    """Check the requested installation without launching any agents."""
 
     diagnostics: List[Diagnostic] = []
     diagnostics.extend(check_python_and_platform())
-    diagnostics.append(check_codex_cli(env))
+    if not essential:
+        diagnostics.append(check_codex_cli(env))
     diagnostics.extend(check_manifests(repo_root))
-    diagnostics.append(check_profiles(state_root, agents_root))
+    if not essential:
+        diagnostics.append(check_profiles(state_root, agents_root))
     diagnostics.extend(check_config_and_paths(state_root, agents_root))
-    diagnostics.extend(check_roles(state_root, agents_root))
+    if not essential:
+        diagnostics.extend(check_roles(state_root, agents_root))
     diagnostics.append(check_discovery_readiness(repo_root))
     diagnostics.append(check_model_entitlement_unknown())
+    if essential:
+        return command_result("doctor", diagnostics=diagnostics,
+                              data={"scope": "essential", "cli_probed": False, "global_profiles_checked": False})
     return command_result("doctor", diagnostics=diagnostics)
 
 
@@ -1062,13 +1080,23 @@ def _receipt_summary(receipt: Optional[Mapping[str, object]]) -> Optional[Mappin
     }
 
 
-def run_status(state_root: Path, agents_root: Path) -> CommandResult:
+def run_status(state_root: Path, agents_root: Path, *, essential: bool = False) -> CommandResult:
     """Return a shorter read-only summary without creating state or locks."""
 
     config, _config_status = _load_config_readonly(state_root)
     config_diagnostic, path_diagnostic = check_config_and_paths(state_root, agents_root)
     statuses, receipt = _inspect_profiles_readonly(config, state_root, agents_root)
     profile_diagnostic = _installed_profiles_diagnostic(statuses)
+    optional_absent = (
+        essential and set(statuses) == set(PROFILE_NAMES) and set(statuses.values()) == {"missing"}
+        and (receipt is None or all(p["operation"] == "uninstall" for p in receipt["profiles"]))
+    )
+    if optional_absent:
+        profile_diagnostic = Diagnostic(
+            "INSTALLED_PROFILES", Level.PASS,
+            "Optional control profiles are absent. Direct work uses the active session.",
+            {"profiles": dict(statuses)},
+        )
     if config is None:
         effective_roles: Mapping[str, object] = {}
         config_source = "invalid"
@@ -1097,6 +1125,11 @@ def run_status(state_root: Path, agents_root: Path) -> CommandResult:
         },
         "latest_receipt": _receipt_summary(receipt),
     }
+    if essential:
+        data["scope"] = "essential"
+        if optional_absent:
+            data["effective_roles"] = {}
+            data["fallback_policy"] = {}
     return command_result(
         "status",
         data=data,

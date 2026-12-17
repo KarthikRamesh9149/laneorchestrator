@@ -1,0 +1,355 @@
+{
+ "actual_charges_available": false,
+ "archive_sha256": "9dce88109d7b6dd5a705d45389d1bf9b80d84a714683e6563f86b1aa918c813c",
+ "author_lock": "057950a1ab262b8db99fb79df4354ec07c167301a00d8987d41c2e0827708bbf",
+ "candidate": "L",
+ "cohort": "L",
+ "commit": "c50ffd2057a77cebbdf7650ad293d3cd99656acb",
+ "concurrency": 2,
+ "effort": "high",
+ "elapsed_seconds": 325.36645,
+ "estimated_credits_if_complete": {
+  "lane": null,
+  "native": null
+ },
+ "first_per_arm": 4,
+ "independent_grades_rechecked": 16,
+ "inspection": {
+  "lane_faster": 1,
+  "lane_pairs_with_excerpts": 0,
+  "median_difference_seconds": 0.10889,
+  "preflight_seconds": {
+   "lane": {
+    "median": 0.98619,
+    "total": 8.36765
+   },
+   "native": {
+    "median": 0.93277,
+    "total": 7.57551
+   }
+  },
+  "total_difference_seconds": 0.79214,
+  "totals": {
+   "lane": {
+    "distinct_matching_nonblank_lines": 0,
+    "duplicate_view_commands": 0,
+    "file_change_events": 0,
+    "focus_matched_characters": 0,
+    "focus_requests": 0,
+    "focus_responses": 0,
+    "focus_truncations": 0,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "repeated_line_appearances": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 59826,
+    "shell_characters": 59821,
+    "shell_commands": 20,
+    "source_view_commands": 8,
+    "symbol_requests": 0,
+    "symbol_responses": 0,
+    "text_requests": 0,
+    "text_responses": 0,
+    "unique_observed_source_lines": 918,
+    "whole_module_outputs": 8
+   },
+   "native": {
+    "distinct_matching_nonblank_lines": 0,
+    "duplicate_view_commands": 0,
+    "file_change_events": 8,
+    "focus_matched_characters": 0,
+    "focus_requests": 0,
+    "focus_responses": 0,
+    "focus_truncations": 0,
+    "focus_without_matches": 0,
+    "guide_mentions": 0,
+    "repeated_line_appearances": 0,
+    "setup_mentions": 0,
+    "shell_bytes": 51190,
+    "shell_characters": 51185,
+    "shell_commands": 19,
+    "source_view_commands": 8,
+    "symbol_requests": 0,
+    "symbol_responses": 0,
+    "text_requests": 0,
+    "text_responses": 0,
+    "unique_observed_source_lines": 918,
+    "whole_module_outputs": 8
+   }
+  }
+ },
+ "lane_configuration_refusals": 0,
+ "lane_direct": 8,
+ "lane_functional": 8,
+ "lane_guide_rereads": 0,
+ "lane_invocations": 11,
+ "lane_mode": "Essential, Auto, fixed binding",
+ "lane_strict": 7,
+ "lane_typed_triggers": 8,
+ "manifest_sha256": "ea0eceaece4d17edacda91bf7ecd77824231c8971d1655edf94b80d6e9823e1d",
+ "model": "GPT-6.3 Astra",
+ "mutant_failures": 8,
+ "native_functional": 8,
+ "native_invocations": 0,
+ "native_strict": 8,
+ "order_change_percent": {
+  "lane": {
+   "process_seconds": 5.799476748423344,
+   "standard_equivalent": 17.860810808446463,
+   "total_tokens": 7.23422616446736,
+   "turn_seconds": 8.166793797512973,
+   "uncached_plus_output": 20.85213524295337
+  },
+  "native": {
+   "process_seconds": -4.677945047157287,
+   "standard_equivalent": 0.6834467061038723,
+   "total_tokens": -28.934195754498358,
+   "turn_seconds": -4.9777180974457975,
+   "uncached_plus_output": 11.147369795065918
+  }
+ },
+ "paired_sensitivity": {
+  "process_seconds": {
+   "change_percent": 0.7356852512341904,
+   "fewer": 3,
+   "median_pair_percent": 2.543849646866163,
+   "percentile_interval": [
+    -15.31964203809957,
+    17.761649370579217
+   ]
+  },
+  "standard_equivalent": {
+   "change_percent": 9.859086480386361,
+   "fewer": 3,
+   "median_pair_percent": 3.4652288048302076,
+   "percentile_interval": [
+    -6.456907729551876,
+    35.67334876657298
+   ]
+  },
+  "total_tokens": {
+   "change_percent": -11.381769024836323,
+   "fewer": 6,
+   "median_pair_percent": -19.95047868206008,
+   "percentile_interval": [
+    -31.01264058822188,
+    17.033663230711277
+   ]
+  },
+  "turn_seconds": {
+   "change_percent": 1.805215157823139,
+   "fewer": 3,
+   "median_pair_percent": 2.6823728867976255,
+   "percentile_interval": [
+    -15.125986155072887,
+    20.0183349621114
+   ]
+  },
+  "uncached_plus_output": {
+   "change_percent": 16.68813590964249,
+   "fewer": 2,
+   "median_pair_percent": 13.339380088580999,
+   "percentile_interval": [
+    -15.901092095524373,
+    67.60621933981874
+   ]
+  }
+ },
+ "pairs": 8,
+ "positive_harness_passes": 8,
+ "preserved_baseline_passes": 8,
+ "reconciled_usage": 16,
+ "relative_change": {
+  "process_seconds": "0.74% higher",
+  "standard_equivalent": "9.86% higher",
+  "total_tokens": "11.38% lower",
+  "turn_seconds": "1.81% higher",
+  "uncached_plus_output": "16.69% higher"
+ },
+ "scope": "eight maintenance edits in short and large Python modules",
+ "setting": "Restricted macOS task-only environment",
+ "source_lines": [
+  67,
+  73,
+  73,
+  86,
+  197,
+  202,
+  204,
+  209
+ ],
+ "starter_failures": 8,
+ "strata": {
+  "change_percent": {
+   "All eight": {
+    "process_seconds": 0.7356852512341904,
+    "standard_equivalent": 9.859086480386361,
+    "total_tokens": -11.381769024836323,
+    "turn_seconds": 1.805215157823139,
+    "uncached_plus_output": 16.68813590964249
+   },
+   "Lane first": {
+    "process_seconds": 5.799476748423344,
+    "standard_equivalent": 17.860810808446463,
+    "total_tokens": 7.23422616446736,
+    "turn_seconds": 8.166793797512973,
+    "uncached_plus_output": 20.85213524295337
+   },
+   "Large modules": {
+    "process_seconds": 9.808255809634845,
+    "standard_equivalent": 16.266365945805106,
+    "total_tokens": 4.875908163212314,
+    "turn_seconds": 11.315190037827284,
+    "uncached_plus_output": 18.81220475949969
+   },
+   "Native first": {
+    "process_seconds": -4.677945047157287,
+    "standard_equivalent": 0.6834467061038723,
+    "total_tokens": -28.934195754498358,
+    "turn_seconds": -4.9777180974457975,
+    "uncached_plus_output": 11.147369795065918
+   },
+   "Omit Citation labels": {
+    "process_seconds": 0.7575836411087813,
+    "standard_equivalent": 10.419275607256134,
+    "total_tokens": -10.491909616220044,
+    "turn_seconds": 2.017719060532522,
+    "uncached_plus_output": 16.843259798849385
+   },
+   "Omit Contact card interchange": {
+    "process_seconds": 6.253486427920706,
+    "standard_equivalent": 12.206778067835536,
+    "total_tokens": -7.42512063939648,
+    "turn_seconds": 7.276027018315954,
+    "uncached_plus_output": 17.888599429351196
+   },
+   "Omit Discussion mentions": {
+    "process_seconds": 5.234220868039977,
+    "standard_equivalent": 13.766439656014379,
+    "total_tokens": -6.67332729713697,
+    "turn_seconds": 6.778787293810827,
+    "uncached_plus_output": 19.260239472392374
+   },
+   "Omit Field visit frequency": {
+    "process_seconds": 0.20254515812753518,
+    "standard_equivalent": 10.040418906236669,
+    "total_tokens": -10.177140447068748,
+    "turn_seconds": 1.3449109640277872,
+    "uncached_plus_output": 17.008074798130046
+   },
+   "Omit Map colour ramps": {
+    "process_seconds": -0.16021369674914812,
+    "standard_equivalent": 10.118113167741175,
+    "total_tokens": -7.7032364738663155,
+    "turn_seconds": 0.9468863129726577,
+    "uncached_plus_output": 16.367603278822234
+   },
+   "Omit Practice streaks": {
+    "process_seconds": 1.6396655304060583,
+    "standard_equivalent": 10.825199182413549,
+    "total_tokens": -10.364308153648436,
+    "turn_seconds": 2.7988583726369014,
+    "uncached_plus_output": 17.13351431391905
+   },
+   "Omit Review queue selection": {
+    "process_seconds": -4.697787935964947,
+    "standard_equivalent": 13.64615036030774,
+    "total_tokens": -14.809511633853235,
+    "turn_seconds": -4.042194591001671,
+    "uncached_plus_output": 34.11297770899378
+   },
+   "Omit Trip reimbursements": {
+    "process_seconds": -3.1241386797864323,
+    "standard_equivalent": -2.110454578193395,
+    "total_tokens": -23.130815775517092,
+    "turn_seconds": -2.463894149153019,
+    "uncached_plus_output": -2.723743753619148
+   },
+   "Short modules": {
+    "process_seconds": -9.095987001973056,
+    "standard_equivalent": 1.2287715026787527,
+    "total_tokens": -28.330202316050478,
+    "turn_seconds": -8.582885731810954,
+    "uncached_plus_output": 13.096553802873505
+   }
+  },
+  "leave_one_max": {
+   "process_seconds": 6.253486427920706,
+   "standard_equivalent": 13.766439656014379,
+   "total_tokens": -6.67332729713697,
+   "turn_seconds": 7.276027018315954,
+   "uncached_plus_output": 34.11297770899378
+  },
+  "leave_one_min": {
+   "process_seconds": -4.697787935964947,
+   "standard_equivalent": -2.110454578193395,
+   "total_tokens": -23.130815775517092,
+   "turn_seconds": -4.042194591001671,
+   "uncached_plus_output": -2.723743753619148
+  }
+ },
+ "tasks_sha256": "b18eeac5e8b851960219a86da354b0d5b534c2de803e08b21d12e20ab824ee08",
+ "thread_credit_estimates": {
+  "lane": 0,
+  "native": 0
+ },
+ "thread_estimates": 0,
+ "totals": {
+  "lane": {
+   "cached_input_tokens": 271826,
+   "commands": 20,
+   "diff_commands": 9,
+   "direct_responses": 8,
+   "errors": 0,
+   "focus_commands": 0,
+   "functional": 8,
+   "grade_seconds": 3.2246,
+   "guide_reads": 0,
+   "input_tokens": 323967,
+   "nonzero": 1,
+   "output_tokens": 10363,
+   "patch_events": 0,
+   "preflight_seconds": 8.36765,
+   "process_seconds": 299.87302,
+   "python_checks": 9,
+   "reasoning_tokens": 233,
+   "route_attempts": 11,
+   "shell_output_characters": 59821,
+   "standard_equivalent": 23.50946,
+   "strict": 7,
+   "tokens_per_functional_pass": 41791.25,
+   "tokens_per_strict_pass": 47761.42857142857,
+   "total_tokens": 334330,
+   "turn_seconds": 280.9083,
+   "warnings": 8
+  },
+  "native": {
+   "cached_input_tokens": 323705,
+   "commands": 19,
+   "diff_commands": 8,
+   "direct_responses": 0,
+   "errors": 0,
+   "focus_commands": 0,
+   "functional": 8,
+   "grade_seconds": 3.6613,
+   "guide_reads": 0,
+   "input_tokens": 367958,
+   "nonzero": 0,
+   "output_tokens": 9312,
+   "patch_events": 8,
+   "preflight_seconds": 7.57551,
+   "process_seconds": 297.68301,
+   "python_checks": 8,
+   "reasoning_tokens": 298,
+   "route_attempts": 0,
+   "shell_output_characters": 51185,
+   "standard_equivalent": 21.39965,
+   "strict": 8,
+   "tokens_per_functional_pass": 47158.75,
+   "tokens_per_strict_pass": 47158.75,
+   "total_tokens": 377270,
+   "turn_seconds": 275.92722,
+   "warnings": 8
+  }
+ }
+}

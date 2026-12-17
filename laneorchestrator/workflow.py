@@ -9,16 +9,18 @@ import time
 import unicodedata
 
 from .assignments import (EXECUTOR, READS, REVIEWS, REVIEWER, SMALL, SMALL_EXECUTOR,
-                          START, recommendation, role_intents)
-from .catalogue import MODES, validate_host_models
+                          START, host_role_intents, recommendation, role_intents, specialist_advice)
+from .catalogue import MODES, bind_capabilities
 from .models import is_valid_model_id, is_valid_reasoning_effort
-from .routing import (RouteFacts, contains_term, has_editorial_target, normalize,
-                      validate_route_facts, workflow_risk_signals)
+from .operating import request_session
+from .routing import (RouteFacts, validate_route_facts, workflow_editorial_target,
+                      workflow_risk_signals, workflow_scope_uncertain)
 
 SESSION_FLAGS = ("writable", "independent", "isolated_writes", "fresh_review", "require_isolation",
                  "read_only_enforced", "adapt_model", "adapt_effort", "long_running", "parallel_mode")
 SESSION_KEYS = {"task", "session_id", "provider", "client", "active", "profiles", "launches",
-                "depth", "reviewer", "review_override", "image_models", "review_work", *SESSION_FLAGS}
+                "depth", "reviewer", "review_override", "image_models", "review_work",
+                "operating_mode", "role_intents", *SESSION_FLAGS}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 _VISUAL = {"small_ui", "visual_check", "inspect_ui", "visual"}
 
@@ -60,6 +62,7 @@ def _session(session):
     images = session.get("image_models", [])
     if not isinstance(images, list) or len(images) > 128 or not all(map(is_valid_model_id, images)):
         raise ValueError("invalid image capabilities")
+    return host_role_intents(session)
 
 
 def _text(value, limit=500):
@@ -68,9 +71,9 @@ def _text(value, limit=500):
         raise ValueError("expected a bounded plain-text reason or check")
 
 
-def _packet(packet):
+def _packet(packet, extra):
     fields = {"id", "work", "reason", "checks"}
-    optional = {"paths", "agent", "override", "funded_hypothesis"}
+    optional = {"paths", "agent", "specialist", "override", "funded_hypothesis"}
     if not isinstance(packet, dict) or fields - packet.keys() or set(packet) - fields - optional:
         raise ValueError("invalid assignment shape")
     _identifier(packet["id"])
@@ -95,8 +98,12 @@ def _packet(packet):
             raise ValueError("ownership requires exact repository-relative paths")
     if work in SMALL and len(paths) != 1:
         raise ValueError("small edits require one owned file")
-    if "agent" in packet and packet["agent"] not in role_intents():
-        raise ValueError("unknown bundled role")
+    if "agent" in packet and packet["agent"] not in role_intents() and packet["agent"] not in extra:
+        raise ValueError("unknown bundled role or missing host evidence for a custom role")
+    if "specialist" in packet:
+        if packet.get("agent") not in extra:
+            raise ValueError("specialist advice requires an explicit neutral host role")
+        return specialist_advice(packet["specialist"], write=bool(paths))
 
 
 def _disjoint(packets):
@@ -110,10 +117,10 @@ def _disjoint(packets):
     return True
 
 
-def _mode(session, models, config):
+def _native_advice(session, models, config):
     if not session.get("adapt_effort") or config.preset in ("manual", "selected"):
         return None
-    active = session.get("active", {})
+    active = session.get("active") or {}
     if active.get("effort") in MODES or session.get("depth"):
         return None
     model = active.get("model")
@@ -137,12 +144,14 @@ def _propose(work, agent, session, models, config, write, override):
     return result
 
 
-def _review(session, models, config, critical):
+def _review(session, models, config, critical, recovery):
     if not session.get("fresh_review"):
         raise ValueError("fresh review unavailable")
-    work = session.get("review_work", "critical_review" if critical else "review")
+    default = "recovery_review" if recovery else "critical_review" if critical else "review"
+    work = session.get("review_work", default)
     if not isinstance(work, str) or work not in REVIEWS or (
-            critical and work not in ("critical_review", "recovery_review")):
+            critical and work not in ("critical_review", "recovery_review")) or (
+            recovery and work != "recovery_review"):
         raise ValueError("invalid review depth for this risk")
     row = _propose(work, session.get("reviewer", REVIEWER), session, models, config,
                    False, session.get("review_override"))
@@ -150,7 +159,7 @@ def _review(session, models, config, critical):
                 checks=["original criteria", "verified final diff", "unresolved blockers"])
 
 
-def _worker(packet, session, models, config, critical):
+def _worker(packet, session, models, config, critical, advice):
     work = packet["work"]
     write = bool(packet.get("paths"))
     if critical and write and work not in ("architecture", "recovery", "deep", "integration"):
@@ -159,44 +168,53 @@ def _worker(packet, session, models, config, critical):
     if agent == SMALL_EXECUTOR and work not in SMALL:
         raise ValueError("small task executor requires bounded low-risk work")
     row = _propose(work, agent, session, models, config, write, packet.get("override"))
+    if advice is not None:
+        row["specialist"] = advice
     return dict(row, id=packet["id"], stage="worker", paths=packet.get("paths", []),
                 checks=packet["checks"], benefit=packet["reason"])
 
 
-def plan(facts, session, models, packets, config, *, now=None):
+def plan(facts, session, models, packets, config, *, now=None, mode=None, user_preference=None):
     """Compile a short-lived private decision from trusted coordinator evidence."""
     validate_route_facts(facts)
-    _session(session)
-    models = validate_host_models(models) if models else {}
+    extra = _session(session)
+    session = request_session(session, mode, user_preference)
+    mode = session["operating_mode"]
+    session, models, capabilities = bind_capabilities(session, models)
     if not isinstance(packets, list) or len(packets) > 2:
         raise ValueError("propose at most two assignments per wave")
-    for packet in packets:
-        _packet(packet)
+    advice_by_packet = [_packet(packet, extra) for packet in packets]
     if len(set(p["id"] for p in packets)) != len(packets):
         raise ValueError("duplicate assignment id")
-    signals = workflow_risk_signals(facts.objective)
-    normalized = normalize(unicodedata.normalize("NFKC", facts.objective))
-    signals.extend(t for t in ("access rules", "access rule", "privacy controls", "privacy settings",
-                               "account balance", "account balances", "personal information")
-                   if contains_term(normalized, t))
-    investigate = facts.read_only or facts.risk == "unknown" or not facts.known_area or not facts.acceptance_criteria
-    editorial = (not investigate and facts.change_scope == "editorial" and facts.risk == "low"
-                 and has_editorial_target(facts.objective))
-    critical = (facts.risk == "high" or (bool(signals) and not editorial)
-                or any(p["work"] == "recovery" for p in packets))
+    uncertain = workflow_scope_uncertain(facts.objective)
+    investigate = (facts.read_only or facts.risk == "unknown" or not facts.known_area
+                   or not facts.acceptance_criteria or uncertain)
+    bounded = (not investigate and not packets and facts.files == 1
+               and not facts.require_review and facts.risk in ("normal", "low"))
+    signals = workflow_risk_signals(facts.objective, bounded=bounded)
+    recovery = any(p["work"] == "recovery" for p in packets)
+    editorial = (not investigate and not recovery and facts.change_scope == "editorial"
+                 and facts.risk == "low" and workflow_editorial_target(facts.objective))
+    critical = facts.risk == "high" or (bool(signals) and not editorial) or recovery
     review = critical or facts.require_review
     checks = (["evidence", "no edits"] if investigate else ["diff"] if editorial else
               ["scope", "representative case", "failure case"])
+    if bounded and not signals and "audit" in facts.objective.casefold().split():
+        checks.append("unchanged audit history")
     if (len(packets) > 1 or facts.files > 1) and not investigate and not editorial:
         checks.append("integration")
     if critical and not investigate:
         checks.extend(["invariants", "recovery"])
+    if mode == "quality" and not investigate and not editorial:
+        checks.append("regression coverage")
     capacity = min(8, session.get("launches", 0))
     active = session.get("active") or {}
     if (session.get("depth") or active.get("effort") in MODES or not models
             or not all(session.get(k) for k in ("task", "session_id", "active"))):
         capacity = 0
     notes, workers, owners = [], [], []
+    if uncertain:
+        notes.append("Clarify the target or conflicting scope before editing")
     reviewer = None
     path = "investigate" if investigate else "direct"
     if not investigate and session.get("writable") is not True:
@@ -207,7 +225,7 @@ def plan(facts, session, models, packets, config, *, now=None):
         try:
             if not capacity:
                 raise ValueError("independent review capacity unavailable")
-            reviewer = _review(session, models, config, critical)
+            reviewer = _review(session, models, config, critical, recovery)
             capacity -= 1
         except ValueError as error:
             path = "blocked"
@@ -215,40 +233,57 @@ def plan(facts, session, models, packets, config, *, now=None):
     if (investigate and len(packets) == 1 and packets[0]["work"] in READS
             and not packets[0].get("paths") and capacity):
         try:
-            workers.append(_worker(packets[0], session, models, config, critical))
+            workers.append(_worker(packets[0], session, models, config, critical, advice_by_packet[0]))
             path = "delegate"
         except ValueError as error:
             if packets[0].get("override") is not None:
                 raise
             notes.append(str(error))
+    if path == "investigate" and any(p.get("override") is not None for p in packets):
+        raise ValueError("explicit assignment unavailable for this read-only investigation")
     if path == "direct" and len(packets) > 1 and (
             not session.get("independent") or not _disjoint(packets)
             or any(p.get("paths") for p in packets) and not session.get("isolated_writes")):
         notes.append("Sequence shared or unisolated work with the owner")
         capacity = 0
     if path == "direct":
-        for packet in packets:
+        # Preserve input and advice together. Optional work cannot consume
+        # capacity needed for a user's explicit assignment later in the list.
+        pairs = zip(packets, advice_by_packet)
+        for packet, guidance in sorted(pairs, key=lambda pair: pair[0].get("override") is None):
+            optional = packet.get("override") is None
             try:
+                if editorial and facts.files == 1 and optional:
+                    raise ValueError("Keep the single wording change with the owner")
+                if mode == "economy" and optional and workers:
+                    raise ValueError("Economy keeps a second optional assignment with the owner")
                 if not capacity:
                     raise ValueError("No spare launch or confirmed dispatch capabilities")
-                workers.append(_worker(packet, session, models, config, critical))
+                workers.append(_worker(packet, session, models, config, critical, guidance))
                 capacity -= 1
             except ValueError as error:
                 if packet.get("override") is not None:
                     raise ValueError("explicit assignment unavailable: " + str(error)) from error
-                notes.append(str(error))
+                if str(error) not in notes:
+                    notes.append(str(error))
                 owners.append(packet["id"])
         path = ("parallel" if len(workers) == 2 else "delegate" if workers else "direct")
+    if workers and not investigate and not any(w["write"] for w in workers) and not owners:
+        # Read-only advice cannot deliver an implementation. Keep a distinct
+        # owner obligation even when all proposed assignments were delegated.
+        owners.append("owner")
+        notes.append("Preflight the owner for implementation after read-only advice")
     if workers:
         notes.extend(w["benefit"] for w in workers)
     if not notes and not workers:
         notes.append("Inspect scope without edits" if investigate else "Current owner has sufficient context")
-    mode = _mode(session, models, config) if not workers and path == "direct" else None
+    advice = _native_advice(session, models, config) if not workers and not reviewer and path == "direct" else None
     stamped = int(time.time()) if now is None else now
-    fingerprint = digest([session, models, config.preset, {k: asdict(v) for k, v in config.roles.items()}])
+    fingerprint = digest([session, models, capabilities, config.preset, {k: asdict(v) for k, v in config.roles.items()}])
     card = dict(schema_version=3, created_at=stamped, expires_at=stamped + 300,
                 facts=asdict(facts), packets=packets, task=session.get("task"),
-                host_fingerprint=fingerprint, risk_signals=signals,
+                host_fingerprint=fingerprint, risk_signals=signals, operating_mode=mode,
+                capabilities=capabilities,
                 locks={k: not session.get("adapt_" + k) or config.preset == "selected"
                        for k in ("model", "effort")},
                 execution=dict(path=path, active=active, status="not_dispatched",
@@ -257,19 +292,22 @@ def plan(facts, session, models, packets, config, *, now=None):
                 owner_assignments=owners, assignments=workers + ([reviewer] if reviewer else []),
                 verification=dict(checks=checks, independent_review_required=review and not investigate,
                                   future_review=review and investigate),
-                mode_advice=mode)
+                mode_advice=advice)
     return dict(card, card_id=digest(card))
 
 
-def owner_summary(facts, config):
+def owner_summary(facts, config, *, mode=None, user_preference=None):
     """Project a v3 decision without supplying any dispatch or write authority."""
-    card = plan(facts, {}, {}, [], config)
+    card = plan(facts, {}, {}, [], config, mode=mode, user_preference=user_preference)
     execution = card["execution"]
-    return dict(schema_version=card["schema_version"], path=execution["path"],
-                reasons=execution["reasons"], **card["verification"])
+    summary = dict(schema_version=card["schema_version"], path=execution["path"],
+                   reasons=execution["reasons"], **card["verification"])
+    if mode is not None or user_preference is not None:
+        summary["operating_mode"] = card["operating_mode"]
+    return summary
 
 
-def revalidate(card, session, models, config, *, now=None):
+def revalidate(card, session, models, config, *, now=None, user_preference=None):
     """Rebuild against current capabilities. Digests detect drift, not provenance."""
     now = int(time.time()) if now is None else now
     if (not isinstance(card, dict) or card.get("schema_version") != 3 or
@@ -278,7 +316,8 @@ def revalidate(card, session, models, config, *, now=None):
     if not isinstance(card.get("facts"), dict) or set(card["facts"]) != set(RouteFacts.__dataclass_fields__):
         raise ValueError("invalid original facts")
     expected = plan(RouteFacts(**card["facts"]), session, models, card.get("packets"),
-                    config, now=card["created_at"])
+                    config, now=card["created_at"], mode=card.get("operating_mode"),
+                    user_preference=user_preference)
     if digest(expected) != digest(card):
         raise ValueError("card, settings or host changed, reassess before dispatch")
     return expected

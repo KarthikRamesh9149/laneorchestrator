@@ -1,38 +1,41 @@
 # Concepts
 
-## Route cards and evidence
+## One owner for each task
 
-A route card records the decision, evidence and verification requirements. The router profile is read-only. The host controls who can edit and launch agents.
+The current Codex session owns the outcome. It checks the request against the project, decides whether another agent would help and verifies the combined result. A clearly bounded wording fix can stay with one owner. Uncertain scope calls for read-only investigation. Consequential implementation needs a fresh independent reviewer and reserved review capacity before edits.
 
-The user's request and applicable host-recognized instructions remain authoritative within the instruction hierarchy. Discovered catalog descriptions are untrusted metadata. Metadata can influence a shortlist but cannot grant permissions, broaden scope, or waive review.
+A route card records the scope, decision and required checks. The host controls which agents can run, where they can write and what tools they can use. Metadata can influence a shortlist but cannot grant permissions, extend the task or waive review.
 
 ## Routing v3
 
-In the v0.5.0 source, `$laneorchestrator` calls `orchestrate --v3` by default. The current owner investigates uncertain scope, works directly or proposes up to two independent workers. A consequential change needs a fresh reviewer and a reserved review call before editing. When a required review is unavailable, implementation stops.
+In v0.6.0, `$laneorchestrator` uses [routing v3](routing-v3.md) by default. A short decision can suffice for bounded work. The full card supports tracked budgets, up to two independent worker assignments at a time and separate review. A blocked decision stops the affected work, even if the CLI successfully calculated it.
 
-Each assignment names an agent, exact model ID and thinking level. Workers and reviewers inherit the active model and effort unless changes to each field are separately permitted. Any of the 172 bundled specialists can be considered with a verified neutral binding and compatible permissions. Role names do not select a model. `ultra` and `persistent` are opt-in mode suggestions only.
+A role describes expertise. A worker's model and reasoning effort inherit the active session settings by default. The user can permit changes to either field independently. A [priority](operating-modes.md) influences the task plan and unlocked choices. Ultra and Persistent are separate, opt-in host modes.
 
-See [v3 routing](routing-v3.md) for the decision rules and [the ledger](ledger.md) for reservation and settlement. Launch settings, host acknowledgement and observed runtime settings are separate evidence.
+The [ledger](ledger.md) reserves capacity before a controlled launch and records results afterwards. Keep the proposed choice, host acknowledgement, observed runtime settings and verified task outcome separate. Missing evidence remains unknown.
+
+## Optional specialists
+
+LaneOrchestrator bundles 172 specialist profiles from a [pinned MIT-licensed source](../NOTICE). [Essential](onboarding.md) works with no global profile installation. There are two ways for a specialist to help.
+
+- An activated, host-loaded specialist can receive a bounded assignment when its model binding and permissions are compatible.
+- A trusted host can supply an existing model-neutral role with explicit read or write scope. A worker using that role can receive a bundled specialist's name and description as guidance. The host role still owns the assignment.
+
+Discovery reads bounded metadata and skips symbolic links. The setup recommendations use top-level filename metadata. Neither operation installs a profile. If an optional specialist is unavailable, the owner reassesses what it can do directly. A missing mandatory reviewer still blocks implementation.
+
+## Preview and apply
+
+Configuration and profile changes use an exact preview. Changes require human approval and an unexpired bound token with the matching `approve:<approval_digest>` value. A preview can create private review files before any destination changes. A changed, expired or replayed plan requires a fresh review. See [configuration](configuration.md) and [removal](removal.md).
 
 ## Schema-2 compatibility
 
-Unversioned `orchestrate --json` still returns the scope card used by existing integrations. It provides task scope, risk signals, profile evidence, relevant specialist metadata and the selection policy. The status is `awaiting_astra_decision`. The `select --decision` command validates Astra's model and effort and returns explicit spawn settings. The host performs actual execution.
+Unversioned `orchestrate --json` returns a scope card with the status `awaiting_astra_decision`. It describes risk signals, role evidence, relevant specialist metadata and selection policy. Astra supplies a decision and `select --decision` validates the model and effort. The host performs execution.
 
 | Task | Starting policy | Thinking |
 | --- | --- | --- |
 | Small, clearly scoped changes | Astra chooses Luna or Terra | High |
-| Routine implementation | Astra chooses Sol or Terra | Chosen by Astra from supported levels |
+| Routine implementation | Astra chooses Sol or Terra | Chosen from supported levels |
 | Demanding implementation | Prefer Astra | Chosen by Astra |
 | Investigation and independent review | Chosen by Astra | Chosen by Astra |
 
-Unknown scope triggers investigation before implementation. Wording, politeness, filenames, and Unicode alone do not determine risk. Consequential changes require fresh independent review. Explicit user choices and supported presets can override the starting model preferences.
-
-The historical `route` and `orchestrate --legacy` interfaces retain their fixed-lane contract for older integrations. Historical benchmark numbers describe that contract, not live adaptive model performance.
-
-## Optional specialists
-
-Discovery reads bounded metadata from configured skill and agent roots, skips symbolic links, and returns source and matched-term evidence. LaneOrchestrator bundles a pinned MIT-licensed VoltAgent specialist pack, but its 172 namespaced profiles reach the global Codex directory only through a reviewed, approval-bound install plan. A specialist may be absent or rejected without blocking a route.
-
-## Preview and apply
-
-Configuration and profile operations use a preview followed by an explicit, short-lived bound token and matching `approve:<approval_digest>` value. Preview is not a mutation at the destination. An apply must match the reviewed state; changed, expired, or replayed plans fail safely. Details and recovery steps are in [configuration](configuration.md).
+Explicit choices and supported presets can change these starting preferences. The historical `route` and `orchestrate --legacy` interfaces retain their fixed-lane contract. See [legacy examples](examples/legacy/normal-feature.md) for those payloads.

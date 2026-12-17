@@ -1,0 +1,7 @@
+task,first,source_lines,native_preflight_seconds,native_focus_requests,native_focus_responses,native_distinct_matching_nonblank_lines,native_focus_truncations,native_focus_without_matches,native_whole_module_outputs,native_guide_mentions,native_setup_mentions,native_shell_characters,native_focus_command_ms,lane_preflight_seconds,lane_focus_requests,lane_focus_responses,lane_distinct_matching_nonblank_lines,lane_focus_truncations,lane_focus_without_matches,lane_whole_module_outputs,lane_guide_mentions,lane_setup_mentions,lane_shell_characters,lane_focus_command_ms
+Reading room catalogue,native,252,0.85461,0,0,0,0,0,1,0,0,11067,,1.11907,1,1,117,0,0,0,0,0,11422,20
+Subtitle timeline editing,lane,222,1.33727,0,0,0,0,0,1,0,0,9317,,0.95412,1,1,128,1,0,0,0,0,10189,43
+Project notebook summaries,lane,219,0.77339,0,0,0,0,0,1,0,0,10052,,0.94308,1,1,18,0,0,1,0,0,10929,33
+Layout layer hierarchy,native,214,0.94104,0,0,0,0,0,1,0,0,9105,,1.03528,1,1,133,1,0,0,0,0,10138,26
+Survey grid location,native,210,1.34849,0,0,0,0,0,1,0,0,14192,,2.37619,1,1,140,1,0,0,0,0,10854,30
+Workshop waiting lists,lane,191,0.94704,0,0,0,0,0,1,0,0,9639,,1.33314,1,1,90,0,0,0,0,0,10194,20

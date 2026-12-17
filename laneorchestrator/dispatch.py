@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .adaptive import spawn_settings
-from .ledger import COSTS, operate
+from .ledger import COSTS, operate, revoke_owner_preflight
 from .workflow import digest, revalidate
 
 _DIFF = re.compile(r"[0-9a-f]{64}")
@@ -13,16 +13,19 @@ _DIFF = re.compile(r"[0-9a-f]{64}")
 def _worker_brief(row, verification):
     """Project one reserved worker's scope. Keep routing and review with the owner."""
     guidance = (
-        "Already routed. No delegation. Aim for two tool calls. "
-        "Read scoped context together. Then apply the edit, check the diff and run concise tests "
-        "in one call, in sequence. Expand for gaps or required checks. Return blockers on changed risk or scope."
+        "No rerouting or delegation. Reuse context. Batch reads. Group edits and checks in sequence if safe. "
+        "Preserve existing contracts. Check boundary values and failures. Return blockers on changed risk, "
+        "scope or missing required checks. Include requested completion fields and evidence in the final reply."
         if row["write"] else
         "Already routed. Read only. Do not reroute or delegate. Batch scoped reads. "
         "Report evidence and gaps. Return blockers on new risks or scope changes."
     )
-    return dict(paths=list(row["paths"]), checks=list(row["checks"]), write=row["write"],
-                independent_review_required=verification["independent_review_required"],
-                future_review=verification["future_review"], guidance=guidance)
+    brief = dict(paths=list(row["paths"]), checks=list(row["checks"]), write=row["write"],
+                 independent_review_required=verification["independent_review_required"],
+                 future_review=verification["future_review"], guidance=guidance)
+    if "specialist" in row:
+        brief["specialist"] = dict(row["specialist"])
+    return brief
 
 
 def checked_card(payload, task):
@@ -51,23 +54,45 @@ def _owner_scope(card):
                    card["execution"]["active"], card["verification"], card["assignments"]])
 
 
-def admit(root, task, card, assignment, request, session, models, config):
+def _requires_owner(card, workers):
+    """Use the same owner obligation for launch admission and final acceptance."""
+    return (card["execution"].get("path") == "direct" or bool(card.get("owner_assignments"))
+            or (not card["execution"]["investigation_only"] and not any(a.get("write") is True for a in workers))
+            or card["verification"]["independent_review_required"])
+
+
+def admit(root, task, card, assignment, request, session, models, config, *, user_preference=None):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
-    card = revalidate(checked_card(card, task), session, models, config)
-    if not isinstance(request, dict) or set(request) & {
-        "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required", "assignment_digest", "launch_limit"
-    }:
-        raise ValueError("reservation cannot override a routing decision")
-    if card["execution"]["path"] in ("blocked", "investigate"):
-        raise ValueError("this route does not permit implementation or dispatch")
-    needs_review = card["verification"]["independent_review_required"]
-    request = dict(request, launch_limit=session.get("launches", 0))
-    if assignment == "owner":
-        if session.get("writable") is not True or card["execution"]["investigation_only"]:
-            raise ValueError("owner edits require confirmed write authority")
-        result = operate(root, task, "init", dict(request, review_required=needs_review),
-                         owner_scope=_owner_scope(card))
-        return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
+    # A malformed or foreign card has no authority to change another task.
+    card = checked_card(card, task)
+    try:
+        card = revalidate(card, session, models, config, user_preference=user_preference)
+        if not isinstance(request, dict) or set(request) & {
+            "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint",
+            "review_required", "assignment_digest", "launch_limit"
+        }:
+            raise ValueError("reservation cannot override a routing decision")
+        if card["execution"]["path"] in ("blocked", "investigate"):
+            raise ValueError("this route does not permit implementation or dispatch")
+        needs_review = card["verification"]["independent_review_required"]
+        # Only the rebuilt plan can vouch for disjoint work. Keep these
+        # digests separate from the caller's reservation fields.
+        scope = _owner_scope(card)
+        workers = [a for a in card["assignments"] if a["stage"] == "worker"]
+        route = dict(scope=scope, parallel=card["execution"]["path"] == "parallel",
+                     requires_owner=_requires_owner(card, workers),
+                     workers=[_assignment_digest(card, a) for a in workers])
+        request = dict(request, launch_limit=session.get("launches", 0))
+        if assignment == "owner":
+            if session.get("writable") is not True or card["execution"]["investigation_only"]:
+                raise ValueError("owner edits require confirmed write authority")
+            result = operate(root, task, "init", dict(request, review_required=needs_review),
+                             owner_scope=scope, _route=route)
+            return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
+    except ValueError:
+        if assignment == "owner":
+            revoke_owner_preflight(root, task)
+        raise
     row = next((a for a in card["assignments"] if a["id"] == assignment), None)
     if row is None:
         raise ValueError("assignment is not delegated on this route")
@@ -81,7 +106,7 @@ def admit(root, task, card, assignment, request, session, models, config):
                    assignment_digest=_assignment_digest(card, row),
                    review_required=needs_review)
     result = operate(root, task, "reserve", payload,
-                     owner_scope=_owner_scope(card) if needs_review else None)
+                     owner_scope=scope if needs_review else None, _route=route)
     if not result["allowed"]:
         return dict(result, status="blocked", runtime_observed=False)
     selected = dict(model=settings["model"], reasoning_effort=settings["effort"], reason=row["reason"])
@@ -118,7 +143,11 @@ def outcome(root, task, payload, proof):
     if type(needed) is not bool or type(investigate) is not bool:
         raise ValueError("missing scope or review obligations, refresh the route card")
     needed = needed or any(r.get("review_required") for r in launches) or "review" in report["remaining_holds"]
-    latest = {row["assignment"]: row for row in launches}
+    # The ledger groups retries of a held check even when its label changes.
+    attempts = report["accounting"]["attempts"]
+    latest = {row["assignment"]: row for row in launches if attempts[row["launch_id"]]["latest"]}
+    workers = [a for a in assignments if a["stage"] == "worker"]
+
     def matches(assignment):
         record = latest.get(assignment["id"])
         return (record is not None and not record.get("invalidated")
@@ -129,7 +158,11 @@ def outcome(root, task, payload, proof):
     if needed:
         verdict = "missing"
         row = latest.get("review")
+        # A later worker restores the review hold. Do not report an earlier
+        # pass against pending, failed or changed implementation work.
         if (review and row and row["stage"] == "review" and row["status"] == "completed"
+                and "review" not in report["remaining_holds"]
+                and all(matches(a) and latest[a["id"]]["status"] == "completed" for a in workers)
                 and row.get("verification_complete") and any(a["stage"] == "review" and matches(a) for a in assignments)
                 and review["launch_id"] == row["launch_id"] and review["independent"] is True
                 and row.get("diff_id") == proof["diff_id"] == review["diff_id"]):
@@ -139,9 +172,7 @@ def outcome(root, task, payload, proof):
     capped = {k: report["limits"]["max_" + k] for k in COSTS if report["limits"]["max_" + k] is not None}
     capped_gap = any(report["unknown"][k] for k in capped)
     over_budget = [k for k, limit in capped.items() if report["observed"][k] > limit]
-    owner_required = (card["execution"].get("path") == "direct" or card.get("owner_assignments")
-                      or card["verification"]["independent_review_required"])
-    owner_missing = bool(owner_required and report["owner_scope"] != _owner_scope(card))
+    owner_missing = _requires_owner(card, workers) and report["owner_scope"] != _owner_scope(card)
     if (not report["policy_admitted"] or owner_missing or report["active"] or capped_gap or over_budget
             or any(r["mismatch"] for r in launches)
             or card["execution"].get("path") == "blocked"):
@@ -151,7 +182,7 @@ def outcome(root, task, payload, proof):
     elif any(r["status"] != "completed" for r in latest.values() if r["stage"] != "review"):
         state = "failed"
     elif (report["remaining_holds"].get("verification", {}).get("calls") or
-          any(a["stage"] == "worker" and not matches(a) for a in assignments)):
+          any(not matches(a) for a in workers)):
         state = "unfinished"
     elif needed and (verdict != "pass" or "review" in report["remaining_holds"]):
         state = "awaiting_review"

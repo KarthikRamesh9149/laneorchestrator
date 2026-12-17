@@ -100,6 +100,7 @@ class AdaptiveIntegrationTests(unittest.TestCase):
     def test_exact_legacy_specialists_upgrade_and_uninstall(self):
         for name, content in legacy_pack().items():
             (self.agents / name).write_bytes(content)
+            (self.agents / name).chmod(0o600)
         preview, result = self.apply("update")
         self.assertEqual(result.data["change_count"], 172)
         self.assertEqual(len(preview.data["changes"]), 172)
@@ -112,6 +113,7 @@ class AdaptiveIntegrationTests(unittest.TestCase):
         names = list(current)
         for i, name in enumerate(names[:100]):
             (self.agents / name).write_bytes(current[name] if i % 2 else old[name])
+            (self.agents / name).chmod(0o600)
         foreign = self.agents / "user-agent.toml"
         foreign.write_text("User owned")
         self.apply("update")
@@ -127,6 +129,7 @@ class AdaptiveIntegrationTests(unittest.TestCase):
         old = legacy_pack()
         for name, content in old.items():
             (self.agents / name).write_bytes(content)
+            (self.agents / name).chmod(0o600)
         token, preview = preview_install(self.agents, self.state, now=100, action="update")
         original = pack.os.replace
         count = [0]

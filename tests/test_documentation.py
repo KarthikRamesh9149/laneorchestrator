@@ -32,6 +32,7 @@ UNSAFE_SVG = re.compile(
 
 REQUIRED = (
     "README.md",
+    "PRIVACY.md", "TERMS.md", "docs/onboarding.md", "docs/removal.md", "docs/operating-modes.md",
     "docs/README.md",
     "docs/upgrading.md",
     "docs/examples/parallel-specialists.md",
@@ -54,6 +55,7 @@ REQUIRED = (
     "docs/assets/laneorchestrator-demo.gif",
     "docs/assets/laneorchestrator-product-demo.gif",
     "docs/assets/laneorchestrator-product-demo.mp4",
+    "docs/assets/laneorchestrator-product-demo.png",
     "docs/assets/architecture.mmd",
     "docs/assets/social-preview.svg",
     "docs/transcripts/quickstart.txt",
@@ -78,7 +80,8 @@ DOCUMENTED_LOCAL_COMMANDS = (
     'python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known-area --acceptance-criteria --files 1 --risk-assessment low --json',
     "python3 -m laneorchestrator version --json",
     "python3 -m laneorchestrator doctor --json",
-    "python3 -m laneorchestrator status --json",
+    "python3 -m laneorchestrator doctor --essential --json",
+    "python3 -m laneorchestrator status --essential --json",
     "python3 -m laneorchestrator setup",
     "python3 -m laneorchestrator setup --json",
     'python3 -m laneorchestrator route --json --objective "Fix a README typo" --known-area --acceptance-criteria --files 1 --risk-assessment low',
@@ -99,12 +102,14 @@ def public_text_files() -> Iterable[Path]:
     yield ROOT / "README.md"
     yield from sorted(path for path in (ROOT / "docs").rglob("*.md") if "superpowers" not in path.parts)
     yield from sorted(
-        path for path in (ROOT / "docs" / "assets").glob("*") if path.suffix not in {".gif", ".mp4"}
+        path for path in (ROOT / "docs" / "assets").glob("*") if path.suffix not in {".gif", ".mp4", ".png"}
     )
     yield from sorted((ROOT / "docs" / "transcripts").glob("*"))
     yield ROOT / "CHANGELOG.md"
     yield ROOT / "CONTRIBUTING.md"
     yield ROOT / "RELEASING.md"
+    yield ROOT / "PRIVACY.md"
+    yield ROOT / "TERMS.md"
     yield ROOT / "SECURITY.md"
     yield ROOT / "SUPPORT.md"
     yield from sorted((ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml"))
@@ -215,6 +220,14 @@ class DocumentationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary).resolve()
             environment = dict(os.environ, CODEX_HOME=str(home), PATH="")
+            # The quickstart is for a fresh plugin, before optional profiles.
+            for name in ("doctor", "status"):
+                command = "python3 -m laneorchestrator " + name + " --essential --json"
+                self.assertIn(command, documented_local_commands())
+                first = subprocess.run([sys.executable, *shlex.split(command)[1:]], cwd=ROOT,
+                                       env=environment, text=True, capture_output=True, check=False)
+                self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertFalse(list(home.iterdir()))
             preview = subprocess.run(
                 [sys.executable, "-m", "laneorchestrator", "profiles", "install", "preview", "--json"],
                 cwd=ROOT, env=environment, text=True, capture_output=True, check=False

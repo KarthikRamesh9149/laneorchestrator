@@ -1,0 +1,12 @@
+sample,pairs,native_passes,lane_passes,native_strict,lane_strict,native_total_tokens,lane_total_tokens,total_tokens_change,native_uncached_plus_output,lane_uncached_plus_output,uncached_plus_output_change,native_standard_equivalent,lane_standard_equivalent,standard_equivalent_change,native_turn_seconds,lane_turn_seconds,turn_seconds_change,native_process_seconds,lane_process_seconds,process_seconds_change
+All six,6,6,6,6,6,316885,351676,10.98% higher,63788,58491,8.30% lower,21.26617,20.55245,3.36% lower,220.95226,222.15793,0.55% higher,235.48981,236.95463,0.62% higher
+Short modules,2,2,2,2,2,92072,118956,29.20% higher,24132,11357,52.94% lower,7.1026,5.19139,26.91% lower,61.77605,73.01033,18.18% higher,66.88055,77.76894,16.28% higher
+Large modules,4,4,4,4,4,224813,232720,3.52% higher,39656,47134,18.86% higher,14.16357,15.36106,8.46% higher,159.17621,149.1476,6.30% lower,168.60926,159.18569,5.59% lower
+Native first,3,3,3,3,3,148290,185846,25.33% higher,27749,29190,5.19% higher,9.74401,10.54936,8.27% higher,108.23566,118.45166,9.44% higher,115.12297,125.30688,8.85% higher
+Lane first,3,3,3,3,3,168595,165830,1.64% lower,36039,29301,18.70% lower,11.52216,10.00309,13.18% lower,112.7166,103.70627,7.99% lower,120.36684,111.64775,7.24% lower
+Omit Image crop orientation,5,5,5,5,5,265015,286274,8.02% higher,51253,52467,2.37% higher,17.44662,17.74827,1.73% higher,183.50586,181.94964,0.85% lower,195.61696,194.7974,0.42% lower
+Omit Rotatable parcel limits,5,5,5,5,5,276683,298122,7.75% higher,52191,53158,1.85% higher,17.98312,18.16524,1.01% higher,196.62261,189.35589,3.70% lower,208.48211,201.34292,3.42% lower
+Omit Overnight ferry departures,5,5,5,5,5,236666,288527,21.91% higher,46539,49587,6.55% higher,15.66827,17.118,9.25% higher,164.85931,181.55739,10.13% higher,176.72397,194.08691,9.82% higher
+Omit Dropped quiz questions,5,5,5,5,5,267555,290516,8.58% higher,55440,49891,10.01% lower,17.91795,17.02045,5.01% lower,180.20712,178.89681,0.73% lower,192.5668,191.24748,0.69% lower
+Omit Clay batch returns,5,5,5,5,5,269795,292392,8.38% higher,56922,43925,22.83% lower,18.68993,16.33927,12.58% lower,190.90814,187.17568,1.96% lower,203.1627,199.51213,1.80% lower
+Omit Local website backlinks,5,5,5,5,5,268711,302549,12.59% higher,56595,43427,23.27% lower,18.62496,16.37102,12.10% lower,188.65826,191.85424,1.69% higher,200.89651,203.78631,1.44% higher

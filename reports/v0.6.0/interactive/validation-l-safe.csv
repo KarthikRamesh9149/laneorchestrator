@@ -1,0 +1,9 @@
+task,first,native_functional,lane_functional,native_workflow,lane_workflow,lane_route,lane_invocations,native_process_seconds,lane_process_seconds,native_standard_equivalent,lane_standard_equivalent,total_tokens_vs_native,uncached_plus_output_vs_native,standard_equivalent_vs_native,turn_seconds_vs_native,process_seconds_vs_native,source_lines
+Map colour ramps,native,True,True,True,True,direct,1,29.27275,31.89279,2.06057,2.21363,35.09% lower,20.16% higher,7.43% higher,9.76% higher,8.95% higher,67
+Contact card interchange,lane,True,True,True,True,direct,1,43.87739,30.1957,2.44174,2.2374,36.29% lower,5.52% higher,8.37% lower,30.11% lower,31.18% lower,86
+Practice streaks,lane,True,True,True,True,direct,1,33.41265,31.26951,2.22125,2.25496,19.70% lower,12.31% higher,1.52% higher,6.12% lower,6.41% lower,73
+Citation labels,native,True,True,True,True,direct,1,36.30197,36.5118,2.39449,2.5241,18.64% lower,15.26% higher,5.41% higher,0.29% higher,0.58% higher,73
+Discussion mentions,native,True,True,True,True,direct,1,41.44965,30.22784,2.86748,2.42607,37.85% lower,1.27% lower,15.39% lower,28.61% lower,27.07% lower,209
+Review queue selection,lane,True,True,True,True,direct,1,33.60702,48.20276,3.83411,3.5469,14.03% higher,35.00% lower,7.49% lower,47.75% higher,43.43% higher,202
+Trip reimbursements,lane,True,True,True,False,direct,4,42.91423,53.06357,2.93396,5.43348,74.47% higher,147.15% higher,85.19% higher,26.91% higher,23.65% higher,197
+Field visit frequency,native,True,True,True,True,direct,1,36.84735,38.50905,2.64605,2.87292,20.20% lower,14.37% higher,8.57% higher,5.08% higher,4.51% higher,204

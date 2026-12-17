@@ -1,0 +1,17 @@
+task,arm,functional,workflow,reason,router_commands,decision_requests,parsed_responses,require_direct_requests,help_commands,direct,blocked,investigate,other_routes,objective_changes_after_block,nonzero_shell,sequence
+Planar boundary centre,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Planar boundary centre,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Board captures,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Board captures,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Arcade token exchanges,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Arcade token exchanges,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Dice sum frequencies,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Dice sum frequencies,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Mixed product offers,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Mixed product offers,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Collection ordering,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Collection ordering,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Knockout opening draw,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct
+Knockout opening draw,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Local sensor anomalies,native,True,True,workflow passed,0,0,0,0,0,0,0,0,0,0,0,none
+Local sensor anomalies,lane,True,True,workflow passed,1,1,1,1,0,1,0,0,0,0,0,direct

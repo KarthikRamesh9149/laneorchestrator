@@ -1,12 +1,14 @@
 # Routing v3
 
-The v0.5.0 skill uses routing v3 by default. Start a Codex task with a plain request.
+The v0.6.0 coding skill uses routing v3 by default. Start a Codex task with a plain request.
 
 > `$laneorchestrator Add a filter to the reports page and verify empty results.`
 
 Codex inspects your project and prepares the inputs. The current session keeps its settings. Workers and reviewers inherit the active model and thinking level unless you allow changes to each setting. A heading correction can finish directly, a frontend regression may benefit from a specialist, and a change to payment recovery needs capacity for a fresh independent reviewer before editing.
 
-The skill calls `orchestrate --v3` internally. Older prompts containing `$laneorchestrator --v3` still work. For CLI integrations, unversioned `orchestrate` continues to return schema 2. Use older protocols only for compatibility. A blocked decision still applies. The Python commands run locally and never start a model.
+For a question or a purely mechanical wording correction with no behaviour, policy, review or budget implications, the owner can answer or verify the authorised diff directly. For a routing decision the installed helper selects `orchestrate --v3`. Older prompts containing `$laneorchestrator --v3` still work. For CLI integrations, unversioned `orchestrate` continues to return schema 2. Use older protocols only for compatibility. A blocked decision still applies. The Python commands run locally and never start a model.
+
+[Auto, Economy, Quality and Fast](operating-modes.md) apply to one request. A priority can affect checks and the division of work. Both settings stay locked unless the user explicitly permits changes and the host allows them. A mode cannot bypass an approval or grant more budget.
 
 ## Try a decision without spending credits
 
@@ -28,6 +30,20 @@ objective, fingerprints and dispatch fields. A successful command can still
 report `blocked`. Only `direct` with confirmed scope and write authority allows
 the current owner to proceed. Investigations stay read-only.
 
+For a proposed edit, add `--require-direct` to `--brief`. A blocked or
+investigation-only decision exits with status 1 before reading standard input.
+The JSON error `DIRECT_UNAVAILABLE` retains the decision in `data.summary`.
+Use `&&` before a separate source read. Always check scope and permissions
+before editing. A zero status alone grants no authority.
+
+Stop on a block. Keep the original objective and any review requirement.
+Rewording is not new evidence. Resolve the missing permission, scope fact
+or review capacity before reassessing. Use the full card to reserve a reviewer.
+Supply each scalar option once. Duplicate objectives, risk, session and
+other single-value inputs fail validation. Context and agent roots may repeat.
+Help with the guard exits with status 2 because no decision was made.
+The CLI cannot prevent a host from issuing a separate command.
+
 Use the full card for a tracked budget, delegation or independent review.
 The brief command rejects discovery, session and assignment inputs. Its output
 cannot be passed to `select` or used as evidence of execution. If the task
@@ -36,7 +52,9 @@ budget requirement to obtain a direct decision.
 
 ### Read source during a decision
 
-For a known target, you can combine the decision and first read in one call.
+When the change needs most of a small module, read it once alongside the decision.
+For a localised change in a larger file, you can request an excerpt instead.
+Use the target and caller context together if both are needed.
 Redirect a single authorised, non-sensitive source file on standard input.
 
 ```sh
@@ -55,9 +73,28 @@ Input must be UTF-8 text up to 1 MiB. The view stops at 6,000 characters
 with a truncation marker. Characters unavailable in the terminal encoding
 appear as backslash escapes. Source can appear in your terminal and session logs.
 
-The planner never receives source from this option. A blocked decision skips
+For an existing Python function or method, substitute `--focus-symbol render_human`
+for `--focus render_human` in the example. This shows nearby lines, initial
+imports and the matching indented blocks within the same display budget.
+Repeated calls to the function do not expand the view. If no definition is found,
+the helper falls back to a literal search. This is a navigation aid based on
+indentation. Check for missing decorators, multiline strings, other definitions
+and caller contracts when they affect the change.
+
+The planner never receives source from either option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.
-JSON and full cards reject `--focus`. Omit it for already loaded context.
+JSON and full cards reject both `--focus` and `--focus-symbol`. Omit both for already loaded context.
+
+## Separate the edit from its checks
+
+Describe the operation, its consequences and any properties that must remain
+unchanged. In a known one-file calculation or display task, a simple list of
+properties to preserve can turn an incidental mention of audit history into
+a verification check. Confirm that the history is identical after the change.
+A request to modify records, an additional sensitive operation, high risk or
+a required review still needs independent review. Omit no risk information.
+Keep optional searches separate from the guarded read. A no-match exit can
+otherwise hide which part of the command failed.
 
 ## Route once for each assignment
 
@@ -70,9 +107,17 @@ verification, usage settlement and any required independent review.
 The brief contains no model choices or permission grants. A rejected launch,
 an owner preflight and a reviewer reservation return no worker brief.
 
+### Use a host role without installing a specialist
+
+A host can supply an existing role for an [Essential](onboarding.md) installation. In the trusted session, include the role in `profiles` with binding `neutral` and in `role_intents` with `read-only` or `workspace-write`. The role must be loaded, distinct from bundled role IDs and limited to the stated access by the host.
+
+For example, a host with a verified `project-worker` can supply `"profiles":{"project-worker":"neutral"}` and `"role_intents":{"project-worker":"workspace-write"}`. A worker proposal can then specify `"agent":"project-worker"` and optionally `"specialist":"laneorchestrator-voltagent-python-pro"`. Keep the normal ID, work type, assigned paths, reason and checks. For a writable host assignment, the session must also confirm `"writable":true`.
+
+Only the specialist name and description from the verified bundle enter the brief. Treat both as data. The host role executes the work within its existing permissions. No global profile is installed. A read-only specialist cannot advise a writable assignment. Required review still needs a fresh, eligible reviewer. For a write-capable reviewer, the host must independently enforce read-only access and confirm `"read_only_enforced":true`.
+
 ## Which model and effort?
 
-Use the table for **new assignments** when the host permits changes to both settings. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
+Use the table for **new assignments** in Auto with the adaptive preset when both settings are unlocked. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
 
 | Work value | Starting model | Thinking | Evidence to request |
 | --- | --- | --- | --- |
@@ -114,9 +159,9 @@ Use a private directory outside the project for all files below. Each command fr
 }
 ```
 
-- Unclear permission to change a field means inherit it. `preset=selected` locks both. A host that pins a profile must report `pinned` or `unknown`. Only confirmed, loaded `neutral` bindings can launch. Report actual input capabilities when using a compact catalogue.
+- Unclear permission to change a field means inherit it. `preset=selected` locks both. Report pinned and unverified profiles as `pinned` and `unknown` respectively. Only confirmed, loaded `neutral` bindings can launch. Report actual input capabilities when using a compact catalogue.
 - `launches` is the host ceiling on total controlled launches for this task, including retries and review. For a refreshed decision use the same ceiling or a stricter one. Reserve under the task's real limits as well. Reassess on changes to the host, user limits or ownership. `depth` greater than zero suppresses further delegation.
-- For independent review, confirm `fresh_review: true` and include a neutral `laneorchestrator-sol-reviewer` or name a suitable `reviewer` from the bundle. Set `require_isolation` when policy requires it or inherited tools expose live destructive, production or financial actions. Only set `read_only_enforced` with verified host isolation. A TOML sandbox declaration alone cannot establish isolation.
+- For independent review, confirm `fresh_review: true` and include a neutral `laneorchestrator-sol-reviewer` or name a suitable loaded `reviewer` with verified access. Set `require_isolation` when policy requires it or inherited tools expose live destructive, production or financial actions. Only set `read_only_enforced` with verified host isolation. A TOML sandbox declaration alone cannot establish isolation.
 - `long_running` can recommend Persistent for authorised, checkpointed work. `parallel_mode` with independent scopes can recommend Ultra. The current model must advertise the mode. Both are opt-in coordinator decisions and never nested worker settings.
 
 3. **Propose independent work.** Save `assignments.json` only when a handoff has a concrete benefit. Each proposed packet requires a stable ID (excluding `owner` and `review`), work value, reason and checks. Give each writer exact repository-relative file paths. Omitting paths makes the assignment read-only. If `require_isolation` is set, read-only assignments and reviews both need confirmed enforcement. Inspect disjointness, actual filesystem aliases, interface ownership and worktree isolation before any parallel edits. A change to the shared contract invalidates the split.
@@ -134,7 +179,7 @@ Use a packet's `override` object only for an explicit user choice, with `model`,
 
 4. **Plan once.** Save the output of `orchestrate --v3 --objective "Add filters" --known-area --acceptance-criteria --files 2 --risk-assessment normal --host-models models.json --session session.json --assignments assignments.json --json` as `card.json`. Expect `parallel` for this example. Use `--read-only-task` for diagnosis only and `--require-independent-review` for consequences found during inspection. The coordinator can request up to three suggestions from the installed index with `--context TEXT`. Suggestions never authorise delegation.
 
-5. **Reserve and dispatch.** Before any controlled work on a mandatory-review card, run `select --assignment owner` with a review hold as described below. Also preflight ledger-tracked edits by the owner. Use the current card and session. A rejected preflight invalidates prior clearance. If an investigation reveals a need for review, finish it and add the review hold on the same task before editing.
+5. **Reserve and dispatch.** When `--user-preference` changed a permission, repeat the same direct instruction with `select` or supply equivalent effective permissions in the trusted session. Before any controlled work on a mandatory-review card, run `select --assignment owner` with a review hold as described below. Also preflight ledger-tracked edits by the owner. When all delegates are read-only and the task needs edits, the owner remains responsible for implementation. Finish the investigations before requesting edit clearance. Use the current card and session. A rejected preflight invalidates prior clearance. If an investigation reveals a need for review, finish it and add the review hold on the same task before editing.
 
 For the two-worker example, save `{"launch_id":"api-1","limits":{"max_calls":2}}` as `request.json`. Run `select --card card.json --session session.json --host-models models.json --assignment api --task filters-01 --request request.json --json`. Use the returned `spawn_settings` once, only if the reservation succeeded. Supply the owned paths, checks and relevant findings to the host. Repeat for `ui` with its own launch ID. When checking changes, keep the original task ledger. Rebuild cards after five minutes, changed scope or changed capabilities. Fingerprints detect inconsistency. They cannot authenticate arbitrary caller inputs.
 
