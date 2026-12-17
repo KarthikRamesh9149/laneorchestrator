@@ -8,7 +8,7 @@ A route card records the scope, decision and required checks. The host controls 
 
 ## Routing v3
 
-In v0.6.2, `$laneorchestrator` uses [routing v3](routing-v3.md) by default. A short decision can suffice for bounded work. The full card supports tracked budgets, up to two independent worker assignments at a time and separate review. A blocked decision stops the affected work, even if the CLI successfully calculated it.
+In v0.6.3, `$laneorchestrator` uses [routing v3](routing-v3.md) by default. A short decision can suffice for bounded work. The full card supports tracked budgets, up to two independent worker assignments at a time and separate review. A blocked decision stops the affected work, even if the CLI successfully calculated it.
 
 A role describes expertise. A worker's model and reasoning effort inherit the active session settings by default. The user can permit changes to either field independently. A [priority](operating-modes.md) influences the task plan and unlocked choices. Ultra and Persistent are separate, opt-in host modes.
 

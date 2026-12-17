@@ -4,6 +4,14 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-18
+
+- Keep the two planning starters read-only when a host provides write access and proposed workers. Verify both from the extracted package.
+- Add `usage status --task ID --brief` for a compact view of task limits, free slots, holds and missing measurements. A refused policy supplies no usable balance.
+- Keep measured overruns visible when final counters are incomplete. Preserve the full status format.
+- Validate source ZIP entry counts against the size of the central directory. The separate desktop ZIP retains its existing limits.
+- Add [110 sanitised attempts](reports/v0.6.2/README.md) and offline checks for the earlier comparisons.
+
 ## [0.6.2] - 2026-12-17
 
 - Keep explicit planning and deferred edits read-only, even when a caller supplies a known scope, acceptance criteria and a writable worker.

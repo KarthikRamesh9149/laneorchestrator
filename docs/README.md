@@ -1,6 +1,6 @@
 # Documentation
 
-LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.2](releases/v0.6.2.md), `$laneorchestrator-setup` checks your installation and `$laneorchestrator` helps plan and verify a coding task. Start with Essential to leave global agent profiles and preferences untouched.
+LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.3](releases/v0.6.3.md), `$laneorchestrator-setup` checks your installation and `$laneorchestrator` helps plan and verify a coding task. Start with Essential to leave global agent profiles and preferences untouched.
 
 ## Start and use
 
@@ -12,7 +12,8 @@ LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.2](releases
 | Update from an earlier release | [Release channels and upgrades](upgrading.md) |
 | Remove profiles, local data or the plugin | [Removal and recovery](removal.md) |
 | Resolve a setup or dispatch problem | [Troubleshooting](troubleshooting.md) |
-| Check what was tested | [v0.6.0 evaluation](evaluation-0.6.0.md) |
+| Check remaining capacity without opening the full task history | [Compact usage status](ledger.md#check-capacity-quickly) |
+| Check what was tested | [Coding and planning comparisons](../reports/v0.6.2/README.md) · [Public benchmarks](evaluation-0.6.0.md) |
 
 ## Follow an example
 

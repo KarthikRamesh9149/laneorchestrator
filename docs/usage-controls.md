@@ -2,9 +2,11 @@
 
 ## Which interface to use
 
-For a v0.6.2 task with delegation, a tracked budget or required review, use [routing v3](routing-v3.md) and one [task ledger](ledger.md). A short owner decision can cover bounded work without a ledger. It provides no reservation.
+For a v0.6.3 task with delegation, a tracked budget or required review, use [routing v3](routing-v3.md) and one [task ledger](ledger.md). A short owner decision can cover bounded work without a ledger. It provides no reservation.
 
 Use `select --card` for a planned assignment. It reserves a worker or reviewer launch before returning settings. For tracked owner edits, run the owner preflight first. Preserve the same task ID, limits and review holds across corrections. Reconcile uncertain launches against host evidence before retrying.
+
+When the question is simply whether two jobs fit, compare free child slots with available calls after holds. A predicted finish time never frees a slot. See [compact status](ledger.md#check-capacity-quickly) for the current task.
 
 The ledger defaults to eight controlled calls, two concurrent children and one retry per assignment. Failures and cancellations consume calls. Use [the task report](ledger.md#read-the-task-report) to inspect per-agent usage, missing counters and retry costs. An estimate is separate from final measured usage. A missing counter remains unknown.
 

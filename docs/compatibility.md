@@ -2,9 +2,9 @@
 
 ## Runtime contract
 
-LaneOrchestrator v0.6.2 is a **skills-only desktop plugin**. It requires a Codex client with plugin support and a local executor. The supported interpreter range is Python 3.9-3.14 with zero runtime dependencies beyond the standard library. Use Git and the Codex CLI for the [repository marketplace install](getting-started.md).
+LaneOrchestrator v0.6.3 is a **skills-only desktop plugin**. It requires a Codex client with plugin support and a local executor. The supported interpreter range is Python 3.9-3.14 with zero runtime dependencies beyond the standard library. Use Git and the Codex CLI for the [repository marketplace install](getting-started.md).
 
-The plugin contains `$laneorchestrator` and `$laneorchestrator-setup`, local helpers and bundled profile templates. It has no hosted app, remote executor, bundled MCP service or account system. Check the [repository release](releases/v0.6.2.md) for the desktop ZIP and separate source downloads. A Git marketplace registration does not imply a public directory listing.
+The plugin contains `$laneorchestrator` and `$laneorchestrator-setup`, local helpers and bundled profile templates. It has no hosted app, remote executor, bundled MCP service or account system. Check the [repository release](releases/v0.6.3.md) for the desktop ZIP and separate source downloads. A Git marketplace registration does not imply a public directory listing.
 
 | Interface | Behaviour |
 | --- | --- |
