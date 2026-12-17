@@ -52,7 +52,8 @@ literal strings, each up to 80 characters. Matching is case-sensitive. Windows
 include five lines before and eighteen after each hit, merging overlaps.
 Line numbers reveal gaps. Inspect missing context before relying on a match.
 Input must be UTF-8 text up to 1 MiB. The view stops at 6,000 characters
-with a truncation marker. Source can appear in your terminal and session logs.
+with a truncation marker. Characters unavailable in the terminal encoding
+appear as backslash escapes. Source can appear in your terminal and session logs.
 
 The planner never receives source from this option. A blocked decision skips
 the read. The shell still opens redirected files, so use regular files only.

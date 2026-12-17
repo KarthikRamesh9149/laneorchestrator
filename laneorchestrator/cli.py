@@ -721,7 +721,12 @@ def _render(result: CommandResult, as_json: bool) -> None:
     if not as_json and result.command == "setup":
         print(render_setup_result(result))
         return
-    print(render_json(result) if as_json else render_human(result))
+    text = render_json(result) if as_json else render_human(result)
+    encoding = getattr(sys.stdout, "encoding", None)
+    if encoding and not as_json and "excerpts" in result.data:
+        # A redirected terminal may not support the supplied UTF-8 source.
+        text = text.encode(encoding, errors="backslashreplace").decode(encoding)
+    print(text)
 
 
 def _redacted_debug_traceback(args: argparse.Namespace) -> str:

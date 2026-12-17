@@ -126,6 +126,22 @@ class CLIV3Tests(unittest.TestCase):
                     self.assertIn("future review", p.stdout)
                     self.assertIn("no edits", p.stdout)
 
+    def test_focus_respects_redirected_output_encoding(self):
+        source = "def example():  # café 日本語"
+        for encoding in ("ascii", "cp1252", "utf-8"):
+            with self.subTest(encoding=encoding):
+                run = subprocess.run(
+                    [sys.executable, "-B", "-m", "laneorchestrator", *self.scope,
+                     "Explain a formatter", "--read-only-task", "--brief", "--focus", "example"],
+                    input=source.encode("utf-8"), capture_output=True, timeout=10,
+                    env=dict(os.environ, PYTHONIOENCODING=encoding + ":strict"),
+                    cwd=Path(__file__).resolve().parents[1],
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertTrue(run.stdout.startswith(b"v3 investigate"))
+                self.assertIn(source.encode(encoding, "backslashreplace"), run.stdout)
+                self.assertEqual(run.stderr, b"")
+
     def test_focus_is_opt_in_and_cannot_change_or_impersonate_a_route(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
         base = [sys.executable, "-IB", str(script), *self.scope[2:], "Repair formatter"]
