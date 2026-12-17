@@ -81,6 +81,10 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.14"
+      - name: Replay published pairs without model calls
+        run: |
+          python scripts/paired_evidence.py --strict --draws 0 reports/v0.6.0/snapshots/*.csv > "$RUNNER_TEMP/evidence.json"
+          python scripts/replay_release.py > "$RUNNER_TEMP/coverage-tables.json"
       - name: Generate benchmark evidence
         run: python -m laneorchestrator benchmark --json > "$RUNNER_TEMP/benchmark.json"
       - name: Build and verify candidate assets

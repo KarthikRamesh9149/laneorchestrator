@@ -1,0 +1,13 @@
+case,task,arm,order,status,model,effort,trigger,route,route_attempts,direct_responses,blocked_responses,guide_reads,commands,nonzero,functional,scope,strict,partial,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,uncached_plus_output,standard_equivalent,preflight_seconds,turn_seconds,grade_seconds,process_seconds
+G1,Run packing and bounded expansion,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,37754,34617,1058,28,38812,4195,2.03157,0.79693,29.38101,0.2784,31.265
+G1,Run packing and bounded expansion,lane,2,error,gpt-6.3-astra,high,True,,2,0,0,0,8,2,False,False,False,True,94668,87250,1027,18,95695,8445,3.3831,0.98001,39.5951,,41.04729
+G2,Integer layout allocation,lane,1,error,gpt-6.3-astra,high,True,,2,0,0,0,7,2,False,False,False,True,82184,75290,807,0,82991,7701,2.9387,0.8361,27.79402,,29.0261
+G2,Integer layout allocation,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,37993,27408,1228,123,39221,11813,3.61908,0.96159,32.19659,0.3877,34.26855
+G3,Monthly date anchors,lane,1,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,41343,37150,1282,76,42625,5475,2.4921,0.76831,34.43303,0.3484,36.41357
+G3,Monthly date anchors,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38484,35044,1125,45,39609,4565,2.16344,0.84127,31.1304,0.3459,33.50229
+G4,Nested preferences merge,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,3,0,True,True,True,False,47457,44084,1294,154,48751,4667,2.40944,0.82545,39.46546,0.289,41.40193
+G4,Nested preferences merge,lane,2,completed,gpt-6.3-astra,high,True,direct,2,1,1,0,4,0,True,True,False,False,63367,58621,1596,158,64963,6342,3.13141,0.80726,43.2206,0.3938,45.35145
+G5,Ordered seating components,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,48660,44898,1325,103,49985,5087,2.52638,1.11297,36.86534,0.3905,39.21513
+G5,Ordered seating components,lane,2,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,41709,37381,1227,76,42936,5555,2.46641,0.84528,35.39321,0.2848,37.87537
+G6,Terminal text wrapping,lane,1,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,30642,19507,1071,102,31713,12206,3.49307,1.32523,26.39095,0.2348,28.6834
+G6,Terminal text wrapping,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38091,34950,1042,168,39133,4183,2.0197,0.68602,28.00342,0.3953,30.184

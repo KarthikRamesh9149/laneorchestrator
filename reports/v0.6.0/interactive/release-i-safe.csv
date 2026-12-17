@@ -1,0 +1,7 @@
+task,first,native_functional,lane_functional,native_workflow,lane_workflow,lane_route,lane_invocations,native_process_seconds,lane_process_seconds,native_standard_equivalent,lane_standard_equivalent,total_tokens_vs_native,uncached_plus_output_vs_native,standard_equivalent_vs_native,turn_seconds_vs_native,process_seconds_vs_native
+Embroidery spacing,native,True,True,True,True,direct,1,38.75656,32.30495,3.78978,3.70796,19.36% lower,3.64% higher,2.16% lower,20.03% lower,16.65% lower
+Archive shelf order,lane,True,True,True,True,direct,1,34.09184,34.38484,2.16731,3.75226,18.04% lower,179.25% higher,73.13% higher,1.79% higher,0.86% higher
+Gallery walk planner,lane,True,True,True,True,direct,1,44.04951,38.37452,4.2345,4.07552,35.06% lower,3.60% higher,3.75% lower,14.50% lower,12.88% lower
+Practice split clock,native,True,True,True,True,direct,1,37.75674,54.54039,3.71091,5.13145,15.78% higher,24.84% higher,38.28% higher,47.43% higher,44.45% higher
+Postfix calculation,native,True,True,True,True,direct,1,37.48792,34.16587,2.40733,3.11678,18.82% lower,85.49% higher,29.47% higher,8.32% lower,8.86% lower
+Variable-width marquee,lane,True,True,True,True,direct,1,39.01686,59.62383,3.96069,5.45495,44.73% higher,21.55% higher,37.73% higher,57.63% higher,52.82% higher

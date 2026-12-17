@@ -1,0 +1,13 @@
+case,task,arm,order,status,model,effort,trigger,route,route_attempts,direct_responses,blocked_responses,guide_reads,commands,nonzero,functional,scope,strict,partial,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,uncached_plus_output,standard_equivalent,preflight_seconds,turn_seconds,grade_seconds,process_seconds
+H01,Gauge histogram,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,37693,27446,890,15,38583,11137,3.21386,1.20888,24.66073,0.4171,27.48958
+H01,Gauge histogram,lane,2,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,40571,36816,1099,28,41670,4854,2.21816,0.98631,33.68746,0.36,36.00958
+H02,Arcade standings,lane,1,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,42306,37599,1511,76,43817,6218,2.82839,1.64397,37.5766,0.2513,40.31347
+H02,Arcade standings,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,39121,28021,1352,113,40473,12452,3.85221,0.71395,35.27061,0.3024,37.84291
+H03,Editor cursor offsets,lane,1,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,30921,26652,1567,484,32488,5836,2.68732,0.81352,37.85221,0.3644,39.82059
+H03,Editor cursor offsets,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38661,27844,1349,349,40010,12166,3.79084,1.22722,35.36559,0.2927,37.64754
+H04,Rotary telemetry,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38514,34918,1331,109,39845,4927,2.39938,0.96313,35.74254,0.3558,37.90969
+H04,Rotary telemetry,lane,2,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,41962,37455,1428,91,43390,5935,2.70395,1.07847,36.88414,0.3513,39.25706
+H05,Image tile windows,native,1,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38172,27602,1150,82,39322,11720,3.54002,0.78925,30.443,0.357,32.43803
+H05,Image tile windows,lane,2,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,40814,36910,1212,62,42026,5116,2.3619,1.52093,33.27907,0.3017,36.1079
+H06,Round-robin tote loader,lane,1,completed,gpt-6.3-astra,high,True,direct,1,1,0,0,2,0,True,True,True,False,41704,37366,1386,113,43090,5724,2.62726,0.81492,35.95991,0.3468,37.93195
+H06,Round-robin tote loader,native,2,completed,gpt-6.3-astra,high,False,,0,0,0,0,2,0,True,True,True,False,38596,35066,1342,205,39938,4872,2.39866,0.76497,34.0982,0.2889,36.50195

@@ -19,7 +19,7 @@ PYTHONPYCACHEPREFIX="$cache_dir" "$python_bin" -m py_compile \
   laneorchestrator/setup.py \
   skills/laneorchestrator-setup/scripts/onboard.py \
   scripts/build_plugin.py scripts/plugin_contents.py scripts/verify_plugin.py \
-  scripts/check_docs.py scripts/paired_evidence.py \
+  scripts/check_docs.py scripts/paired_evidence.py scripts/replay_release.py \
   scripts/check_manifests.py \
   scripts/build_release.py \
   scripts/verify_release.py \

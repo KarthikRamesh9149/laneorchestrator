@@ -1,0 +1,134 @@
+"""Reconcile the public, anonymised v0.6.0 measurements without model access."""
+import csv
+import json
+import unittest
+from collections import Counter, defaultdict
+from contextlib import ExitStack
+from pathlib import Path
+
+from scripts.paired_evidence import analyse
+
+REPORT = Path(__file__).resolve().parents[1] / "reports" / "v0.6.0"
+
+
+def read_csv(path):
+    with (REPORT / path).open(encoding="utf-8", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
+class PublishedEvidenceTests(unittest.TestCase):
+    def test_frozen_pairs_replay_with_declared_gaps(self):
+        files = sorted((REPORT / "snapshots").glob("*.csv"))
+        self.assertEqual(17, len(files))
+        with ExitStack() as stack:
+            streams = [stack.enter_context(f.open(encoding="utf-8", newline="")) for f in files]
+            report = analyse(streams[0], draws=0, additional=streams[1:], strict=True)
+        a = report["accounting"]
+        self.assertEqual(48, a["reused_references"])
+        self.assertEqual(0, a["unique_external_controls"])
+        self.assertEqual(2, a["unconfirmed_usage"])
+        self.assertIsNone(a["totals"]["tokens"])
+        rows = [r for f in files for r in read_csv(f)]
+        self.assertEqual(len(rows) - 48, a["unique_calls"])
+        self.assertEqual(Counter({"timeout": 2}), Counter(
+            r["call_status"] for r in rows if r["call_status"] != "completed"))
+        first = [r for r in rows if r["role"] == "build" and r["attempt"] == "first"]
+        self.assertEqual(Counter({"native": 1220, "lane": 1220}), Counter(r["arm"] for r in first))
+        catalog = read_csv("sources.csv")
+        self.assertEqual(1101, len(catalog))
+        self.assertEqual({(x["task"], x["family"]) for x in catalog},
+                         {(r["task"], r["family"]) for r in first})
+        self.assertEqual(1101, len({x["task"] for x in first}))
+
+    def test_engineering_starters_match_the_published_objectives(self):
+        starters = json.loads((REPORT / "starters.json").read_text(encoding="utf-8"))
+        self.assertEqual(128, len(starters))
+        objectives = read_csv("engineering.csv")
+        self.assertEqual({r["task"] for r in objectives}, set(starters))
+        for r in objectives:
+            starter = starters[r["task"]]
+            self.assertEqual(r["objective"], starter["objective"])
+            self.assertEqual(r["scope"], f"{len(starter['allowed'])} of {len(starter['files'])}")
+            self.assertTrue(starter["allowed"])
+            for path in list(starter["files"]) + starter["allowed"]:
+                self.assertFalse(Path(path).is_absolute())
+                self.assertNotIn("..", Path(path).parts)
+
+    def test_evalplus_distinguishes_base_and_combined_grades(self):
+        rows = read_csv("evalplus.csv")
+        self.assertEqual(1084, len(rows))
+        for arm, base, combined in (("native", 536, 486), ("lane", 538, 488)):
+            selected = [r for r in rows if r["arm"] == arm]
+            self.assertEqual(542, len({(r["family"], r["id"]) for r in selected}))
+            self.assertEqual(base, sum(r["base_passed"] == "True" for r in selected))
+            self.assertEqual(combined, sum(r["combined_passed"] == "True" for r in selected))
+
+    def test_interactive_counters_and_team_boundaries(self):
+        for filename, count in (("complete-sanitized", 67), ("parallel-actors", 16),
+                                ("direct-g", 12), ("direct-h", 12)):
+            rows = read_csv(f"interactive/{filename}.csv")
+            self.assertEqual(count, len(rows))
+            for row in rows:
+                self.assertEqual(int(row["total_tokens"]), int(row["input_tokens"]) + int(row["output_tokens"]))
+                self.assertLessEqual(int(row["cached_input_tokens"]), int(row["input_tokens"]))
+                self.assertLessEqual(int(row["reasoning_tokens"]), int(row["output_tokens"]))
+        parallel = defaultdict(int)
+        for row in read_csv("interactive/parallel-actors.csv"):
+            parallel[row["case"], row["arm"]] += int(row["total_tokens"])
+        self.assertEqual(parallel, {(r["case"], r["arm"]): int(r["total_tokens"])
+                                    for r in read_csv("interactive/parallel-arms.csv")})
+        for r in read_csv("interactive/release-g-economy.csv"):
+            self.assertEqual(int(r["team_total"]), int(r["parent_total"]) + int(r["child_total"]))
+
+    def test_direct_h_confirmation_matches_the_summary(self):
+        for arm, total, cached, seconds in (("native", 238171, 180897, 209.82970),
+                                           ("lane", 246481, 212798, 229.44055)):
+            rows = [r for r in read_csv("interactive/direct-h.csv") if r["arm"] == arm]
+            self.assertEqual(6, len({r["case"] for r in rows}))
+            self.assertEqual(3, sum(r["order"] == "1" for r in rows))
+            self.assertEqual(total, sum(int(r["total_tokens"]) for r in rows))
+            self.assertEqual(cached, sum(int(r["cached_input_tokens"]) for r in rows))
+            self.assertAlmostEqual(seconds, sum(float(r["process_seconds"]) for r in rows), places=3)
+            for r in rows:
+                self.assertEqual(("True", "True", "False"), (r["functional"], r["strict"], r["partial"]))
+                self.assertEqual(int(arm == "lane"), int(r["route_attempts"]))
+
+    def test_delegation_totals_include_both_actors_and_do_not_add_worker_wait_time(self):
+        for cohort, arm, tokens, seconds, accepted in (
+            ("h", "Native locked", 1325513, 453.77935, 8), ("h", "Lane Economy", 1439506, 432.14285, 7),
+            ("i", "Native locked", 1346353, 483.85634, 8), ("i", "Lane Economy", 1349706, 447.68196, 8),
+        ):
+            rows = [r for r in read_csv(f"interactive/release-{cohort}-economy.csv") if r["arm"] == arm]
+            self.assertEqual(8, len({r["case"] for r in rows}))
+            self.assertEqual(8, sum(r["functional"] == "True" for r in rows))
+            self.assertEqual(accepted, sum(r["strict"] == "True" for r in rows))
+            self.assertEqual(tokens, sum(int(r["team_total_tokens"]) for r in rows))
+            self.assertAlmostEqual(seconds, sum(float(r["team_process_seconds"]) for r in rows), places=4)
+            for row in rows:
+                for kind in ("parent", "child"):
+                    self.assertEqual(int(row[kind + "_total_tokens"]),
+                                     int(row[kind + "_input_tokens"]) + int(row[kind + "_output_tokens"]))
+                    self.assertLessEqual(int(row[kind + "_cached_input_tokens"]), int(row[kind + "_input_tokens"]))
+                    self.assertLessEqual(int(row[kind + "_reasoning_tokens"]), int(row[kind + "_output_tokens"]))
+                for key in ("total_tokens", "cached_input_tokens", "standard_equivalent"):
+                    self.assertAlmostEqual(float(row["team_" + key]), float(row["parent_" + key])
+                                           + float(row["child_" + key]), places=4)
+                self.assertLessEqual(float(row["child_seconds_within_parent"]), float(row["team_process_seconds"]))
+
+    def test_interactive_pairs_reconcile_with_reported_counters(self):
+        for prefix in ("release-i", "context-i"):
+            study = json.loads((REPORT / "interactive" / f"{prefix}-safe.json").read_text(encoding="utf-8"))
+            pairs = read_csv(f"interactive/{prefix}-safe.csv")
+            self.assertEqual(6, len({r["task"] for r in pairs}))
+            self.assertFalse(study["actual_charges_available"])
+            for arm in ("native", "lane"):
+                totals = study["totals"][arm]
+                self.assertEqual(3, sum(r["first"] == arm for r in pairs))
+                self.assertEqual(totals["strict"], sum(r[arm + "_workflow"] == "True" for r in pairs))
+                self.assertEqual(totals["functional"], sum(r[arm + "_functional"] == "True" for r in pairs))
+                self.assertEqual(totals["total_tokens"], totals["input_tokens"] + totals["output_tokens"])
+                cached = totals["cached_input_tokens"]
+                cost = 200 * (totals["input_tokens"] - cached) + 10 * cached + 1000 * totals["output_tokens"]
+                self.assertAlmostEqual(cost / 1_000_000, totals["standard_equivalent"])
+                for key in ("standard_equivalent", "process_seconds"):
+                    self.assertAlmostEqual(totals[key], sum(float(r[arm + "_" + key]) for r in pairs), places=4)
