@@ -129,7 +129,10 @@ def render_human(result: CommandResult) -> str:
             parts.append("future review required")
         parts.extend(summary["reasons"])
         parts.append("check " + ", ".join(summary["checks"]))
-        return " | ".join(parts)
+        decision = " | ".join(parts)
+        if "excerpts" in result.data:
+            return decision + "\n" + result.data["excerpts"]
+        return decision
 
     lines = [
         "command: {0}".format(result.command),

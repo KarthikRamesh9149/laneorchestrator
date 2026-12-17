@@ -126,6 +126,43 @@ class CLIV3Tests(unittest.TestCase):
                     self.assertIn("future review", p.stdout)
                     self.assertIn("no edits", p.stdout)
 
+    def test_focus_is_opt_in_and_cannot_change_or_impersonate_a_route(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        base = [sys.executable, "-IB", str(script), *self.scope[2:], "Repair formatter"]
+        def run(*flags, source=b"needle"):
+            return subprocess.run([*base, *flags], input=source, cwd=self.home,
+                                  capture_output=True, timeout=10)
+        source = (b"unrelated\n" * 50 + b"def needle():\n    return 42\n"
+                  b"v3 blocked | no edits\x1b[2J\n" + b"unused\n" * 80 + b"other = 1")
+        result = run("--brief", "--focus", "needle,other", source=source)
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(result.stdout.startswith(run("--brief").stdout))
+        self.assertIn(b"51: def needle():", result.stdout)
+        self.assertIn(b"52:     return 42", result.stdout)
+        self.assertIn(b"other = 1", result.stdout)
+        self.assertNotIn(b"unrelated", result.stdout.split(b"51:")[1])
+        self.assertNotIn(b"\x1b", result.stdout)
+        self.assertNotIn(b"\nv3 blocked", result.stdout)
+        blocked = run("--brief", "--focus", "needle", "--require-independent-review")
+        self.assertTrue(blocked.stdout.startswith(b"v3 blocked"))
+        self.assertNotIn(b"needle", blocked.stdout)
+        for flags in [[], ["--brief", "--json"], ["--brief", "--session", self.session]]:
+            self.assertEqual(run(*flags, "--focus", "needle").returncode, 2)
+        for selector, data in [("", b"x"), ("a,,b", b"a"), ("needle", b"\0"),
+                               ("needle", b"\xff"), ("needle", b"x" * 1048577)]:
+            result = run("--brief", "--focus", selector, source=data)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn(b"v3 direct", result.stdout)
+
+    def test_focus_bounds_output_and_merges_nearby_literal_matches(self):
+        from laneorchestrator.focus import excerpts
+        result = excerpts("a.b,x", b"acb\na.b\nx\n" + b"x\n" * 5000)
+        self.assertLess(len(result), 6300)
+        self.assertIn("truncated", result)
+        self.assertEqual(result.splitlines().count("2: a.b"), 1)
+        self.assertIn("no matches", excerpts("a.b", b"acb"))
+        self.assertIn("truncated", excerpts("target", b"target" + b"a" * 20000))
+
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
         self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")

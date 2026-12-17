@@ -34,6 +34,30 @@ cannot be passed to `select` or used as evidence of execution. If the task
 changes, reassess its actual scope before editing. Never drop a review or
 budget requirement to obtain a direct decision.
 
+### Read source during a decision
+
+For a known target, you can combine the decision and first read in one call.
+Redirect a single authorised, non-sensitive source file on standard input.
+
+```sh
+python3 -IB skills/laneorchestrator/scripts/orchestrate.py --brief \
+  --objective 'Explain the CLI renderer' --read-only-task --known-area \
+  --acceptance-criteria --files 1 --risk-assessment normal --focus render_human \
+  < laneorchestrator/diagnostics.py
+```
+
+The first line is the decision. The optional view shows the script's Python
+version and numbered, untrusted excerpts. Supply up to six comma-separated
+literal strings, each up to 80 characters. Matching is case-sensitive. Windows
+include five lines before and eighteen after each hit, merging overlaps.
+Line numbers reveal gaps. Inspect missing context before relying on a match.
+Input must be UTF-8 text up to 1 MiB. The view stops at 6,000 characters
+with a truncation marker. Source can appear in your terminal and session logs.
+
+The planner never receives source from this option. A blocked decision skips
+the read. The shell still opens redirected files, so use regular files only.
+JSON and full cards reject `--focus`. Omit it for already loaded context.
+
 ## Which model and effort?
 
 Use the table for **new assignments** when the host permits changes to both settings. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
