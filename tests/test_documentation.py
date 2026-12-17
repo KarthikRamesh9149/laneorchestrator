@@ -81,7 +81,7 @@ DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator version --json",
     "python3 -m laneorchestrator doctor --json",
     "python3 -m laneorchestrator doctor --essential --json",
-    "python3 -m laneorchestrator status --json",
+    "python3 -m laneorchestrator status --essential --json",
     "python3 -m laneorchestrator setup",
     "python3 -m laneorchestrator setup --json",
     'python3 -m laneorchestrator route --json --objective "Fix a README typo" --known-area --acceptance-criteria --files 1 --risk-assessment low',
@@ -220,6 +220,14 @@ class DocumentationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary).resolve()
             environment = dict(os.environ, CODEX_HOME=str(home), PATH="")
+            # The quickstart is for a fresh plugin, before optional profiles.
+            for name in ("doctor", "status"):
+                command = "python3 -m laneorchestrator " + name + " --essential --json"
+                self.assertIn(command, documented_local_commands())
+                first = subprocess.run([sys.executable, *shlex.split(command)[1:]], cwd=ROOT,
+                                       env=environment, text=True, capture_output=True, check=False)
+                self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertFalse(list(home.iterdir()))
             preview = subprocess.run(
                 [sys.executable, "-m", "laneorchestrator", "profiles", "install", "preview", "--json"],
                 cwd=ROOT, env=environment, text=True, capture_output=True, check=False

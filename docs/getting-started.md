@@ -77,11 +77,11 @@ In a project, use the installed skills. They resolve the packaged helpers from t
 python3 -m laneorchestrator --help
 python3 -m laneorchestrator version --json
 python3 -m laneorchestrator doctor --essential --json
-python3 -m laneorchestrator status --json
+python3 -m laneorchestrator status --essential --json
 python3 -m laneorchestrator voltagent inventory --json
 ```
 
-The version command reports the package version, manifest version and JSON envelope schema. Essential diagnostics check Python, the package, configuration and paths without probing the Codex CLI or inspecting global profiles. `status` describes configuration and control profiles. Inventory lists the bundled specialists. Use `activate status --json` to inspect local installation state separately from host-loaded roles.
+The version command reports the package version, manifest version and JSON envelope schema. Essential diagnostics check Python, the package, configuration and paths without probing the Codex CLI or requiring global profiles. Inventory lists the bundled specialists. Use `activate status --json` to inspect local installation state separately from host-loaded roles.
 
 The skill uses [routing v3](routing-v3.md) by default. For an offline assignment card, try the [v3 example](routing-v3.md#try-a-decision-without-spending-credits). Unversioned `orchestrate` still returns a schema-2 scope card for existing integrations.
 
