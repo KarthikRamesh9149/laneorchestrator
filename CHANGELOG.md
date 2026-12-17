@@ -4,6 +4,15 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+- Route once and hand each reserved specialist a focused brief with its allowed files, checks and review requirements.
+- Add `--brief` for single-owner decisions and `--focus` for bounded source excerpts supplied on standard input. Keep excerpts out of the routing decision.
+- Group related reads and verification steps. Preserve full checks when scope, risk or failures require them.
+- Preserve independent review for stream and checkpoint recovery. Distinguish restoring a number's sign after rounding from restoring files or snapshots.
+- Measure reported tokens and elapsed time per verified completion. Include [78 matched comparisons](reports/2026-12-17-native-comparison.md), with unsuccessful attempts and corrections.
+- Check plugin manifests against the package version independently of the unchanged v0.4.0 profile templates.
+
 ## [0.4.0] - 2026-12-15
 
 - Make routing v3 the default for `$laneorchestrator` and implicit skill use. Keep unversioned CLI calls on schema 2 and preserve the `--legacy` contract.

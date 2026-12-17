@@ -2,7 +2,7 @@
 
 ## Request
 
-> `$laneorchestrator Add project pagination and update the typed client. Reuse our existing cursor format and page schema.`
+> `$laneorchestrator Add project pagination and update the typed client. Reuse our existing cursor format and response fields.`
 
 ## Divide the work
 

@@ -123,11 +123,14 @@ def _metrics(rows):
     attempts = [row for row in rows if row["status"] != "not_run"]
     accepted = sum(row["accepted"] for row in attempts)
     totals = {k: _total([row[k] for row in attempts]) for k in (*METRICS, "workflow_spend")}
+    tokens = _total([totals[k] for k in ("uncached_input_tokens", "cached_input_tokens", "output_tokens")])
     spend = totals["workflow_spend"]
     times = [row["elapsed_ms"] for row in attempts]
     timed = bool(times) and None not in times
     # The nearest-rank p95 is the maximum for at most six observations.
-    return dict(totals, attempted=len(attempts), accepted=accepted,
+    return dict(totals, attempted=len(attempts), accepted=accepted, total_tokens=tokens,
+                tokens_per_accepted=tokens / accepted if accepted and tokens is not None else None,
+                ms_per_accepted=totals["elapsed_ms"] / accepted if accepted and timed else None,
                 millicredits_per_accepted=spend / accepted if accepted and spend is not None else None,
                 median_ms=median(times) if timed else None, p95_ms=max(times) if timed else None)
 
@@ -197,9 +200,15 @@ def scorecard(data):
         stops.add("schedule_exhausted")
     safety = "blocked" if any(r.get("violations") for r in outcomes) else (
         "clear" if all(r.get("safety_observed") for r in outcomes) else "incomplete")
+    verified = judged == len(schedule) and stops == {"schedule_exhausted"}
+    deltas = None
+    if verified:
+        native, skill = (arms[arm] for arm in ARMS)
+        deltas = {key: None if None in (native[key], skill[key]) else skill[key] - native[key]
+                  for key in ("accepted", "total_tokens", "elapsed_ms", "workflow_spend")}
     return dict(schema_version=1, protocol_sha256=data["protocol_sha256"], planned_pairs=len(schedule),
                 schedule=schedule, outcomes=outcomes, arms=arms, judged_pairs=judged, safety=safety,
-                equal_budget_verified=judged == len(schedule) and stops == {"schedule_exhausted"},
+                equal_budget_verified=verified, paired_deltas=deltas,
                 judging_spend=_total(judging), total_spend=spent, budget=budget, unit="millicredits",
                 preflight=dict(can_start_pair=not stops, stop_reasons=sorted(stops),
                                next_task=next_pair["id"] if next_pair else None),

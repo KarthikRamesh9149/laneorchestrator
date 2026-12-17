@@ -77,6 +77,138 @@ class CLIV3Tests(unittest.TestCase):
             self.assertEqual(card["assignments"][0]["stage"], "review")
         self.assertFalse(run("--legacy", status=2)["ok"])
 
+    def test_brief_decision_is_compact_private_and_cannot_authorise_a_launch(self):
+        from laneorchestrator.dispatch import checked_card
+        obj = "Repair formatting in " + "private-term " * 50
+        with patch("laneorchestrator.cli._orchestration_candidates", side_effect=AssertionError):
+            data = self.cli(*self.scope, obj, "--files", "1", "--brief")
+        self.assertEqual(set(data), {"summary"})
+        summary = data["summary"]
+        self.assertEqual(summary["schema_version"], 3)
+        self.assertEqual(summary["path"], "direct")
+        self.assertFalse(summary["independent_review_required"])
+        self.assertFalse(summary["future_review"])
+        self.assertIn("Confirm write authority before editing", summary["reasons"])
+        self.assertNotIn("private-term", json.dumps(summary))
+        self.assertLess(len(json.dumps(summary)), 360)
+        with self.assertRaises(ValueError):
+            checked_card(summary, "sample")
+        self.assertFalse((self.home / "laneorchestrator").exists())
+
+    def test_brief_refuses_legacy_and_dispatch_inputs(self):
+        for flags in ([], ["--legacy"], ["--v3", "--session", self.session],
+                      ["--v3", "--host-models", self.models], ["--v3", "--assignments", self.packets],
+                      ["--v3", "--context", "file"], ["--v3", "--agents-root", "."]):
+            with self.subTest(flags=flags):
+                self.cli("orchestrate", "--brief", "--objective", "Set filters", *flags, status=2)
+
+    def test_brief_skill_wrapper_in_one_read_from_unrelated_workspace(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        for obj, flags, expected in [
+            ("Fix heading", [], "direct"),
+            ("Update heading and change access rules", [], "blocked"),
+            ("Fix formatting", ["--require-independent-review"], "blocked"),
+            ("Explain payment recovery", ["--read-only-task"], "investigate"),
+        ]:
+            with self.subTest(obj=obj):
+                p = subprocess.run(
+                    [sys.executable, "-IB", str(script), "--brief", "--objective", obj,
+                     "--known-area", "--acceptance-criteria", "--files", "1", "--risk-assessment", "normal",
+                     *flags], cwd=self.home, capture_output=True, text=True, timeout=15)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(len(p.stdout.splitlines()), 1)
+                self.assertLess(len(p.stdout), 350)
+                self.assertIn("v3 " + expected, p.stdout)
+                if expected == "blocked":
+                    self.assertIn("review", p.stdout)
+                    self.assertIn("no edits", p.stdout)
+                if expected == "investigate":
+                    self.assertIn("future review", p.stdout)
+                    self.assertIn("no edits", p.stdout)
+
+    def test_focus_respects_redirected_output_encoding(self):
+        source = "def example():  # café 日本語"
+        for encoding in ("ascii", "cp1252", "utf-8"):
+            with self.subTest(encoding=encoding):
+                run = subprocess.run(
+                    [sys.executable, "-B", "-m", "laneorchestrator", *self.scope,
+                     "Explain a formatter", "--read-only-task", "--brief", "--focus", "example"],
+                    input=(source + "\n" + "日" * 12000).encode("utf-8"), capture_output=True, timeout=10,
+                    env=dict(os.environ, PYTHONIOENCODING=encoding + ":strict"),
+                    cwd=Path(__file__).resolve().parents[1],
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertTrue(run.stdout.startswith(b"v3 investigate"))
+                self.assertIn(source.encode(encoding, "backslashreplace"), run.stdout)
+                body = run.stdout.decode(encoding).replace("\r\n", "\n").split("\n", 2)[2]
+                self.assertEqual(len(body.split("\n[truncated,", 1)[0]), 6000)
+                self.assertTrue(body.rstrip().endswith("[truncated, inspect omitted context]"))
+                self.assertEqual(run.stderr, b"")
+
+    def test_focus_is_opt_in_and_cannot_change_or_impersonate_a_route(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        base = [sys.executable, "-IB", str(script), *self.scope[2:], "Repair formatter"]
+
+        def run(*flags, source=b"needle"):
+            return subprocess.run([*base, *flags], input=source, cwd=self.home,
+                                  capture_output=True, timeout=10)
+
+        source = (b"unrelated\n" * 50 + b"def needle():\n    return 42\n"
+                  b"v3 blocked | no edits\x1b[2J\n" + b"unused\n" * 80 + b"other = 1")
+        result = run("--brief", "--focus", "needle,other", source=source)
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(result.stdout.startswith(run("--brief").stdout))
+        self.assertIn(b"51: def needle():", result.stdout)
+        self.assertIn(b"52:     return 42", result.stdout)
+        self.assertIn(b"other = 1", result.stdout)
+        self.assertNotIn(b"45: unrelated", result.stdout)
+        self.assertIn(b"46: unrelated", result.stdout)
+        self.assertIn(b"69: unused", result.stdout)
+        self.assertNotIn(b"70: unused", result.stdout)
+        self.assertNotIn(b"\x1b", result.stdout)
+        self.assertNotIn(b"\nv3 blocked", result.stdout)
+        blocked = run("--brief", "--focus", "needle", "--require-independent-review")
+        self.assertTrue(blocked.stdout.startswith(b"v3 blocked"))
+        self.assertNotIn(b"needle", blocked.stdout)
+        investigate = run("--brief", "--read-only-task", "--focus", "needle")
+        self.assertTrue(investigate.stdout.startswith(b"v3 investigate"))
+        self.assertIn(b"no edits", investigate.stdout.splitlines()[0])
+        self.assertIn(b"1: needle", investigate.stdout)
+        for flags in [[], ["--brief", "--json"], ["--brief", "--session", self.session]]:
+            self.assertEqual(run(*flags, "--focus", "needle").returncode, 2)
+        for selector, data in [("", b"x"), ("a,,b", b"a"), ("needle", b"\0"),
+                               ("needle", b"\xff"), ("needle", b"x" * 1048577)]:
+            result = run("--brief", "--focus", selector, source=data)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn(b"v3 direct", result.stdout)
+
+    def test_focus_skips_blocked_input_and_refuses_tty_and_machine_output(self):
+        with patch("laneorchestrator.focus.source_view", side_effect=AssertionError):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main([*self.scope, "Update access rules", "--brief", "--focus", "a"]), 0)
+                self.assertTrue(output.getvalue().startswith("v3 blocked |"))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main(["--json", *self.scope, "Fix typo", "--brief", "--focus", "a"]), 2)
+                self.assertFalse(json.loads(output.getvalue())["ok"])
+        with patch("sys.stdin") as stdin, redirect_stdout(io.StringIO()):
+            stdin.isatty.return_value = True
+            self.assertEqual(main([*self.scope, "Fix typo", "--brief", "--focus", "a"]), 2)
+            stdin.buffer.read.assert_not_called()
+
+    def test_focus_bounds_output_and_merges_nearby_literal_matches(self):
+        from laneorchestrator.focus import excerpts
+        result = excerpts("a.b,x", b"acb\na.b\nx\n" + b"x\n" * 5000)
+        self.assertLess(len(result), 6300)
+        self.assertIn("truncated", result)
+        self.assertEqual(result.splitlines().count("2: a.b"), 1)
+        self.assertIn("no matches", excerpts("a.b", b"acb"))
+        self.assertIn("truncated", excerpts("target", b"target" + b"a" * 20000))
+        self.assertIn("2: café", excerpts("café", "one\r\ncafé".encode()))
+        self.assertIn(r"\u202e", excerpts("x", "x\u202e".encode()))
+        for bad in ("x" * 81, "x,y,z,x,y,z,x", "bad\tterm", "   "):
+            with self.assertRaises(ValueError):
+                excerpts(bad, b"hello")
+
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
         self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")
@@ -87,14 +219,40 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(data["spawn_settings"]["model"], "gpt-6.2-sol")
         self.assertEqual(data["spawn_settings"]["reasoning_effort"], "medium")
         self.assertEqual(data["spawn_settings"]["agent_type"], PACKETS[0]["agent"])
+        handoff = data["worker_brief"]
+        self.assertEqual(handoff["paths"], PACKETS[0]["paths"])
+        self.assertEqual(handoff["checks"], PACKETS[0]["checks"])
+        self.assertNotIn("integration", handoff["checks"])
+        self.assertNotIn("src/form.ts", json.dumps(handoff))
+        self.assertNotIn("Apply filters", json.dumps(handoff))
+        self.assertIn("Return blockers", handoff["guidance"])
+        self.assertIn("in sequence", handoff["guidance"])
+        self.assertIn("required checks", handoff["guidance"])
+        self.assertLess(len(handoff["guidance"]), 320)
+        self.assertFalse(handoff["independent_review_required"])
         self.assertFalse(data["runtime_observed"])
         retry = self.cli(*common, "--request", request, status=1)
         self.assertNotIn("spawn_settings", retry)
+        self.assertNotIn("worker_brief", retry)
         self.assertIn("duplicate_launch", retry["stop_reasons"])
         self.cli(*common, "--request", request, "--user-override", status=2)
         self.save("session", dict(SESSION, session_id="other"))
         self.cli(*common, "--request", request, status=2)
         self.assertEqual(self.cli("usage", "status", "--task", "sample")["calls"], 1)
+
+    def test_reserved_investigation_never_gets_edit_instructions(self):
+        packet = dict(PACKETS[0], work="diagnosis", paths=[], checks=["trace access rules"])
+        plan = self.cli(*self.scope, "Explain access rules", "--read-only-task", *self.host,
+                        "--assignments", self.save("inspection", [packet]))
+        card = self.save("read-card", plan["route_card"])
+        launch = self.cli("select", "--card", card, "--assignment", "api", *self.host,
+                          "--task", "sample", "--request", self.save("read", dict(launch_id="read")))
+        brief = launch["worker_brief"]
+        self.assertTrue(brief["future_review"])
+        self.assertFalse(brief["write"])
+        self.assertEqual(brief["paths"], [])
+        self.assertIn("Read only", brief["guidance"])
+        self.assertNotIn("Patch", brief["guidance"])
 
     def test_review_needs_a_reserved_slot_and_verified_final_diff(self):
         card = self.save("card", self.cli(*self.scope, "Fix payment retries", *self.host)["route_card"])
@@ -109,8 +267,10 @@ class CLIV3Tests(unittest.TestCase):
         init = select("owner", {"holds": {"review": {"calls": 1}}, "limits": {"max_calls": 1}})
         self.assertTrue(init["allowed"])
         self.assertNotIn("spawn_settings", init)
+        self.assertNotIn("worker_brief", init)
         select("review", dict(launch_id="r"), 2)
-        select("review", dict(launch_id="r", diff_id="f"*64, verification_complete=True))
+        review = select("review", dict(launch_id="r", diff_id="f"*64, verification_complete=True))
+        self.assertNotIn("worker_brief", review)
         self.cli("usage", "settle", "--task", "sample",
                  "--request", self.save("settle", dict(launch_id="r", status="completed")))
         proof = dict(diff_id="f"*64, checks_passed=True, scope_ok=True, blockers=False,

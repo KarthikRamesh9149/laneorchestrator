@@ -4,7 +4,8 @@
 
 | Source | What it contains | Update behavior |
 | --- | --- | --- |
-| v0.4.0 source checkout | Plain `$laneorchestrator` uses [routing v3](routing-v3.md) by default | Inspect the commit and CI before updating |
+| [v0.5.0](releases/v0.5.0.md) | [Routing v3](routing-v3.md), focused source reads and scoped specialist briefs | Refresh the plugin. Matching v0.4.0 profiles can stay in place. |
+| [v0.4.0](releases/v0.4.0.md) | First version with routing v3 by default | Upgrade the plugin to get the more focused workflow |
 | Historical `v0.3.0` tag | Pinned Astra-led schema-2 workflow | Check its assets, attestation and release evidence |
 | `v0.2.4` | The previously published fixed-lane version | Immutable release; does not contain Astra support |
 
@@ -12,13 +13,11 @@ Use the Git commit as well as the version when reporting a source issue. Merging
 source changes does not publish a release or create a tag. Check the repository's
 release page for available tagged releases and their evidence.
 
-To pin routing v3, first verify that [the release list](https://github.com/KarthikRamesh9149/laneorchestrator/releases)
-shows v0.4.0 with its checksums and attestations. Until then, use a reviewed
-v0.4.0 checkout and the [source quickstart](getting-started.md). For a fresh
-installation from a verified tag, run the following commands.
+For a pinned installation, check the [release list](https://github.com/KarthikRamesh9149/laneorchestrator/releases)
+for v0.5.0, its checksums and attestations. Once verified, register that tag in a fresh Codex home.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.4.0
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.5.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
@@ -29,13 +28,17 @@ codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-For v0.4.0, follow the [source quickstart](getting-started.md). Verify that the installed skill and CLI come from the intended checkout. Ordinary skill requests need no flag or preset change. Existing CLI callers still receive schema 2 from `orchestrate`. To adopt schema 3 in an integration, pass `--v3` and follow the [host integration guide](routing-v3.md#host-integration). Before returning to the pinned workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
+The [source quickstart](getting-started.md) covers setup and diagnostics. Verify that the installed skill and CLI come from the intended version. Ordinary skill requests need no flag or preset change. Existing CLI callers still receive schema 2 from `orchestrate`. To adopt schema 3 in an integration, pass `--v3` and follow the [host integration guide](routing-v3.md#host-integration). Before returning to a schema-2 workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
+
+## Moving from v0.4.0
+
+Update the plugin registration using the steps below. Check `version --json`, `doctor --json` and `status --json` from the new checkout. The package and both manifests should report 0.5.0. A managed profile can still show template version 0.4.0. If the contents and receipts match, skip profile migration and open a new Codex task. Investigate unexpected differences before applying any update.
 
 ## Switch an existing installation to a reviewed checkout
 
 1. Finish active work using the old profiles. Record the source/tag you currently use and keep any local edits.
 2. Obtain the intended source checkout using the [quickstart](getting-started.md). Review its commit, changelog and CI.
-3. Remove the old plugin registration, then its marketplace registration:
+3. From a directory outside the installed plugin cache, remove the old plugin registration and then its marketplace registration. Removing the plugin also removes its cached working directory.
 
 ```sh
 codex plugin remove laneorchestrator@laneorchestrator

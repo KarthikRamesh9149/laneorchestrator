@@ -2,7 +2,7 @@
 
 ## Request
 
-> `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
+> `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
 ## What the owner inspects
 

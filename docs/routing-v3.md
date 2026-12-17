@@ -1,6 +1,6 @@
 # Routing v3
 
-The v0.4.0 skill uses routing v3 by default. Start a Codex task with a plain request.
+The v0.5.0 skill uses routing v3 by default. Start a Codex task with a plain request.
 
 > `$laneorchestrator Add a filter to the reports page and verify empty results.`
 
@@ -17,6 +17,58 @@ python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known
 ```
 
 Look for `data.route_card.execution.path` equal to `direct`, an empty `assignments` list and `runtime_observed: false`. A direct recommendation still needs normal host permissions. Omit the inspected facts and the result becomes `investigate`. Unknown scope stays read-only. A host can supply one focused read-only investigation with no writable paths. A requested review does not recursively schedule another review.
+
+## Short decisions for the current owner
+
+For work with one owner and no ledger, add `--brief` to the example above.
+Omit `--json` for a single line. The same v3 planner evaluates the objective,
+scope and review flags, without a host snapshot or proposed assignments. The
+summary keeps the decision, reasons, checks and both review flags. It omits the
+objective, fingerprints and dispatch fields. A successful command can still
+report `blocked`. Only `direct` with confirmed scope and write authority allows
+the current owner to proceed. Investigations stay read-only.
+
+Use the full card for a tracked budget, delegation or independent review.
+The brief command rejects discovery, session and assignment inputs. Its output
+cannot be passed to `select` or used as evidence of execution. If the task
+changes, reassess its actual scope before editing. Never drop a review or
+budget requirement to obtain a direct decision.
+
+### Read source during a decision
+
+For a known target, you can combine the decision and first read in one call.
+Redirect a single authorised, non-sensitive source file on standard input.
+
+```sh
+python3 -IB skills/laneorchestrator/scripts/orchestrate.py --brief \
+  --objective 'Explain the CLI renderer' --read-only-task --known-area \
+  --acceptance-criteria --files 1 --risk-assessment normal --focus render_human \
+  < laneorchestrator/diagnostics.py
+```
+
+The first line is the decision. The optional view shows the script's Python
+version and numbered, untrusted excerpts. Supply up to six comma-separated
+literal strings, each up to 80 characters. Matching is case-sensitive. Windows
+include five lines before and eighteen after each hit, merging overlaps.
+Line numbers reveal gaps. Inspect missing context before relying on a match.
+Input must be UTF-8 text up to 1 MiB. The view stops at 6,000 characters
+with a truncation marker. Characters unavailable in the terminal encoding
+appear as backslash escapes. Source can appear in your terminal and session logs.
+
+The planner never receives source from this option. A blocked decision skips
+the read. The shell still opens redirected files, so use regular files only.
+JSON and full cards reject `--focus`. Omit it for already loaded context.
+
+## Route once for each assignment
+
+For delegated work, a successful card-bound worker reservation returns
+`worker_brief` alongside `spawn_settings`. Send the worker its task and
+constraints, the brief and the relevant evidence. The worker checks local
+instructions and runs the scoped verification. It reports blockers instead of
+starting another router. The coordinator retains responsibility for full
+verification, usage settlement and any required independent review.
+The brief contains no model choices or permission grants. A rejected launch,
+an owner preflight and a reviewer reservation return no worker brief.
 
 ## Which model and effort?
 

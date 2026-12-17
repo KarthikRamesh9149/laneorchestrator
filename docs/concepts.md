@@ -8,7 +8,7 @@ The user's request and applicable host-recognized instructions remain authoritat
 
 ## Routing v3
 
-In the v0.4.0 source, `$laneorchestrator` calls `orchestrate --v3` by default. The current owner investigates uncertain scope, works directly or proposes up to two independent workers. A consequential change needs a fresh reviewer and a reserved review call before editing. When a required review is unavailable, implementation stops.
+In the v0.5.0 source, `$laneorchestrator` calls `orchestrate --v3` by default. The current owner investigates uncertain scope, works directly or proposes up to two independent workers. A consequential change needs a fresh reviewer and a reserved review call before editing. When a required review is unavailable, implementation stops.
 
 Each assignment names an agent, exact model ID and thinking level. Workers and reviewers inherit the active model and effort unless changes to each field are separately permitted. Any of the 172 bundled specialists can be considered with a verified neutral binding and compatible permissions. Role names do not select a model. `ultra` and `persistent` are opt-in mode suggestions only.
 

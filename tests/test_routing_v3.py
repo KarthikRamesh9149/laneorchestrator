@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from laneorchestrator.routing import RouteFacts
-from laneorchestrator.workflow import plan, revalidate
+from laneorchestrator.workflow import owner_summary, plan, revalidate
 from tests.test_assignments import ACTIVE, CFG, CURRENT
 from tests.test_catalogue import MODELS
 
@@ -27,6 +27,47 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_stream_recovery_requires_fresh_review_even_at_normal_declared_risk(self):
+        for text in ("Fix event-stream recovery after reconnect", "Change checkpoint recovery on restart"):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked")
+            card = route(facts)
+            self.assertTrue(card["execution"]["reserve_before_edit"])
+            self.assertTrue(card["verification"]["independent_review_required"])
+            self.assertEqual(card["assignments"][-1]["stage"], "review")
+            read = owner_summary(RouteFacts(text, True, True, 1, "normal", read_only=True), CFG)
+            self.assertEqual(read["path"], "investigate")
+            self.assertTrue(read["future_review"])
+
+    def test_restoring_a_numeric_sign_preserves_other_review_signals(self):
+        objective = "Round an absolute magnitude to weeks, then restore the sign for display"
+        for text in (objective, "Format the rounded number and restore its original sign.",
+                     "Round magnitudes, then restore sign for short and long labels",
+                     "Round the magnitude to the nearest week with half ties away from zero, "
+                     "then restore the sign. Preserve default output."):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "direct", text)
+            self.assertNotIn("restore", route(facts)["risk_signals"])
+        for text in ("Restore the sign", "Restore the sign-in flow after rounding a number",
+                     "Round the corners and restore the sign.",
+                     "Round a number and restore the signed package",
+                     "Round and restore the sign of the document",
+                     "Round the number, restore the sign and restore a snapshot",
+                     "Round the absolute value and restore the sign. Restore sign.db from yesterday’s snapshot.",
+                     "Round the number in the UI and restore sign.db from the last snapshot.",
+                     "Round the number and restore the sign.csv file.",
+                     "Round a decimal and restore the sign. Restore the sign.",
+                     "Round the number. In a separate task restore the sign.",
+                     "Round an absolute value then restore sign for display from an archive.",
+                     objective + " and update the database", objective + " and change access rules"):
+            facts = RouteFacts(text, True, True, 1, "normal")
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked", text)
+        for facts in (RouteFacts(objective, True, True, 1, "high"),
+                      RouteFacts(objective, True, True, 1, "normal", require_review=True)):
+            self.assertEqual(owner_summary(facts, CFG)["path"], "blocked")
+        self.assertEqual(owner_summary(RouteFacts(objective, False, False, 1, "unknown"), CFG)["path"],
+                         "investigate")
+
     def test_direct_work_and_readonly_need_no_extra_agents(self):
         self.assertEqual(route()["execution"]["path"], "direct")
         self.assertEqual(route(session={}, models={})["execution"]["path"], "direct")
@@ -127,6 +168,26 @@ class RouteTests(unittest.TestCase):
                                  case["expected"]["card_review"])
                 self.assertEqual(card["execution"]["path"] == "investigate",
                                  case["expected"]["card_kind"] == "investigation")
+
+    def test_all_300_owner_summaries_preserve_checks_and_review_without_dispatch(self):
+        from scripts.evaluate_astra import corpus
+        cases, _ = corpus()
+        self.assertEqual(len(cases), 300)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                facts = RouteFacts(case["objective"], **case["facts"])
+                summary = owner_summary(facts, CFG)
+                full = route(facts, session={}, models={})
+                self.assertEqual(summary, dict(schema_version=3, path=full["execution"]["path"],
+                                               reasons=full["execution"]["reasons"], **full["verification"]))
+                expected = case["expected"]
+                if expected["card_kind"] == "investigation":
+                    self.assertEqual(summary["path"], "investigate")
+                    self.assertIn("no edits", summary["checks"])
+                elif expected["card_review"]:
+                    self.assertEqual(summary["path"], "blocked")
+                else:
+                    self.assertEqual(summary["path"], "direct")
 
     def test_read_only_override_and_missing_capability(self):
         with self.assertRaises(ValueError):

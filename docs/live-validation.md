@@ -1,5 +1,11 @@
 # Astra execution evidence
 
+## December 2026 · GPT-6.3 Astra comparisons
+
+The [comparison report](../reports/2026-12-17-native-comparison.md) covers 40 App Server turns and 116 Desktop worker turns. The [per-attempt measurements](../reports/2026-12-17-native-comparison.csv) include earlier designs, failed first attempts and corrections. Both sides used the same model and thinking level within each pair. The study measures functional results, elapsed time and token counters. It leaves actual weekly allowance savings and automatic model selection quality open.
+
+## September 2026 · Initial implementation fixture
+
 On 2026-09-07, four separate Codex CLI processes completed the same isolated Python implementation fixture with the generated Python specialist instructions. Requested combinations were Luna/high, Terra/medium, Sol/medium, and Astra/high. Each process exited successfully, preserved the supplied tests, and passed five independently executed unit tests. The tests cover normalization, aggregation, invalid inputs, Unicode casefolding, and input preservation.
 
 A fifth, read-only Sol/high process independently reviewed the Astra implementation against the original requirements. It approved the fixture, ran the native tests and additional edge-case probes, and left both source and tests unchanged. It identified optional additional test cases, not implementation defects. This is a review of the fixture, not an independent review of the entire LaneOrchestrator change.

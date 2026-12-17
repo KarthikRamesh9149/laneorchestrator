@@ -161,6 +161,10 @@ def build_parser() -> argparse.ArgumentParser:
     versions = orchestrate.add_mutually_exclusive_group()
     versions.add_argument("--legacy", action="store_true", help="Return the deprecated fixed-lane v1 card")
     versions.add_argument("--v3", action="store_true", help="Use the skill's default schema-3 assignment routing")
+    orchestrate.add_argument("--brief", action="store_true",
+                             help="Summarise a v3 owner decision without discovery or dispatch inputs")
+    orchestrate.add_argument("--focus", metavar="TERMS",
+                             help="Show source around comma-separated literals from stdin with human --brief")
     orchestrate.add_argument("--host-models")
     orchestrate.add_argument("--session")
     orchestrate.add_argument("--assignments", help="coordinator-proposed independent work packets")
@@ -421,6 +425,11 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise DomainError("INVALID_ARGUMENTS", "--objective must not exceed {0} characters".format(MAX_QUERY_CHARS))
     _home, state, agents = _runtime_paths()
     config = load_config(state)
+    if args.focus is not None and (not args.brief or getattr(args, "json", False)):
+        raise ValueError("--focus requires human --brief output")
+    if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
+                       or args.assignments is not None or args.context or args.agents_root):
+        raise ValueError("--brief requires --v3 with scope facts only")
     if not args.v3 and any((args.session, args.host_models, args.assignments)):
         raise ValueError("session, catalogue and assignments require --v3")
     if not getattr(args, "legacy", False):
@@ -429,7 +438,14 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
                            args.risk_assessment, getattr(args, "change_scope", "behavior"),
                            getattr(args, "read_only_task", False), getattr(args, "require_independent_review", False))
         if args.v3:
-            from .workflow import plan
+            from .workflow import owner_summary, plan
+            if args.brief:
+                summary = owner_summary(facts, config)
+                data = {"summary": summary}
+                if args.focus is not None and summary["path"] in ("direct", "investigate"):
+                    from .focus import source_view
+                    data["excerpts"] = source_view(args.focus)
+                return command_result("orchestrate", data=data)
             session, models = _host_inputs(args)
             packets = _read_json(args.assignments) if args.assignments else []
             card = plan(facts, session, models, packets, config)

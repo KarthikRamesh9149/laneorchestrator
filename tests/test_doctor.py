@@ -18,6 +18,7 @@ from laneorchestrator.doctor import (
     _codex_executable,
     _probe_codex,
     check_codex_cli,
+    check_manifests,
     inspect_role_evidence,
     run_doctor,
 )
@@ -65,11 +66,11 @@ def _profile_fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str]]:
     manifests = {
         repo / ".codex-plugin" / "plugin.json": {
             "name": "laneorchestrator",
-            "version": "0.4.0",
+            "version": "0.5.0",
         },
         repo / "plugin.json": {
             "name": "laneorchestrator",
-            "version": "0.4.0",
+            "version": "0.5.0",
         },
         repo / ".agents" / "plugins" / "marketplace.json": {
             "name": "laneorchestrator",
@@ -138,6 +139,20 @@ def _tree_snapshot(root: Path) -> list[tuple[str, str, int, str]]:
 
 
 class DoctorContractTests(unittest.TestCase):
+    def test_manifests_follow_package_version_without_rewriting_unchanged_templates(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo, _, agents, _ = _profile_fixture(Path(temp))
+            before = _tree_snapshot(agents)
+            manifest, bundled = check_manifests(repo)
+            self.assertEqual((manifest.level, bundled.level), (Level.PASS, Level.PASS))
+            for path in [repo / "plugin.json", repo / ".codex-plugin" / "plugin.json"]:
+                original = path.read_bytes()
+                path.write_text(json.dumps({"name": "laneorchestrator", "version": "0.4.0"}))
+                manifest, bundled = check_manifests(repo)
+                self.assertEqual((manifest.level, bundled.level), (Level.FAIL, Level.PASS))
+                path.write_bytes(original)
+            self.assertEqual(_tree_snapshot(agents), before)
+
     def test_doctor_emits_the_exact_stable_diagnostic_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

@@ -1,7 +1,7 @@
 """Fail-closed filesystem primitives used by the control plane.
 
 Reads reject terminal links and inspection/open replacement races.  State
-mutation is POSIX-only for v0.4.0 and keeps the validated parent directory
+mutation is POSIX-only and keeps the validated parent directory
 descriptor held for every destination operation.
 """
 
@@ -15,6 +15,8 @@ import secrets
 import stat
 from pathlib import Path
 from typing import Optional, Tuple
+
+from . import __version__
 
 try:
     import fcntl
@@ -63,7 +65,7 @@ def platform_mutation_supported() -> Tuple[bool, str]:
     """Report whether required descriptor-relative mutation guarantees exist."""
 
     if os.name == "nt":
-        return False, "native Windows mutation is unsupported in v0.4.0"
+        return False, f"native Windows mutation is unsupported in v{__version__}"
     if os.name != "posix":
         return False, "filesystem mutation requires POSIX descriptor semantics"
     if fcntl is None:

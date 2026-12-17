@@ -118,6 +118,22 @@ def error_result(command: str, code: str, message: str) -> CommandResult:
 def render_human(result: CommandResult) -> str:
     """Render a concise, uncoloured view of a command result."""
 
+    if result.ok and result.command == "orchestrate" and "summary" in result.data:
+        summary = result.data["summary"]
+        parts = ["v{} {}".format(summary["schema_version"], summary["path"])]
+        if summary["path"] == "blocked":
+            parts.append("no edits")
+        if summary["independent_review_required"]:
+            parts.append("independent review required")
+        if summary["future_review"]:
+            parts.append("future review required")
+        parts.extend(summary["reasons"])
+        parts.append("check " + ", ".join(summary["checks"]))
+        decision = " | ".join(parts)
+        if "excerpts" in result.data:
+            return decision + "\n" + result.data["excerpts"]
+        return decision
+
     lines = [
         "command: {0}".format(result.command),
         "status: {0}".format("ok" if result.ok else "failed"),

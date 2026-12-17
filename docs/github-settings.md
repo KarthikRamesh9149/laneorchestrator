@@ -1,12 +1,12 @@
 # GitHub repository settings
 
-This maintainer reference records the settings inspected on 2026-09-07. Inspect the live GitHub API again before changing them; a document is not proof of current enforcement.
+This maintainer reference records the settings inspected on 2026-12-17. Inspect the live GitHub API again before changing them. Confirm active enforcement on the repository.
 
 ## Public repository
 
 - Default branch: `main`; completed maintenance should leave only `main` on the upstream repository.
 - Issues and Discussions are enabled. Bug and feature forms route support questions and private security reports separately.
-- Description: `Astra-led orchestration for Codex: automatic model and thinking selection with 172 specialist agents.`
+- Description: `A Codex skill that keeps simple edits with one agent, coordinates 172 specialists and reserves independent review for risky changes.`
 - Homepage: `https://github.com/KarthikRamesh9149/laneorchestrator#readme`
 - Topics: `codex`, `ai-agents`, `agent-routing`, `developer-tools`, `python`, `security`, `open-source`.
 - CI and security workflows run on changes; the release workflow supplies separate release evidence.

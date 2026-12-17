@@ -1,5 +1,7 @@
 # Workflow benchmark
 
+For measured outcomes, see the [local package and public benchmark comparison](../reports/2026-12-17-native-comparison.md). That study used external functional tests. The six-pair protocol below also requires independent blind judging and budget receipts.
+
 ## Native Codex and the installed skill
 
 The [six-pair pilot](../benchmarks/paired-pilot-v1.json) compares native Codex
@@ -70,6 +72,18 @@ Workflow spend per acceptance includes failed attempts and workflow reviews.
 Research judging counts separately towards total spend. Unknown cost or zero
 acceptances leaves the ratio unavailable. Median and nearest-rank p95 use
 attempted elapsed times. Missing timing leaves both unavailable.
+
+Compare `tokens_per_accepted` and `ms_per_accepted` alongside the number
+accepted. Both ratios include failed attempts. A missing counter or zero
+acceptances leaves the affected ratio null. Split input into uncached and
+cached tokens first. Count reasoning once within output. `total_tokens`
+adds those three disjoint counters.
+
+After all six pairs meet the budget and evidence checks, `paired_deltas`
+shows the installed skill's totals minus native Codex's totals. A negative
+token delta means fewer tokens. Check `accepted`, `elapsed_ms` and actual
+`workflow_spend` separately. Token counts alone cannot establish savings
+against an account's weekly limit.
 
 Six pairs are diagnostic. Promotion stays disabled. For stronger claims, freeze
 unseen repositories separately, size the study from pilot variance and repeat

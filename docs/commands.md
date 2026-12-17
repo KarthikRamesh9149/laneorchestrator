@@ -26,12 +26,14 @@ Use `$laneorchestrator` in Codex for a task that should actually be implemented.
 
 ## Routing v3
 
-In the v0.4.0 source, plain `$laneorchestrator` uses routing v3 by default. The skill passes `--v3` to the CLI. For a direct integration, include that flag to get a schema-3 assignment card. Unversioned `orchestrate` still returns the schema-2 scope card used by the historical `v0.3.0` workflow.
+In the v0.5.0 source, plain `$laneorchestrator` uses routing v3 by default. The skill passes `--v3` to the CLI. For a direct integration, include that flag to get a schema-3 assignment card. Unversioned `orchestrate` still returns the schema-2 scope card used by the historical `v0.3.0` workflow.
 
 | Command fragment | Effect |
 | --- | --- |
 | `policy --host-models PATH` | Show supported settings and assignment preferences from a host snapshot. |
 | `orchestrate --v3 --objective TEXT [route options] [--session PATH] [--host-models PATH] [--assignments PATH]` | Plan without launching or reserving. Missing host evidence prevents delegation. |
+| `orchestrate --v3 --brief --objective TEXT [scope facts] [--json]` | Return a one-line owner decision or `data.summary`. Excludes assignment and discovery inputs. |
+| `orchestrate --v3 --brief --objective TEXT [scope facts] --focus TERMS < FILE` | Append [bounded excerpts](routing-v3.md#read-source-during-a-decision) from an authorised source file to human output. |
 | `select --card PATH --assignment ID --task ID --session PATH --host-models PATH --request PATH` | Revalidate the card and commit a local reservation before returning launch settings. Use `owner` for preflight without a launch. |
 | `usage status --task ID` | Inspect the local task ledger. |
 | `usage outcome --task ID --card PATH --request PATH` | Assess host-supplied checks, scope, blockers and review against the final diff. |

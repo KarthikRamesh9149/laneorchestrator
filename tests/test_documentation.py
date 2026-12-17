@@ -13,6 +13,11 @@ from pathlib import Path
 from typing import Iterable, List, Tuple
 
 from laneorchestrator import __version__
+from laneorchestrator.config import load_config
+from laneorchestrator.routing import RouteFacts
+from laneorchestrator.workflow import owner_summary
+
+
 ROOT = Path(__file__).resolve().parents[1]
 MARKDOWN_LINK = re.compile(r"!?(?:\[[^]]*\])\(([^)]+)\)")
 SHELL_FENCE = re.compile(r"```(?:sh|bash|shell)\n(.*?)```", re.DOTALL)
@@ -60,6 +65,10 @@ REQUIRED = (
 
 DOCUMENTED_LOCAL_COMMANDS = (
     "python3 -m laneorchestrator --help",
+    "python3 -IB skills/laneorchestrator/scripts/orchestrate.py --brief "
+    "--objective 'Explain the CLI renderer' --read-only-task --known-area "
+    "--acceptance-criteria --files 1 --risk-assessment normal --focus render_human "
+    "< laneorchestrator/diagnostics.py",
     "python3 -m laneorchestrator usage init --task example-01 --request init.json --json",
     "python3 -m laneorchestrator usage status --task example-01 --json",
     "python3 -m laneorchestrator usage reserve --task example-01 --request reserve.json --json",
@@ -112,7 +121,7 @@ def operational_markdown() -> Iterable[Path]:
 
 def documented_local_commands() -> Iterable[str]:
     def command_lines(text: str) -> Iterable[str]:
-        for line in text.splitlines():
+        for line in re.sub(r"\\\n[ \t]*", "", text).splitlines():
             command = line.strip()
             if command.startswith("python3 ") or command.startswith("sh "):
                 yield command
@@ -128,6 +137,28 @@ def documented_local_commands() -> Iterable[str]:
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_example_prompts_match_owner_decisions_after_inspection(self):
+        cases = [
+            ("small-change.md", 1, "low", "direct"),
+            ("normal-feature.md", 2, "normal", "direct"),
+            ("parallel-specialists.md", 2, "normal", "direct"),
+            ("high-risk-change.md", 2, "normal", "blocked"),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            config = load_config(Path(temporary).resolve())
+            for name, files, risk, expected in cases:
+                with self.subTest(example=name):
+                    doc = (ROOT / "docs/examples" / name).read_text(encoding="utf-8")
+                    prompt, = re.findall(r"^> `\$laneorchestrator ([^`\n]+)`$", doc, re.MULTILINE)
+                    if name == "normal-feature.md":
+                        for path in ("README.md", "docs/getting-started.md"):
+                            self.assertIn(prompt, (ROOT / path).read_text(encoding="utf-8"))
+                    facts = RouteFacts(prompt, True, True, files, risk)
+                    summary = owner_summary(facts, config)
+                    # A brief has no reserved review capacity or specialist packets.
+                    self.assertEqual(summary["path"], expected)
+                    self.assertEqual(summary["independent_review_required"], expected == "blocked")
+
     def test_required_public_surface_exists(self) -> None:
         self.assertEqual([name for name in REQUIRED if not (ROOT / name).is_file()], [])
 
@@ -139,7 +170,12 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(text, first)
         self.assertLess(first.index("docs/assets/laneorchestrator-product-demo.gif"), first.index("```mermaid"))
         self.assertIn("--ref v0.3.0", (ROOT / "docs/upgrading.md").read_text(encoding="utf-8"))
-        self.assertIn("v0.4.0", first)
+        self.assertIn("v" + __version__, first)
+        self.assertIn("docs/releases/v" + __version__ + ".md", first)
+        self.assertIn("reports/2026-12-17-native-comparison.md", first)
+        self.assertIn("reports/2026-12-17-native-comparison.csv", first)
+        self.assertIn("exclude the parent conversation", first)
+        self.assertIn("weekly allowance savings remain unknown", first)
         self.assertIn("uses [routing v3](docs/routing-v3.md) by default", first)
         self.assertIn("$laneorchestrator Add notification preferences", first)
         self.assertIn("release assets and evidence", first)
@@ -152,7 +188,7 @@ class DocumentationTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for heading in ("## What it does", "## Adaptive model and thinking", "## Trust, safety, and release evidence", "## FAQ"):
             self.assertIn(heading, readme)
-        for text in ("Luna or Terra", "Sol or Terra", "Sol/high, Terra/medium, Sol/medium", "fresh independent review", "per-task model and thinking", "artifact attestations", "1 · ASSESS", "2 · SELECT", "3 · EXECUTE", "4 · VERIFY"):
+        for text in ("GPT-6 Luna or GPT-6.1 Terra", "GPT-6.2 Sol or GPT-6.1 Terra", "High for integration", "fresh independent review", "per-task model and thinking", "artifact attestations", "1 · ASSESS", "2 · SELECT", "3 · EXECUTE", "4 · VERIFY"):
             self.assertIn(text, readme)
         self.assertNotIn("Every bundled profile uses the static", readme)
         for text in ("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Luna",
@@ -219,6 +255,17 @@ class DocumentationTests(unittest.TestCase):
                 arguments = shlex.split(command)
                 if arguments[0] == "python3":
                     arguments[0] = sys.executable
+                if "--focus" in arguments:
+                    self.assertEqual(arguments[-2:], ["<", "laneorchestrator/diagnostics.py"])
+                    result = subprocess.run(
+                        arguments[:-2], input=(ROOT / arguments[-1]).read_text(encoding="utf-8"),
+                        cwd=ROOT, env=environment, text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(result.stdout.startswith("v3 investigate |"))
+                    self.assertIn("no edits", result.stdout.splitlines()[0])
+                    self.assertIn("def render_human(", result.stdout)
+                    continue
                 if "--request" in arguments:
                     index = arguments.index("--request") + 1
                     arguments[index] = str(home / arguments[index])

@@ -1,6 +1,6 @@
 # Getting started
 
-This guide installs the v0.4.0 source and takes you through one task. The skill uses [routing v3](routing-v3.md) by default. If you already have a plugin installation, start with [upgrading](upgrading.md). The historical `v0.3.0` tag uses schema 2.
+This guide installs the v0.5.0 source and takes you through one task. The skill uses [routing v3](routing-v3.md) by default. If you already have a plugin installation, start with [upgrading](upgrading.md). The historical `v0.3.0` tag uses schema 2.
 
 ## 1. Check prerequisites
 
@@ -13,7 +13,7 @@ The active Codex host must expose the requested models and thinking levels. A pl
 
 ## 2. Install from a known directory
 
-Start in a reviewed v0.4.0 checkout. To fetch the current source, clone `main` and confirm the version below.
+Start in a reviewed v0.5.0 checkout. To fetch the current source, clone `main` and confirm the version below.
 
 ```sh
 git clone --branch main https://github.com/KarthikRamesh9149/laneorchestrator.git
@@ -55,7 +55,7 @@ Look for no unresolved required-capability failures, recognized managed profiles
 
 Open a small repository you can edit and send a request with a clear outcome. For example, in an app that already has a settings page:
 
-> `$laneorchestrator Add notification preferences to settings. Save per user and restore them after reload.`
+> `$laneorchestrator Add notification preferences to settings. Save each user's choices and load them on refresh.`
 
 The owner should inspect the relevant code before deciding whether to delegate. If the form and API already share a clear contract, the plan could be as simple as this.
 

@@ -2,7 +2,7 @@
 
 The dependency-free `laneorchestrator` package runs through `python3 -m laneorchestrator` from a source checkout or resolved installed plugin root. Marketplace users in an arbitrary workspace invoke `$laneorchestrator`, which resolves that root.
 
-The diagram shows [routing v3](routing-v3.md), the default for `$laneorchestrator` in the v0.4.0 source.
+The diagram shows [routing v3](routing-v3.md), the default for `$laneorchestrator` in the v0.5.0 source.
 
 ```text
 task + repository evidence

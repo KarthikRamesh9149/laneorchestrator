@@ -12,7 +12,7 @@ from scripts.verify_release import verify_release
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 TAG = "v" + VERSION
 TOPICS = (
     "codex", "ai-agents", "agent-routing", "developer-tools", "python", "security", "open-source",
@@ -20,7 +20,7 @@ TOPICS = (
 
 
 class VersionAlignmentTests(unittest.TestCase):
-    def test_v040_is_aligned_across_release_surfaces_and_archives(self) -> None:
+    def test_v050_is_aligned_across_release_surfaces_and_archives(self) -> None:
         self.assertEqual(laneorchestrator.__version__, VERSION)
         self.assertEqual(release_version(ROOT), VERSION)
         for relative in ("plugin.json", ".codex-plugin/plugin.json"):
@@ -32,9 +32,9 @@ class VersionAlignmentTests(unittest.TestCase):
         self.assertEqual(marketplace["plugins"][0]["name"], "laneorchestrator")
         self.assertEqual(marketplace["plugins"][0]["source"], {"path": ".", "source": "local"})
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## [0.4.0]", changelog)
-        self.assertIn("## [0.4.0] - 2026-12-15", changelog)
-        notes = (ROOT / "docs" / "releases" / "v0.4.0.md").read_text(encoding="utf-8")
+        self.assertIn("## [0.5.0]", changelog)
+        self.assertIn("## [0.5.0] - 2026-12-17", changelog)
+        notes = (ROOT / "docs" / "releases" / "v0.5.0.md").read_text(encoding="utf-8")
         self.assertIn(TAG, notes)
         self.assertIn("SHA256SUMS", notes)
         self.assertNotRegex(notes, re.compile(r"\b[a-f0-9]{64}\b", re.IGNORECASE))
@@ -53,7 +53,7 @@ class VersionAlignmentTests(unittest.TestCase):
         self.assertEqual(codeowners.strip(), "* @KarthikRamesh9149")
         self.assertNotRegex(codeowners, r"[/@].+\s+.+")
         settings = (ROOT / "docs" / "github-settings.md").read_text(encoding="utf-8")
-        self.assertIn("Astra-led orchestration for Codex: automatic model and thinking selection with 172 specialist agents.", settings)
+        self.assertIn("A Codex skill that keeps simple edits with one agent, coordinates 172 specialists and reserves independent review for risky changes.", settings)
         self.assertIn("https://github.com/KarthikRamesh9149/laneorchestrator#readme", settings)
         for topic in TOPICS:
             self.assertIn("`{0}`".format(topic), settings)

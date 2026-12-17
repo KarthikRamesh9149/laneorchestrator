@@ -4,7 +4,7 @@ Start with the symptom below. Run module commands from the source checkout, not 
 
 ## I installed it but do not see v3
 
-First check which interface you used. The v0.4.0 skill calls `orchestrate --v3` when you use `$laneorchestrator`. If you call `orchestrate` directly, include `--v3` for a schema-3 assignment card. Without the flag, the CLI returns schema 2 for compatibility.
+First check which interface you used. The v0.5.0 skill calls `orchestrate --v3` when you use `$laneorchestrator`. If you call `orchestrate` directly, include `--v3` for a schema-3 assignment card. Without the flag, the CLI returns schema 2 for compatibility.
 
 For an older installation, check `version --json` and the skill instructions in the resolved installed plugin root. The historical `v0.3.0` tag predates v3. Follow the [source quickstart](getting-started.md) and [migration guide](upgrading.md), then open a new task to reload the skill and profiles.
 
