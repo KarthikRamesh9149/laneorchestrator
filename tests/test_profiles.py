@@ -702,7 +702,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 preview_profiles("install", self.config, self.agents, self.state, now=100)
         with mock.patch(
             "laneorchestrator.profiles.platform_mutation_supported",
-            return_value=(False, "native Windows mutation is unsupported in v0.6.1"),
+            return_value=(False, "native Windows mutation is unsupported in v0.6.2"),
         ):
             with self.assertRaisesRegex(ProfileConflict, "native Windows"):
                 preview_profiles("install", self.config, self.agents, self.state, now=100)

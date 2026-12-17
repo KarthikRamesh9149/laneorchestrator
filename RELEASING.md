@@ -2,22 +2,22 @@
 
 ## Verify a download
 
-Use the [GitHub release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the intended tag. Check the annotated tag, its commit and the matching release workflow run. The v0.6.1 workflow prepares two sets of downloads.
+Use the [GitHub release page](https://github.com/KarthikRamesh9149/laneorchestrator/releases) for the intended tag. Check the annotated tag, its commit and the matching release workflow run. The v0.6.2 workflow prepares two sets of downloads.
 
 | Purpose | Files | Checksums |
 | --- | --- | --- |
-| Desktop plugin | `laneorchestrator-0.6.1-plugin.zip` | `plugin-SHA256SUMS` |
-| Source, tests and development tools | `laneorchestrator-0.6.1.tar.gz`, `laneorchestrator-0.6.1.zip` | `SHA256SUMS` |
+| Desktop plugin | `laneorchestrator-0.6.2-plugin.zip` | `plugin-SHA256SUMS` |
+| Source, tests and development tools | `laneorchestrator-0.6.2.tar.gz`, `laneorchestrator-0.6.2.zip` | `SHA256SUMS` |
 
 Download each set into its own empty directory. GitHub's automatic source archives have different contents. Compare the exact filenames and SHA-256 digests. On macOS, run `shasum -a 256 -c plugin-SHA256SUMS` in the plugin directory and `shasum -a 256 -c SHA256SUMS` in the source directory. On Linux, use `sha256sum -c` with the same filenames.
 
 Verify the GitHub artifact attestations for the plugin ZIP, its checksum file and both source archives. For the plugin ZIP, run the following command from its download directory.
 
 ```sh
-gh attestation verify laneorchestrator-0.6.1-plugin.zip \
+gh attestation verify laneorchestrator-0.6.2-plugin.zip \
   --repo KarthikRamesh9149/laneorchestrator \
   --signer-workflow KarthikRamesh9149/laneorchestrator/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.6.1
+  --source-ref refs/tags/v0.6.2
 ```
 
 Repeat with `plugin-SHA256SUMS` and the two source archives in their respective directories. Confirm the source commit matches the reviewed tag. The source checksum list identifies the two attested archives. A matching checksum by itself only establishes consistency with that list.

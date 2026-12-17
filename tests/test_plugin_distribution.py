@@ -34,7 +34,7 @@ from scripts.plugin_contents import (
 from scripts.verify_plugin import _extract, verify_plugin
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP_NAME = "laneorchestrator-0.6.1-plugin.zip"
+ZIP_NAME = "laneorchestrator-0.6.2-plugin.zip"
 
 
 def _manifests() -> tuple:

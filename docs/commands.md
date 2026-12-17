@@ -57,6 +57,7 @@ The installed skill defaults to [routing v3](routing-v3.md). The local planner r
 | `select --card PATH --session PATH --host-models PATH --assignment ID --task ID --request PATH` | Revalidate the card and reserve a launch. Use `owner` for preflight without a launch. |
 | `usage status --task ID --json` | Inspect reservations, actual usage, missing counters, retry costs and remaining capacity. |
 | `usage outcome --task ID --card PATH --request PATH --json` | Assess supplied checks, scope, blockers and review against the final diff. |
+| `usage estimate --request PATH --json` | [Compare metered and uncached scenarios](ledger.md#estimate-before-dispatch) using your counters and rates. Reads no task ledger. |
 
 Use `--mode auto|economy|quality|fast` for one v3 request. A mode alone leaves both settings locked. Pass only a direct user instruction to `--user-preference`. If that instruction changed a permission, repeat it at selection or supply the same effective permissions through the trusted session. See [operating modes](operating-modes.md).
 

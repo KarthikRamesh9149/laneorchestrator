@@ -364,6 +364,50 @@ class TaskAccountingTests(unittest.TestCase):
 
 
 class EstimateEvidenceTests(unittest.TestCase):
+    def test_cli_reports_cache_sensitivity_without_accessing_task_state(self):
+        rates = dict(fresh=200, cached=10, output=1000)
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"CODEX_HOME": td}):
+            path = Path(td) / "request.json"
+            def estimate(usage):
+                path.write_text(json.dumps(dict(usage=usage, rates=rates)))
+                stream = io.StringIO()
+                with redirect_stdout(stream):
+                    self.assertEqual(main(["usage", "estimate", "--request", str(path), "--json"]), 0)
+                return json.loads(stream.getvalue())["data"]
+
+            before = estimate(dict(input_tokens=1000, cached_input_tokens=950, output_tokens=10))
+            after = estimate(dict(input_tokens=500, cached_input_tokens=0, output_tokens=10))
+            self.assertEqual(before, dict(estimated_microcredits=29500, no_cache_microcredits=210000,
+                                          uncached_input_tokens=50, counted_output_tokens=10,
+                                          total_tokens=1010))
+            self.assertLess(after["total_tokens"], before["total_tokens"])
+            self.assertGreater(after["estimated_microcredits"], before["estimated_microcredits"])
+            self.assertEqual(after["estimated_microcredits"], after["no_cache_microcredits"])
+            self.assertEqual(list(Path(td).iterdir()), [path])
+
+    def test_unknowns_and_separate_reasoning_in_cache_scenarios(self):
+        from laneorchestrator.usage import estimate_usage
+        prices = dict(fresh="2.5", cached="0.25", output="8.2")
+        missing = estimate_usage(dict(input_tokens=3, output_tokens=2), prices)
+        self.assertIsNone(missing["uncached_input_tokens"])
+        self.assertIsNone(missing["estimated_microcredits"])
+        self.assertEqual(missing["total_tokens"], 5)
+        self.assertEqual(missing["no_cache_microcredits"], 24)
+        separate = dict(input_tokens=3, cached_input_tokens=2, output_tokens=2,
+                        reasoning_tokens=1, reasoning_included=False)
+        result = estimate_usage(separate, prices)
+        self.assertEqual(result["total_tokens"], 6)
+        self.assertEqual(result["counted_output_tokens"], 3)
+        self.assertEqual(result["estimated_microcredits"], 28)
+        self.assertEqual(result["no_cache_microcredits"], 33)
+        for override in ({"input_tokens": None}, {"output_tokens": None},
+                         {"reasoning_included": None}, {"reasoning_tokens": None}):
+            unknown = estimate_usage(dict(separate, **override), prices)
+            for key in ("total_tokens", "estimated_microcredits", "no_cache_microcredits"):
+                self.assertIsNone(unknown[key])
+        with self.assertRaises(ValueError):
+            estimate_usage(dict(separate, cached_input_tokens=4), prices)
+
     def test_age_filter_preserves_the_p90_boundary_and_exposes_exclusions(self):
         group = GROUP
         rows = [dict(id=str(i), group=group, status="completed", tokens=i, microcredits=i * 2,

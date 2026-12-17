@@ -4,6 +4,7 @@
 
 | Source | What to expect |
 | --- | --- |
+| [v0.6.2](releases/v0.6.2.md) | The router keeps work read-only when you ask for a plan only or defer changes |
 | [v0.6.1](releases/v0.6.1.md) | Clearer guidance for describing the actual task and an optional client example in the source archive |
 | [v0.6.0](releases/v0.6.0.md) | Two desktop skills, optional specialist activation, per-task priorities and usage reports |
 | [v0.5.0](releases/v0.5.0.md) | Focused source reads and scoped specialist briefs |
@@ -17,7 +18,7 @@ Check the [release list](https://github.com/KarthikRamesh9149/laneorchestrator/r
 For a fresh installation of the verified tag, register the repository marketplace in the Codex home you use with your desktop client.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.1
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.2
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
@@ -37,7 +38,7 @@ Open a new task and run `$laneorchestrator-setup` to check the install. [Essenti
 4. Start a fresh task. Ask `$laneorchestrator-setup` to report the installed version, current and legacy IDs, and conflicts. For a manual inspection from the new trusted root, append `version --json`, `doctor --essential --json`, `status --essential --json` or `activate status --json` to `python3 -m laneorchestrator`.
 5. Review existing profiles as described below. After changes, open a new task and confirm that Codex loaded the expected roles without stale model or effort pins. Disk status alone cannot establish which settings the host used.
 
-## Moving from v0.6.0
+## Moving from v0.6.0 or v0.6.1
 
 Follow the [source-switching steps](#switch-an-existing-installation) above to change the marketplace pin. You can keep your existing profiles and configuration. The optional client example requires no changes to the installed plugin.
 

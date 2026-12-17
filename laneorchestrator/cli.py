@@ -460,9 +460,17 @@ def handle_orchestrate(args: argparse.Namespace) -> CommandResult:
         raise ValueError(("--focus-symbol" if symbol else "--focus") + " requires human --brief output")
     if args.require_direct and not args.brief:
         raise ValueError("--require-direct needs --brief")
-    if args.brief and (not args.v3 or args.session is not None or args.host_models is not None
-                       or args.assignments is not None or args.context or args.agents_root):
-        raise ValueError("--brief requires --v3 with scope facts only")
+    if args.brief:
+        if not args.v3:
+            raise ValueError("--brief requires --v3 with scope facts only")
+        # Do not open conflicting inputs or scan a profile directory. Only
+        # print known option names, never caller-supplied values.
+        conflicts = ["--" + name.replace("_", "-")
+                     for name in ("session", "host_models", "assignments", "context", "agents_root")
+                     if getattr(args, name) not in (None, [])]
+        if conflicts:
+            raise ValueError("--brief cannot use " + ", ".join(conflicts)
+                             + ". Remove the listed options to keep --brief. No route was evaluated.")
     if not args.v3 and (args.mode is not None or args.user_preference is not None):
         raise ValueError("operating preferences require --v3")
     if not args.v3 and any((args.session, args.host_models, args.assignments)):
@@ -701,7 +709,7 @@ def handle_select(args: argparse.Namespace) -> CommandResult:
 
 
 def handle_usage(args: argparse.Namespace) -> CommandResult:
-    from .usage import assess_usage, estimate_microcredits, forecast
+    from .usage import assess_usage, estimate_usage, forecast
     if args.operation:
         if any(x is not None for x in (args.ledger, args.packet, args.max_calls, args.max_retries, args.max_tokens)):
             raise ValueError("use request limits for ledger operations")
@@ -712,7 +720,7 @@ def handle_usage(args: argparse.Namespace) -> CommandResult:
             if args.task:
                 raise ValueError("estimation does not open task state")
             if args.operation == "estimate" and set(request) == {"usage", "rates"}:
-                return command_result("usage", data={"estimated_microcredits": estimate_microcredits(**request)})
+                return command_result("usage", data=estimate_usage(**request))
             if args.operation == "forecast" and set(request) in ({"group", "observations"}, {"group", "observations", "max_age_ms"}):
                 return command_result("usage", data=forecast(**request))
             raise ValueError("missing or unexpected estimation fields")

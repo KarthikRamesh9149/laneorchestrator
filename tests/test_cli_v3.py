@@ -95,6 +95,31 @@ class CLIV3Tests(unittest.TestCase):
             checked_card(summary, "sample")
         self.assertFalse((self.home / "laneorchestrator").exists())
 
+    def test_plan_only_stops_a_guarded_write_and_preserves_future_review(self):
+        for objective, review in (("Give me a brief plan only for pagination.", False),
+                                  ("$laneorchestrator Give me a plan only for adding pagination to the list. "
+                                   "Identify which files would change, what could break and how to verify it.", False),
+                                  ("Do not make changes without my approval.", False),
+                                  ("Use $laneorchestrator to plan only how to handle payment retries.", True),
+                                  ("No changes yet. Explain how to handle payment retries.", True)):
+            result = self.cli(*self.scope, objective, "--files", "1", "--brief",
+                              "--require-direct", status=1)["summary"]
+            self.assertEqual(result["path"], "investigate")
+            self.assertEqual(result["future_review"], review)
+            self.assertFalse(result["independent_review_required"])
+            self.assertIn("no edits", result["checks"])
+        self.assertFalse((self.home / "laneorchestrator").exists())
+
+    def test_brief_conflict_tells_the_caller_which_option_to_remove_without_echoing_values(self):
+        for flag in ("--context", "--agents-root", "--session", "--host-models", "--assignments"):
+            stream = io.StringIO()
+            with self.subTest(flag=flag), redirect_stdout(stream):
+                rc = main([*self.scope, "Inspect only", "--brief", "--read-only-task", flag, "private-data"])
+                self.assertEqual(rc, 2)
+                self.assertIn("--brief", stream.getvalue())
+                self.assertIn(flag, stream.getvalue())
+                self.assertNotIn("private-data", stream.getvalue())
+
     def test_brief_refuses_legacy_and_dispatch_inputs(self):
         for flags in ([], ["--legacy"], ["--v3", "--session", self.session],
                       ["--v3", "--host-models", self.models], ["--v3", "--assignments", self.packets],
