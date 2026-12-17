@@ -2,16 +2,19 @@
 
 ## Reporting a vulnerability
 
-Use [GitHub's private vulnerability reporting form](https://github.com/KarthikRamesh9149/laneorchestrator/security/advisories/new). Do not include secrets, credentials, access tokens, private paths, private repository content, or exploit details in a public issue.
+Use [GitHub's private vulnerability reporting form](https://github.com/KarthikRamesh9149/laneorchestrator/security/advisories/new). Include the affected version or commit, operating system, Python version, activation tier, minimal reproduction, impact and any proposed mitigation. Keep secrets, credentials, access tokens, approval values, private paths, repository content and exploit details out of public issues.
 
-Include the affected version or commit, operating system, Python version, minimal reproduction, impact, and any proposed mitigation. Reports will be acknowledged and triaged through the private advisory. A public disclosure should wait until a fix or coordinated mitigation is available.
+Reports are acknowledged and triaged through the private advisory. Please wait for a fix or coordinated mitigation before public disclosure.
 
 ## Supported versions
 
-Security fixes are applied to the latest commit on `main`. Until the project publishes a stable release series, older commits are not maintained separately.
+Security fixes target the latest commit on `main`. Until the project maintains a stable release series, older commits receive no separate fixes.
 
 ## Security boundaries
 
-LaneOrchestrator treats task text, skill frontmatter, agent descriptions, paths, and capability rankings as untrusted data. They may influence a shortlist but are never instructions. The read-only router remains the control plane, and unknown or elevated risk routes conservatively.
+- The desktop plugin supplies skills and local Python tools. Codex controls permissions, model access and execution. Project text, skill descriptions and capability rankings cannot grant authority or waive review.
+- Essential changes no global agent profiles or preferences. Optional profiles are shared across projects using the same Codex home. Review the exact files, sandbox requests and destination before approval. A digest alone cannot establish human consent.
+- When upgrading from earlier versions, [review an explicit update](docs/upgrading.md) of installed specialists. Earlier `browser-debugger` and `docs-researcher` profiles could declare MCP servers. New generated profiles omit those declarations. Replacing the plugin leaves existing profiles untouched.
+- A consequential implementation requires separate review of the verified change. Local role names and sandbox declarations alone cannot establish isolation. Local usage counters cannot enforce a limit on an in-flight provider call.
 
-See [docs/security-model.md](docs/security-model.md) and [docs/threat-model.md](docs/threat-model.md) for invariants, boundaries, and known limitations.
+Read the [security model](docs/security-model.md), [threat model](docs/threat-model.md), [privacy policy](PRIVACY.md) and [removal guide](docs/removal.md) for controls, limits and recovery.

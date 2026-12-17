@@ -2,17 +2,17 @@
 
 ## Current workflow
 
-Plain `$laneorchestrator` uses [routing v3](routing-v3.md) by default. The skill plans assignments, keeps the active model and thinking level unless changes are authorised, and reserves launches in a [task ledger](ledger.md). The [host adapter](host-adapter.md) is optional. Existing CLI integrations still receive schema 2 from unversioned `orchestrate`.
+[v0.6.0](releases/v0.6.0.md) provides two desktop skills. Start with [Essential](onboarding.md) without installing global profiles, or review a selection of the 172 specialists. [Operating modes](operating-modes.md) set a priority for one request while the model and reasoning effort remain locked by default.
 
-In [v0.5.0](releases/v0.5.0.md), the coordinator passes each reserved specialist a focused assignment. The [local comparison](../reports/2026-12-17-native-comparison.md) records where this helped and where it added overhead.
+The coding skill uses [routing v3](routing-v3.md). It can keep a change with the owner, propose separate assignments or require fresh review. The [task ledger](ledger.md) records controlled launches and reports missing usage evidence. The [host adapter](host-adapter.md) is optional. Unversioned CLI integrations retain schema 2.
 
-## Next priorities
+## Questions to investigate
 
-1. Compare complete sessions on fresh repositories, including parent coordination, verification and independent review.
-2. Measure the quality of automatic model and thinking choices alongside fixed settings.
-3. Improve installation and migration using [feedback from real projects](user-feedback.md).
-4. Test specialist discovery on a broader range of reviewed tasks.
+1. How much time and usage do whole sessions take when coordination, corrections, verification and independent review are included?
+2. On fresh repositories, how do the four priorities compare with fixed settings at the same acceptance criteria?
+3. Where do people get stuck when selecting, updating or removing a subset of specialists?
+4. Which recommendations help on projects with several languages or no familiar top-level filenames?
 
-Native Windows mutation remains deferred until equivalent filesystem protections are implemented and verified. Broader model support depends on what the active Codex host exposes.
+The [current evaluation](evaluation-0.6.0.md) and [earlier local comparison](../reports/2026-12-17-native-comparison.md) describe the evidence available so far. Native Windows profile changes remain deferred until equivalent filesystem protections are implemented and verified. Further model support depends on what the active host exposes.
 
-Use [Discussions](https://github.com/KarthikRamesh9149/laneorchestrator/discussions) to describe a workflow problem and [contributing](../CONTRIBUTING.md) for scoped fixes.
+Share [feedback from your project](user-feedback.md) through [Discussions](https://github.com/KarthikRamesh9149/laneorchestrator/discussions), or see [contributing](../CONTRIBUTING.md) for scoped fixes.

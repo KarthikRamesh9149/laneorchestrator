@@ -1,42 +1,40 @@
 # Documentation
 
-LaneOrchestrator helps a Codex task owner decide what to do directly, what to delegate and how to verify the result. The local CLI validates decisions and manages profiles. Codex runs the agents.
-
-In [v0.5.0](releases/v0.5.0.md), `$laneorchestrator` uses [routing v3](routing-v3.md) by default. The skill calls `orchestrate --v3` internally. Unversioned `orchestrate` still returns schema 2 for existing integrations, as does the historical `v0.3.0` workflow.
+LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.0](releases/v0.6.0.md), `$laneorchestrator-setup` checks your installation and `$laneorchestrator` helps plan and verify a coding task. Start with Essential to leave global agent profiles and preferences untouched.
 
 ## Start and use
 
 | I want to… | Read |
 | --- | --- |
-| Install from source and finish a first task | [Getting started](getting-started.md) |
-| Understand which version to install or migrate existing profiles | [Release channels and upgrades](upgrading.md) |
-| See a small change with proportionate verification | [Small change](examples/small-change.md) |
-| Verify a feature across the UI and API | [Notification preferences](examples/normal-feature.md) |
-| Understand demanding implementation and independent review | [Event-stream recovery](examples/high-risk-change.md) |
-| Split work between two specialists | [Project pagination](examples/parallel-specialists.md) |
-| Recover from setup or dispatch problems | [Troubleshooting](troubleshooting.md) |
-| Compare native Codex with the skill | [GPT-6.3 Astra results and limitations](../reports/2026-12-17-native-comparison.md) |
+| Install the plugin and try a read-only task | [Getting started](getting-started.md) |
+| Choose Essential, Recommended, Custom or Complete | [Set up optional specialists](onboarding.md) |
+| Set a priority or keep my current model and reasoning effort | [Operating modes and locks](operating-modes.md) |
+| Update from an earlier release | [Release channels and upgrades](upgrading.md) |
+| Remove profiles, local data or the plugin | [Removal and recovery](removal.md) |
+| Resolve a setup or dispatch problem | [Troubleshooting](troubleshooting.md) |
+| Check what was tested | [v0.6.0 evaluation](evaluation-0.6.0.md) |
+
+## Follow an example
+
+- [Correct one heading](examples/small-change.md) with a single owner and a diff check.
+- [Save notification preferences](examples/normal-feature.md) and check the result after reloading.
+- [Add project pagination](examples/parallel-specialists.md) across separate API and client files.
+- [Recover an event stream](examples/high-risk-change.md) with an independent review of the verified change.
+- [Read the film walkthrough](media-production.md) for the three illustrated decisions.
 
 ## Configure and integrate
 
-- [Configuration](configuration.md): presets, preferences and profile lifecycle.
-- [Usage controls](usage-controls.md) explain the [v3 task ledger](ledger.md) and the older snapshot checker.
-- The optional [host adapter](host-adapter.md) reads catalogues and events through a connection you supply.
-- [Commands](commands.md): module entry point, JSON, setup and advanced operations.
-- [Concepts](concepts.md): responsibilities, evidence and selection.
-- [Compatibility](compatibility.md): platforms, Python, host requirements and schemas.
-- [Dispatch contract](../skills/laneorchestrator/references/dispatch.md): validate settings and launch with explicit model and thinking.
+- [Concepts](concepts.md) and [architecture](architecture.md) explain which decisions belong to Codex and which checks run locally.
+- [Configuration](configuration.md) covers saved presets and profile lifecycle. [Compatibility](compatibility.md) covers Python, platforms and client requirements.
+- [Commands](commands.md) lists the local Python interfaces. The skill uses [routing v3](routing-v3.md) by default. Unversioned `orchestrate` still returns schema 2. The [fixed-lane examples](examples/legacy/normal-feature.md) cover older integrations.
+- The [dispatch contract](../skills/laneorchestrator/references/dispatch.md) covers settings, reservations and launch evidence. The optional [host adapter](host-adapter.md) reads catalogues and events through a connection you supply.
+- The [task ledger](ledger.md) tracks budgets and reported usage. [Usage controls](usage-controls.md) also describes the older read-only snapshot checker.
 
 ## Verify and contribute
 
-- [Live validation](live-validation.md) separates observed fixture results from unknown backend settings.
-- [Benchmarks](benchmarks.md) covers the live comparisons and offline routing checks.
-- [Workflow comparison](workflow-benchmark.md) describes how to measure paired tasks, account for corrections and budget for review.
-- [Quality-per-budget pilot](../reports/2026-09-10-quality-per-budget-pilot.md) records the budget stop, retained failures and context-loading limitation.
-- [User feedback](user-feedback.md) gives a short protocol for trying the skill on your own repository.
-- [Security model](security-model.md) and [threat model](threat-model.md) define trust boundaries.
-- [Contributing](../CONTRIBUTING.md), [support](../SUPPORT.md) and [roadmap](roadmap.md) explain how to help.
-- [Media production](media-production.md) documents the recreated launch workflows.
-- [Legacy examples](examples/legacy/normal-feature.md) are retained for existing fixed-lane integrations.
+- [Live validation](live-validation.md) distinguishes observed task outcomes from unknown backend settings. [Benchmarks](benchmarks.md) covers offline routing checks and earlier comparisons.
+- Read the [earlier GPT-6.3 Astra comparison](../reports/2026-12-17-native-comparison.md), [paired evaluation protocol](workflow-benchmark.md) and [budget-stopped pilot](../reports/2026-09-10-quality-per-budget-pilot.md) for methods and limitations.
+- Review [privacy](../PRIVACY.md), [terms](../TERMS.md), the [security model](security-model.md) and the [threat model](threat-model.md).
+- [Support](../SUPPORT.md), [feedback](user-feedback.md), [contributing](../CONTRIBUTING.md) and the [roadmap](roadmap.md) explain how to report problems and help with changes.
 
-Use the documentation at your checkout's commit or release tag. The launch film illustrates a workflow. Only host evidence can establish what ran.
+Use the documentation at the commit or tag you installed. Only evidence from the active host can establish which agents and settings actually ran.

@@ -2,33 +2,40 @@
 
 ## Runtime contract
 
-LaneOrchestrator's support target is Python 3.9-3.14 with zero runtime dependencies beyond the Python standard library. The CLI JSON envelope remains schema 1. New configuration writes use schema 2 and schema-1 configurations remain readable.
+LaneOrchestrator v0.6.0 is a **skills-only desktop plugin**. It requires a Codex client with plugin support and a local executor. The supported interpreter range is Python 3.9-3.14 with zero runtime dependencies beyond the standard library. Use Git and the Codex CLI for the [repository marketplace install](getting-started.md).
 
-| Interface | Payload |
+The plugin contains `$laneorchestrator` and `$laneorchestrator-setup`, local helpers and bundled profile templates. It has no hosted app, remote executor, bundled MCP service or account system. Check the [repository release](releases/v0.6.0.md) for the desktop ZIP and separate source downloads. A Git marketplace registration does not imply a public directory listing.
+
+| Interface | Behaviour |
 | --- | --- |
-| `$laneorchestrator` in the v0.5.0 source | [Routing v3](routing-v3.md) by default, via `orchestrate --v3` |
-| `orchestrate --v3` | Schema 3 assignment card |
-| `orchestrate` without a version flag | Schema 2 scope card, as in the historical `v0.3.0` workflow |
-| `orchestrate --legacy` | Schema 1 fixed-lane card. A missing router profile returns `ROUTER_MISSING`. |
+| `$laneorchestrator-setup` | Checks the installed plugin and offers [optional activation](onboarding.md). Invoke it directly if **Set up** is unavailable. |
+| `$laneorchestrator` | Uses [routing v3](routing-v3.md) by default. Handles bounded work directly when permitted. |
+| `orchestrate --v3` | Schema-3 assignment card, or an owner summary with `--brief`. Supports [per-task priorities](operating-modes.md). |
+| `orchestrate` | Schema-2 scope card for existing integrations, as in the historical `v0.3.0` workflow. |
+| `orchestrate --legacy` | Schema-1 fixed-lane card. A missing router profile returns `ROUTER_MISSING`. |
+| `doctor --essential` | Skips the Codex CLI probe and global profile checks. Plain `doctor` retains both. |
+| `setup` | Optional interactive installation of four controls and all 172 specialists. The JSON form is read-only. |
 
-The release CI matrix covers Ubuntu and macOS on Python 3.9 and 3.14, plus an explicit Windows 3.9/3.14 read-only control-plane partition. The `v0.2.3` release commit completed that matrix successfully on 2026-08-12. Check the results for the exact revision you plan to install.
-
-The protected check named `POSIX Python 3.9 on ubuntu-latest` uses Ubuntu 24.04 because the runner distribution for 26.04 lacks a Python 3.9 build. The Python 3.14 job continues to run on the latest Ubuntu image.
+The CLI JSON envelope stays at schema 1. New configuration writes use schema 2 and schema-1 configurations remain readable. The older `route.py`, `catalog.py` and installer scripts remain compatibility wrappers.
 
 ## Operating systems
 
-macOS and Linux support the read-only control plane and POSIX mutation controls. On Windows, use WSL for profile and configuration mutation. Native Windows supports read-only control-plane commands only; profile and configuration mutation are disabled because equivalent reparse-point protections are not verified.
+| Environment | Supported local operations |
+| --- | --- |
+| macOS and Linux | Read-only commands, reviewed activation, configuration and profile changes. Interactive `setup` requires terminal input and output. |
+| WSL | Use the Linux tools, Python interpreter and intended Codex home inside WSL. Confirm the host sees those files. |
+| Native Windows | Read-only commands. Use WSL for file changes because equivalent reparse-point protections are unverified. |
 
-`CODEX_HOME`, when supplied, must be an absolute, resolved, user-owned, non-symlink directory. A Codex client with Plugin Marketplace support is required for the marketplace installation workflow.
+An explicit `CODEX_HOME` must point to an absolute, resolved, user-owned, non-symlink directory without group or other write access. Profiles affect all projects sharing that home. The default is `~/.codex`.
 
-## Compatibility behavior
+## Check execution separately
 
-The legacy `route.py`, `catalog.py`, and installer scripts are compatibility wrappers. Run `python3 -m laneorchestrator` from a source checkout or resolved installed plugin root. Marketplace users in an arbitrary workspace use `$laneorchestrator`. The guided setup command requires POSIX/WSL TTY input and output. Its JSON form is read-only. Plugin removal leaves managed profiles and configuration in place until you explicitly review and apply cleanup.
+In a project, invoke the installed skills. For direct commands, run `python3 -m laneorchestrator` from a trusted source checkout or resolved installed plugin root. Match the module and skill versions before diagnosing behaviour. The desktop ZIP omits repository-only test suites, benchmark data, production media and build scripts.
 
-See [getting started](getting-started.md), [commands](commands.md), and [security model](security-model.md).
+Delegation requires a loaded, compatible role and effective host permissions. A session can inherit a supported model without allowing automatic selection of unfamiliar alternatives. An exact model and thinking pair must be available together. Review, file isolation and budget requirements still apply. A file on disk or a catalogue entry cannot establish runtime execution. See [upgrading](upgrading.md) and [live validation](live-validation.md).
 
-## Source installation
+## Test coverage
 
-Check that the installed skill and CLI come from the same reviewed checkout. Earlier source versions may list `--v3` in `orchestrate --help` while still requiring a flag in the skill. The source quickstart uses a local marketplace. Delegation requires a host that supports the requested agent, model ID and thinking level.
+The [CI workflow](../.github/workflows/ci.yml) targets Ubuntu and macOS with Python 3.9 and 3.14, plus a native Windows read-only subset at both versions. The protected check named `POSIX Python 3.9 on ubuntu-latest` uses Ubuntu 24.04 for Python 3.9 availability. The Python 3.14 job follows the latest Ubuntu image.
 
-Model-neutral profiles must be loaded into a new task before they can accept per-task settings. The Python version, installed plugin files and disk profile status do not establish model entitlement or runtime-observed execution. See [upgrading](upgrading.md) and [live validation](live-validation.md).
+The historical `v0.2.3` commit completed that matrix successfully on 2026-08-12. Check the actual results for the exact revision you intend to install. The matrix tests local code. Client integration, model access and observed execution need separate evidence.

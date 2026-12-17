@@ -1,38 +1,50 @@
 # Architecture
 
-The dependency-free `laneorchestrator` package runs through `python3 -m laneorchestrator` from a source checkout or resolved installed plugin root. Marketplace users in an arbitrary workspace invoke `$laneorchestrator`, which resolves that root.
+The desktop plugin has two skills. `$laneorchestrator` coordinates a coding task. `$laneorchestrator-setup` inspects the installation and guides optional profile changes. Each skill resolves its own installed helper from the plugin directory. For direct integration, run `python3 -m laneorchestrator` from a trusted source checkout or resolved installed plugin root.
 
-The diagram shows [routing v3](routing-v3.md), the default for `$laneorchestrator` in the v0.5.0 source.
+## How a task moves through the system
 
 ```text
-task + repository evidence
-          |
-          v
-current owner + host facts ----> route card <---- optional capability index
-          |                                      (untrusted metadata)
-          v
-direct work or reserved assignment with exact model and thinking
-          |
-          v
-verification evidence ----> fresh independent review for high-risk work
+request + project evidence + host permissions
+                     |
+                     v
+           current Codex owner <---- optional specialist suggestions
+                     |
+                     v
+   investigate, work directly or plan assignments
+                     |
+                     v
+     reserve any required review before editing
+                     |
+                     v
+       owner edits or host launches workers
+                     |
+                     v
+     integrate and verify the exact final diff
+                     |
+                     v
+  obtain any required independent review and report
 ```
 
-Editable Mermaid source is available at [architecture.mmd](assets/architecture.mmd). The [social preview](assets/social-preview.svg) is a standalone XML asset with no script, external reference, or third-party logo.
+The [editable Mermaid diagram](assets/architecture.mmd) shows the [routing v3](routing-v3.md) decisions, including when to stop. The [earlier social preview](assets/social-preview.svg) remains a standalone XML asset.
 
 ## Components
 
-- `laneorchestrator.routing` validates scope facts and identifies risk signals.
-- `laneorchestrator.discovery` produces a bounded capability index. It does not execute descriptions or turn them into instructions.
-- The skill's `skills/laneorchestrator/scripts/orchestrate.py` wrapper selects `orchestrate --v3`. The `workflow` module plans work and `assignments` resolves exact settings against the active session. The `dispatch` module revalidates the card and reserves a launch in the [ledger](ledger.md). The host owns execution and can supply events through the optional [adapter](host-adapter.md).
-- For existing integrations, `laneorchestrator.orchestration` composes routing, role evidence and specialist metadata into the schema-2 scope card returned by unversioned `orchestrate`. Astra supplies the model and thinking decision and `adaptive` validates host-supported selections.
-- `laneorchestrator.config`, `plans`, and `profiles` own schema validation, preview tokens, and safe lifecycle operations.
-- `laneorchestrator.doctor` and `diagnostics` provide readiness and stable result envelopes.
-- `laneorchestrator.benchmark` evaluates committed policy corpora.
+| Area | Responsibilities |
+| --- | --- |
+| Scope and discovery | `routing` validates facts and recognises risk signals. `discovery` ranks bounded metadata without executing descriptions. |
+| Priorities and settings | `operating` applies one request's priority and permissions. `catalogue` reduces supplied host capabilities. `assignments` checks the exact role, model and reasoning effort. |
+| Planning and dispatch | `workflow` prepares a short decision or private card. `dispatch` revalidates host and task evidence before reserving work. Codex launches the worker. |
+| Usage and verification | `ledger` records reservations, review holds, retries and outcomes. `usage` checks counters and estimates. The optional [host adapter](host-adapter.md) consumes events through a caller-supplied connection. |
+| Setup and changes | `activation` scopes specialist changes. `voltagent` verifies the pinned source and generates profiles. `config`, `plans` and `profiles` validate settings, approvals and control files. `setup` manages the interactive combined installer. |
+| Diagnostics and development | `doctor` checks readiness. `diagnostics` formats results. The source checkout includes the benchmark corpus and distribution tools. |
 
-The legacy `skills/laneorchestrator/scripts/route.py`, `skills/laneorchestrator/scripts/catalog.py`, and `scripts/install_agents.py` remain compatibility wrappers. They share the module's routing, discovery and mutation policies. The guided `setup` command composes the existing exact profile and specialist plans without replacing their lifecycle boundaries.
+## Trust boundaries
 
-## Data flow and failure behavior
+The planner runs locally. It can use a host-confirmed neutral role and a short specialist description without installing global profiles. Only the host can grant read or write access, confirm isolation and report observed settings. A role name or description carries no permission. See [operating modes](operating-modes.md) and [task accounting](ledger.md).
 
-Capability descriptions and ranking results remain data. The read-only router may select a candidate for later inspection under the host's instruction hierarchy, but cannot delegate authority to metadata. Adaptive tasks use explicit host-supported model/effort selections. Missing settings require reassessment; legacy fixed-lane fallbacks remain isolated to compatibility commands.
+Profile and configuration changes require an exact preview and approval. The installer refuses changed or unsafe destinations. Profiles, plans, receipts and usage data have different lifetimes from the plugin cache. See [privacy](../PRIVACY.md), [removal](removal.md) and [the security model](security-model.md).
 
-Profile and configuration changes are previewed against an exact state and only applied with a reviewed, unexpired bound token and matching explicit `approve:<approval_digest>` value. Native Windows read-only commands are supported, while mutation is disabled; see [compatibility](compatibility.md) and [security model](security-model.md).
+## Compatibility
+
+For existing integrations, `orchestration` composes the schema-2 card returned by unversioned `orchestrate`. Astra supplies the model and thinking decision. `adaptive` validates the selection. The original `route.py`, `catalog.py` and `scripts/install_agents.py` remain compatibility wrappers. See [commands](commands.md) for the supported interfaces.

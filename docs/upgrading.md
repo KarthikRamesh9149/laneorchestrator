@@ -2,87 +2,77 @@
 
 ## Choose a source
 
-| Source | What it contains | Update behavior |
-| --- | --- | --- |
-| [v0.5.0](releases/v0.5.0.md) | [Routing v3](routing-v3.md), focused source reads and scoped specialist briefs | Refresh the plugin. Matching v0.4.0 profiles can stay in place. |
-| [v0.4.0](releases/v0.4.0.md) | First version with routing v3 by default | Upgrade the plugin to get the more focused workflow |
-| Historical `v0.3.0` tag | Pinned Astra-led schema-2 workflow | Check its assets, attestation and release evidence |
-| `v0.2.4` | The previously published fixed-lane version | Immutable release; does not contain Astra support |
+| Source | What to expect |
+| --- | --- |
+| [v0.6.0](releases/v0.6.0.md) | Two desktop skills, optional specialist activation, per-task priorities and usage reports |
+| [v0.5.0](releases/v0.5.0.md) | Focused source reads and scoped specialist briefs |
+| [v0.4.0](releases/v0.4.0.md) | First version with routing v3 as the skill default |
+| [v0.3.0](releases/v0.3.0.md) | Historical Astra-led schema-2 workflow |
+| [v0.2.4](releases/v0.2.4.md) | Historical fixed-lane workflow |
+| `main` | Development source that can change between installations |
 
-Use the Git commit as well as the version when reporting a source issue. Merging
-source changes does not publish a release or create a tag. Check the repository's
-release page for available tagged releases and their evidence.
+Check the [release list](https://github.com/KarthikRamesh9149/laneorchestrator/releases), [checksums and attestations](../RELEASING.md) before selecting a tag. A version number on `main` alone does not establish tag availability. Record the commit as well as the version.
 
-For a pinned installation, check the [release list](https://github.com/KarthikRamesh9149/laneorchestrator/releases)
-for v0.5.0, its checksums and attestations. Once verified, register that tag in a fresh Codex home.
+For a fresh installation of the verified tag, register the repository marketplace in the Codex home you use with your desktop client.
 
 ```sh
-codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.5.0
+codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-To install the historical `v0.3.0` snapshot, verify the release evidence first, then run the following commands.
+Open a new task and run `$laneorchestrator-setup` to check the install. [Essential](onboarding.md) leaves existing profiles and preferences in place. To use a development checkout, see [the local installation steps](getting-started.md#install-from-a-local-checkout).
+
+## Switch an existing installation
+
+1. Finish active work and reconcile open [task ledgers](ledger.md). Record the current source and any custom changes. Back up the files you maintain privately.
+2. Verify the target tag or checkout first. A marketplace refresh keeps the existing pin. To change sources, run the following commands from outside the plugin cache. Check that no other plugin needs the old marketplace before removing it.
+
+   ```sh
+   codex plugin remove laneorchestrator@laneorchestrator
+   codex plugin marketplace remove laneorchestrator
+   ```
+
+3. Register and install the [chosen source](#choose-a-source). The plugin manager handles its cached files. Global roles and configuration have their own lifecycle.
+4. Start a fresh task. Ask `$laneorchestrator-setup` to report the installed version, current and legacy IDs, and conflicts. For a manual inspection from the new trusted root, append `version --json`, `doctor --essential --json`, `status --json` or `activate status --json` to `python3 -m laneorchestrator`.
+5. Review existing profiles as described below. After changes, open a new task and confirm that Codex loaded the expected roles without stale model or effort pins. Disk status alone cannot establish which settings the host used.
+
+## Moving from v0.4.0 or v0.5.0
+
+**No profiles installed?** Start with Essential. It needs no control or specialist installation. Matching v0.4.0 control templates and their receipts can stay in place.
+
+**Already using specialists?** Update the profiles you use explicitly. The new templates limit every specialist to its assignment and the permissions granted by the host. The generated `browser-debugger` and `docs-researcher` profiles also drop earlier MCP server declarations. Updating the plugin does not rewrite global files.
+
+> `$laneorchestrator-setup Show which specialists I have installed. Preview an update of those IDs only. Wait for my approval.`
+
+The updater recognises exact v0.5.0 model-neutral profiles and the older pinned profiles. A customised file remains a conflict. Preserve your copy, compare it with the proposed content and decide how to reconcile it. Avoid deleting files by prefix.
+
+For manual updates, use `activate preview --tier custom --id python-pro --action update --summary --json` with the actual IDs you want. Repeat `--id` as needed. **Update also installs missing members of the chosen scope.** Choose Complete only if you intend to have all 172 specialists. Follow [review and approval](onboarding.md#review-and-approve) for the exact plan.
+
+## Older control profiles and full packs
+
+Use these commands only for the corresponding managed files. Run them at the trusted plugin or source root with the prefix `python3 -m laneorchestrator`. The four controls use a separate receipt. Exact initial and v0.1.0 defaults without receipts may qualify for adoption.
+
+| Purpose | Command fragment |
+| --- | --- |
+| Inspect historical controls for adoption | `profiles adopt preview --json` |
+| Adopt the reviewed files | `profiles adopt apply --token <bound-token> --approval approve:<approval-digest> --json` |
+| Inspect recognised control changes | `profiles update preview --json` |
+| Apply that control update | `profiles update apply --token <bound-token> --approval approve:<approval-digest> --json` |
+| Inspect a full specialist migration | `voltagent update preview --json` |
+| Apply that full migration | `voltagent update apply --token <bound-token> --approval approve:<approval-digest> --json` |
+| Inspect the result | `doctor --json`, `status --json`, `voltagent status --json` |
+
+Approve only the exact destinations and contents you reviewed. Replace both placeholders with values from that same preview. Never reuse an expired token or copy one from another operation. Control updates keep managed backups. A crash can interrupt specialist changes between files. Inspect the remaining state and request a fresh preview before continuing. See [troubleshooting](troubleshooting.md).
+
+## Roll back or remove
+
+Unversioned `orchestrate` continues to return schema 2. For schema 3, pass `--v3` and follow [host integration](routing-v3.md#host-integration). Refresh short-lived cards after any upgrade. Before switching back to a schema-2 workflow, replace the v3-only `selected` preset through a reviewed [configuration change](configuration.md).
+
+To reproduce the historical `v0.3.0` workflow, verify that tag and use the same source-switching procedure with its pin.
 
 ```sh
 codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.3.0
 codex plugin add laneorchestrator@laneorchestrator
 ```
 
-The [source quickstart](getting-started.md) covers setup and diagnostics. Verify that the installed skill and CLI come from the intended version. Ordinary skill requests need no flag or preset change. Existing CLI callers still receive schema 2 from `orchestrate`. To adopt schema 3 in an integration, pass `--v3` and follow the [host integration guide](routing-v3.md#host-integration). Before returning to a schema-2 workflow, replace any v3-only `selected` preset through a reviewed [configuration change](configuration.md).
-
-## Moving from v0.4.0
-
-Update the plugin registration using the steps below. Check `version --json`, `doctor --json` and `status --json` from the new checkout. The package and both manifests should report 0.5.0. A managed profile can still show template version 0.4.0. If the contents and receipts match, skip profile migration and open a new Codex task. Investigate unexpected differences before applying any update.
-
-## Switch an existing installation to a reviewed checkout
-
-1. Finish active work using the old profiles. Record the source/tag you currently use and keep any local edits.
-2. Obtain the intended source checkout using the [quickstart](getting-started.md). Review its commit, changelog and CI.
-3. From a directory outside the installed plugin cache, remove the old plugin registration and then its marketplace registration. Removing the plugin also removes its cached working directory.
-
-```sh
-codex plugin remove laneorchestrator@laneorchestrator
-codex plugin marketplace remove laneorchestrator
-```
-
-4. From the new `laneorchestrator` checkout, register and install it:
-
-```sh
-codex plugin marketplace add .
-codex plugin add laneorchestrator@laneorchestrator
-```
-
-5. If you have no managed profiles, run the interactive `setup` command. If you already have old profiles, migrate **both** sets through the reviewed lifecycle below. Exact v0.1.0 defaults and the repository's initial pre-v0.1.0 control profiles can use `profiles adopt preview`; unknown or user-edited files remain refused. Do not repair modes or overwrite files by hand.
-
-Every module command below runs from the checkout. Prefix the command fragments with `python3 -m laneorchestrator`.
-
-| Step | Command fragment | What to inspect |
-| --- | --- | --- |
-| Preview exact legacy adoption, when reported | `profiles adopt preview --json` | Four recognized legacy files, proposed contents, private modes and receipt |
-| Apply exact legacy adoption | `profiles adopt apply --token <bound-token> --approval approve:<approval-digest> --json` | Use only the token and digest from the reviewed adoption preview |
-| Preview core migration | `profiles update preview --json` | Four destinations, proposed contents, exact changes |
-| Apply that preview | `profiles update apply --token <bound-token> --approval approve:<approval-digest> --json` | Use only the token and digest from the preview you just approved |
-| Preview specialist migration | `voltagent update preview --json` | All recognized old/current/missing specialist states |
-| Apply that preview | `voltagent update apply --token <bound-token> --approval approve:<approval-digest> --json` | Refuses unknown or user-edited files |
-| Check files | `doctor --json`, `status --json`, `voltagent status --json` | No unresolved relevant drift or missing profiles |
-
-The placeholders are not usable approvals. Never copy tokens from another operation. Core updates keep managed backups. The specialist updater restores exact previous bytes after handled failures; it is not a general history store or a crash-atomic transaction across 172 files. Keep a separate backup of any custom content you maintain.
-
-6. Open a new Codex task. If the host still advertises fixed `model` or `model_reasoning_effort` settings on the managed profiles, reload the client and recheck. Disk updates alone do not establish that the running host reloaded them.
-7. Try a bounded task. Confirm that the chosen settings are passed at launch and that the final handoff reports real verification. Runtime-observed settings may remain unknown if the host does not expose them.
-
-## Future updates
-
-A marketplace refresh does **not** silently move a pinned installation to another release tag. To switch tags or a local source, remove and register the intended source explicitly. For a local checkout, fetch and review upstream changes before refreshing the plugin. Avoid updating files underneath a running agent.
-
-Read the changelog for profile migration requirements; a new plugin version does not necessarily require rewriting profiles. Changing only model/thinking preferences in the current dynamic profiles does not require regeneration.
-
-## Remove LaneOrchestrator
-
-While the plugin or source checkout is still available, inspect `voltagent uninstall preview` and `profiles uninstall preview`. If desired, apply each separately with its matching reviewed token and approval. Only recognized managed files are removed; unrelated files remain untouched.
-
-Then remove the plugin and marketplace using the two removal commands above. This does not remove LaneOrchestrator-managed profiles or configuration by itself. Configuration can remain for a future installation. Do not broadly delete your Codex directory.
-
-## Recover from a failed migration
-
-Stop using expired previews. Inspect the error and current `status` output. For a known partial specialist state, create a fresh `voltagent update preview`; for a recognized unreceipted historical control set, use `profiles adopt preview`; for a user-edited profile, compare and preserve your edits before deliberately reconciling it. See [troubleshooting](troubleshooting.md). Never remove a conflict merely because its filename starts with LaneOrchestrator.
+Reinstalling an earlier plugin leaves newer state, profiles and project edits in place. For cleanup, preview removal of the selected specialists and any separate controls while the helper is still available. Then remove the plugin and review retained data. Follow [removal and recovery](removal.md) and [privacy](../PRIVACY.md) before discarding anything.

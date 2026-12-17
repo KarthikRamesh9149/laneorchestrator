@@ -1,58 +1,43 @@
 # Contributing
 
-Contributions should preserve LaneOrchestrator's conservative routing and explicit trust boundaries.
+Start with a reproducible bug, a clearer example, a compatibility fix or a focused regression test. Discuss changes to the architecture in [Discussions](https://github.com/KarthikRamesh9149/laneorchestrator/discussions) before preparing a large patch. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Development setup
 
-The support target is Python 3.9-3.14. The runtime has no third-party Python dependencies. macOS and Linux support mutation controls; native Windows is read-only only, so use WSL for profile or configuration mutation.
+Use Python 3.9–3.14. The runtime uses only the standard library. Run the full validation suite on macOS, Linux or WSL. Native Windows supports the [read-only subset](docs/compatibility.md).
 
-```bash
+```sh
 git clone https://github.com/KarthikRamesh9149/laneorchestrator.git
 cd laneorchestrator
 sh scripts/validate.sh
 ```
 
-## Choose a contribution
+Work on a branch or fork and open a pull request against `main`. For manual activation and upgrade checks, use a private temporary Codex home. Never test installation against someone else's profiles. Keep any live model calls separate from ordinary development checks. They consume account usage and require authorisation.
 
-Start with a reproducible bug, a clearer example, a platform compatibility fix, or a focused test for a real regression. Discuss architectural changes in [Discussions](https://github.com/KarthikRamesh9149/laneorchestrator/discussions) before a large patch. Do not open speculative refactors solely to increase activity.
+## Find the right place
 
 | Area | Where to look |
 | --- | --- |
-| Selection constraints | `laneorchestrator/adaptive.py`, adaptive tests |
-| Skill execution instructions | `skills/laneorchestrator/SKILL.md` and references |
-| Profile lifecycle | `laneorchestrator/profiles.py`, `laneorchestrator/voltagent.py` |
-| First-use documentation | `README.md`, `docs/getting-started.md` |
-| Release integrity | `scripts/build_release.py`, `scripts/verify_release.py` |
-
-Work from a fork or a local branch, keep the change focused, and open a pull request against `main`. Do not edit the pinned upstream specialist source casually: its integrity and attribution are verified. Generated profile changes belong in the renderer and corresponding migration coverage.
+| Coding and setup instructions | `skills/laneorchestrator/` and `skills/laneorchestrator-setup/` |
+| Routing, locks and priorities | `workflow.py`, `operating.py`, `assignments.py` and `catalogue.py` in `laneorchestrator/` |
+| Reservations and usage evidence | `laneorchestrator/dispatch.py`, `ledger.py` and `usage.py` |
+| Activation and profile lifecycle | `laneorchestrator/activation.py`, `profiles.py`, `voltagent.py` and `setup.py` |
+| First-use documentation | [README](README.md), [getting started](docs/getting-started.md) and [setup](docs/onboarding.md) |
+| Distribution integrity | `scripts/build_release.py`, `verify_release.py`, `plugin_contents.py`, `build_plugin.py` and `verify_plugin.py` |
 
 ## Change requirements
 
-1. Add behavior-focused regression coverage before changing routing, discovery, installation, or fallback behavior.
-2. Keep capability metadata untrusted. Never evaluate metadata as code or merge it into developer instructions.
-3. Resolve unknown scope through investigation before choosing an implementation model. Preserve Astra's task-specific selection policy, host-supported settings and independent review for consequential changes.
-4. Preserve installer collision safety and descriptor-relative, no-follow file operations.
-5. Update documentation and `CHANGELOG.md` for user-visible behavior.
-6. Preserve the preview-and-bound-token workflow for configuration and managed-profile changes; never add a shortcut that weakens the required human review.
+1. Reproduce the problem and cover the changed behaviour. Preserve existing command and configuration contracts or provide a documented migration.
+2. Treat project text and capability metadata as data. Never evaluate metadata as code or copy it into privileged instructions. Investigate uncertain scope before implementation.
+3. Keep model and reasoning permissions independent. Check host support for each selected pair. Preserve budget limits, verification and separate review of consequential changes.
+4. Preserve collision checks, descriptor-relative file operations and refusal to follow symbolic links. Require the exact preview, bound token and human approval before making profile or configuration changes.
+5. Keep the upstream specialist snapshot and attribution intact. Make generated profile changes in the renderer and test upgrades from recognised earlier contents, including user-edited conflict cases.
+6. Update public instructions and [the changelog](CHANGELOG.md) for visible changes. Keep the skills-only package and all its local references usable without a source checkout.
 
-For documentation, start with `python3 scripts/check_docs.py`; the full validator also checks links, command contracts, manifests and distribution contents. Some integration checks intentionally require an isolated fixture or a POSIX environment. Live model smoke tests are optional and consume account usage; they are not required for ordinary contributions.
+## Verification and review
 
-Run `sh scripts/validate.sh` before opening a pull request. Explain risk, verification evidence, and rollback strategy in the pull-request description.
+For documentation, start with `python3 scripts/check_docs.py` and update existing documentation tests if the contract changes. Use small, explicit Python functions, POSIX-compatible shell scripts and structured JSON for machine-readable results. Report skipped inputs and actionable errors.
 
-## Style
+Run `sh scripts/validate.sh` before opening a pull request. Explain the problem, changes, risk, checks run and rollback path. Distinguish isolated fixtures, local execution, hosted CI and observed provider behaviour. Keep unverified claims, private paths, approvals and account data out of examples and reports.
 
-- Prefer the Python standard library and small explicit functions.
-- Support Python 3.9-3.14.
-- Keep shell scripts POSIX-compatible.
-- Use structured JSON for machine-consumed output.
-- Avoid broad exception suppression; return actionable warnings for skipped untrusted inputs.
-
-Security reports must follow [SECURITY.md](SECURITY.md), not the public issue tracker.
-
-## Review and community expectations
-
-Describe the problem, resulting behavior and verification so a reviewer can assess the patch without reading its conversation history. Documentation-only changes do not need artificial behavioral tests; update existing documentation checks when their contract changes. Do not claim a benchmark, live run or platform check that you did not perform.
-
-Keep discussion respectful and focused on the work. Harassment, personal attacks and disclosure of private information are not acceptable. Use the support channels below for help. Maintainers may close off-topic or abusive threads; no response-time commitment is implied.
-
-See [SUPPORT.md](SUPPORT.md) for questions and bug reports, and [RELEASING.md](RELEASING.md) for maintainer release work.
+Keep discussion respectful and focused on the work. Harassment, personal attacks and disclosure of private information are unacceptable. Maintainers may close off-topic or abusive threads. See [support](SUPPORT.md) for questions and [releasing](RELEASING.md) for maintainer checks.

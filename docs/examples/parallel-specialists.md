@@ -20,4 +20,4 @@ If the current session uses `gpt-6.3-astra` with `high` thinking, both specialis
 
 The endpoint and client agree on cursor validation, page items and `next_cursor`. Verification covers an empty page, invalid cursor and last-page termination. The owner integrates the results and supplies the verified diff and evidence to any required independent reviewer.
 
-The CLI segment in the [v0.3.0 launch film](../assets/laneorchestrator-product-demo.mp4) recreates an earlier schema-2 workflow with Astra coordinating two Terra specialists. See [live validation](../live-validation.md) for the separate execution evidence.
+The [v0.6.0 film](../media-production.md) illustrates the same separation of ownership with a report filter. See [live validation](../live-validation.md) for separate execution evidence.
