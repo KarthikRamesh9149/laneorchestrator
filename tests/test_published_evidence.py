@@ -239,6 +239,26 @@ class PublishedEvidenceTests(unittest.TestCase):
 
 
 class ProjectReceiptTests(unittest.TestCase):
+    def test_shell_diagnostic_reconciles_exact_credit_totals(self):
+        from decimal import Decimal
+        from scripts.interactive_outcomes import PROJECTS
+        table = PROJECTS.read_text(encoding="utf-8").split("### Shell portability check", 1)[1]
+        lines = [line for line in table.splitlines() if line.startswith(("| W0", "| All |"))]
+        self.assertEqual(len(lines), 10)
+        rows = [[s.strip().replace(",", "") for s in line.strip("|").split("|")] for line in lines]
+        for arm in ("P", "B"):
+            cases = [row for row in rows if row[1] == arm and row[0] != "All"]
+            self.assertEqual([row[0] for row in cases], ["W01", "W02", "W03", "W04"])
+            total, = [row for row in rows if row[:2] == ["All", arm]]
+            for col in (2, 3, 4, 5, 8, 9):
+                self.assertEqual(int(total[col]), sum(int(row[col]) for row in cases))
+            for row in cases + [total]:
+                inputs, cached, output, tokens = map(int, row[2:6])
+                self.assertEqual(tokens, inputs + output)
+                self.assertTrue(0 <= cached <= inputs)
+                estimate = Decimal(200 * (inputs - cached) + 10 * cached + 1000 * output) / 1_000_000
+                self.assertEqual(Decimal(row[6]), estimate if row == total else round(estimate, 4))
+
     def test_first_submission_scope_cache_and_per_pass_denominator(self):
         from scripts.interactive_outcomes import PROJECTS, project_records, replay_projects
         text = PROJECTS.read_text(encoding="utf-8")
