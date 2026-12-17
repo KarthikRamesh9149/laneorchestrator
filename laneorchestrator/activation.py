@@ -28,12 +28,11 @@ from .profiles import _ensure_private_child, _identity_hash, _locked_roots, _obs
 from .security import (
     SecurityError, create_private_file_at_locked, open_owned_directory_nofollow,
     open_parent_directory_nofollow, parse_json_object, platform_mutation_supported,
-    validate_destination_at,
 )
 from .voltagent import (
     PACK_AGENT_COUNT, PACK_PREFIX, UPSTREAM_COMMIT, UPSTREAM_REPOSITORY, PackError,
-    _ProfileVersions, _destination_hash_at, _publish_profiles, _render_versions, _sha256,
-    verified_license,
+    _ProfileVersions, _destination_hash_at, _manifest_hashes, _publish_profiles,
+    _render_versions, _sha256, verified_license,
 )
 
 TIERS = ("essential", "recommended", "complete", "custom")
@@ -219,13 +218,10 @@ def _inspect(agents: Path, selected: Mapping[str, _ProfileVersions]):
         for key, profile in selected.items():
             name = _filename(key)
             try:
-                info = validate_destination_at(descriptor, name)
-                if info is None:
+                digest = _destination_hash_at(descriptor, name)
+                if digest is None:
                     observed[key] = "missing"
-                elif stat.S_IMODE(info.st_mode) != 0o600:
-                    observed[key] = "conflict"
                 else:
-                    digest = _destination_hash_at(descriptor, name)
                     match = profile.matching_bytes(digest)
                     if match is None:
                         observed[key] = "conflict"
@@ -312,6 +308,7 @@ def _snapshot(agents: Path, selection: Selection, selected: Mapping[str, _Profil
             })
     review = {
         "schema_version": 1, "version": __version__, "action": selection.action, "tier": selection.tier,
+        "manifest_sha256": _manifest_hashes(),
         "ids": selection.ids, "project": None if selection.project is None else os.fspath(selection.project),
         "project_identity": selection.project_identity, "signals": selection.signals,
         "destination": os.fspath(agents), "home_identity": home_identity, "agents_identity": root_identity,
@@ -347,6 +344,8 @@ def preview(
         "change_count": 0, "approval_required": False, "model_binding": "inherit",
     }
     if not selection.ids:
+        if supported:
+            _manifest_hashes()
         return command_result("activate", data=data)
     selected = {key: available[key] for key in selection.ids}
     review, operations = _snapshot(agents, selection, selected)
@@ -368,6 +367,7 @@ def preview(
     changes = review["changes"]
     data.update(
         approval_required=True, token=token, approval_digest=approval_digest(plan),
+        manifest_sha256=review["manifest_sha256"],
         review_path=os.fspath(path), review_sha256=_sha256(content), change_count=len(changes),
         removes_mcp_from=[item["id"] for item in changes if item["removes_mcp_settings"]],
         removes_model_pins_from=[item["id"] for item in changes if item["removes_model_pins"]],
@@ -417,6 +417,8 @@ def _publish(plan: MutationPlan, state: Path, agents: Path) -> CommandResult:
                         None if project is None else Path(project))
     selected = {key: available[key] for key in selection.ids}
     current, operations = _snapshot(agents, selection, selected)
+    if current["manifest_sha256"] != review.get("manifest_sha256"):
+        raise PackError("plugin manifests changed after preview. Review again")
     if (_review_bytes(current) != content or operations != plan.operations[2:] or not current["changes"]):
         raise PackError("specialist selection, source or destination changed after preview. Review again")
     identity = current["agents_identity"]
@@ -433,7 +435,7 @@ def _publish(plan: MutationPlan, state: Path, agents: Path) -> CommandResult:
         finally:
             os.close(descriptor)
     result = _publish_profiles(operations[1:], agents, {_filename(k): v for k, v in selected.items()},
-                               action, root_identity=identity)
+                               action, root_identity=identity, manifest_hashes=current["manifest_sha256"])
     return command_result("activate", data={
         "phase": "apply", "tier": tier, "action": action, "ids": selection.ids,
         "destination": os.fspath(agents), "change_count": result.data["change_count"],

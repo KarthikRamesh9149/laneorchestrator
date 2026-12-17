@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from collections import Counter
 import hashlib
+import os
 import re
+import shutil
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import tomllib
@@ -28,7 +32,7 @@ from laneorchestrator.voltagent import (
 )
 
 
-@unittest.skipUnless(__import__("os").name == "posix", "pack mutation is POSIX-only")
+@unittest.skipUnless(os.name == "posix", "pack mutation is POSIX-only")
 class VoltAgentPackTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="laneorchestrator-voltagent-")
@@ -160,6 +164,89 @@ class VoltAgentPackTests(unittest.TestCase):
         with self.assertRaises(PackError):
             apply_install(token, self.agents, self.state, approval=approval, now=1_002)
 
+    def test_mode_drift_is_never_managed_even_with_known_current_or_legacy_bytes(self):
+        name, versions = next(iter(voltagent._render_versions().items()))
+        target = self.agents / name
+        for content, mode in ((versions.current, 0o664), (versions.neutral, 0o644),
+                              (versions.pinned, 0o400), (versions.current, 0o1600)):
+            with self.subTest(mode=oct(mode)):
+                target.unlink(missing_ok=True)
+                target.write_bytes(content)
+                target.chmod(mode)
+                status = pack_status(self.agents).data
+                self.assertEqual((status["installed"], status["legacy"], status["drifted"]), (0, 0, 1))
+                self.assertEqual(status["missing"], PACK_AGENT_COUNT - 1)
+                for action in ("install", "update", "uninstall"):
+                    with self.assertRaisesRegex(PackError, "0600"):
+                        preview_install(self.agents, self.state, action=action)
+                self.assertEqual(target.read_bytes(), content)
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), mode)
+        self.assertFalse((self.state / voltagent.PACK_PLANS_DIRECTORY).exists())
+
+    def test_late_mode_change_blocks_every_action_including_no_op_and_uninstall(self):
+        rendered = render_pack()
+        for name, content in rendered.items():
+            target = self.agents / name
+            target.write_bytes(content)
+            target.chmod(0o600)
+        last = self.agents / sorted(rendered)[-1]
+        for action in ("install", "update", "uninstall"):
+            with self.subTest(action=action):
+                last.chmod(0o600)
+                token, preview = preview_install(self.agents, self.state, action=action)
+                last.chmod(0o664)
+                approval = "approve:" + preview.data["approval_digest"]
+                with self.assertRaisesRegex(PackError, "0600"):
+                    apply_install(token, self.agents, self.state, approval=approval, action=action)
+                with self.assertRaisesRegex(PackError, "already used"):
+                    apply_install(token, self.agents, self.state, approval=approval, action=action)
+                self.assertEqual({p.name: p.read_bytes() for p in self.agents.glob("*.toml")}, rendered)
+                self.assertEqual(stat.S_IMODE(last.stat().st_mode), 0o664)
+
+    def test_mode_change_during_staging_keeps_legacy_bytes_and_cleans_temporary_files(self):
+        name, versions = next(iter(voltagent._render_versions().items()))
+        target = self.agents / name
+        target.write_bytes(versions.pinned)
+        target.chmod(0o600)
+        token, preview = preview_install(self.agents, self.state, action="update")
+        stage = voltagent._write_temporary
+
+        def change_mode(descriptor, filename, content):
+            temporary = stage(descriptor, filename, content)
+            if filename == name:
+                target.chmod(0o664)
+            return temporary
+
+        with mock.patch.object(voltagent, "_write_temporary", side_effect=change_mode):
+            with self.assertRaisesRegex(PackError, "0600"):
+                apply_install(token, self.agents, self.state, action="update",
+                              approval="approve:" + preview.data["approval_digest"])
+        self.assertEqual(target.read_bytes(), versions.pinned)
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o664)
+        self.assertEqual(list(self.agents.glob("*.toml")), [target])
+        self.assertEqual(list(self.agents.glob("*.tmp")), [])
+
+    def test_legacy_plan_binds_both_manifest_hashes_even_for_formatting_changes(self):
+        root = Path(self.temporary.name).resolve()
+        repository, source = voltagent._repository_root(), voltagent._source_root()
+        (root / ".codex-plugin").mkdir()
+        for relative in ("plugin.json", ".codex-plugin/plugin.json"):
+            shutil.copy2(repository / relative, root / relative)
+        with mock.patch.object(voltagent, "_repository_root", return_value=root), \
+                mock.patch.object(voltagent, "_source_root", return_value=source):
+            for relative in ("plugin.json", ".codex-plugin/plugin.json"):
+                with self.subTest(relative=relative):
+                    path = root / relative
+                    original = path.read_bytes()
+                    token, preview = preview_install(self.agents, self.state)
+                    self.assertEqual(preview.data["manifest_sha256"][relative], hashlib.sha256(original).hexdigest())
+                    path.write_bytes(original + b"\n")
+                    with self.assertRaisesRegex(PackError, "manifest"):
+                        apply_install(token, self.agents, self.state,
+                                      approval="approve:" + preview.data["approval_digest"])
+                    self.assertEqual(list(self.agents.glob("*.toml")), [])
+                    path.write_bytes(original)
+
     def test_rejects_wrong_approval_without_writing_profiles(self) -> None:
         token, _preview = preview_install(self.agents, self.state, now=1_000)
         with self.assertRaises(PackError):
@@ -176,7 +263,8 @@ class VoltAgentPackTests(unittest.TestCase):
     def test_partial_or_colliding_installation_is_refused(self) -> None:
         name, content = next(iter(render_pack().items()))
         (self.agents / name).write_bytes(content)
-        with self.assertRaises(PackError):
+        (self.agents / name).chmod(0o600)
+        with self.assertRaisesRegex(PackError, "partial"):
             preview_install(self.agents, self.state, now=1_000)
 
     def test_exact_preview_refuses_content_drift_before_apply(self) -> None:

@@ -28,6 +28,7 @@ from .voltagent import (
     PACK_PREFIX,
     UPSTREAM_COMMIT,
     PackError,
+    _manifest_hashes,
     apply_install as apply_voltagent_install,
     pack_status,
     preview_install as preview_voltagent_install,
@@ -55,6 +56,7 @@ class SetupPreview:
     review_path: str = ""
     profile_action: str = "install"
     review_sha256: str = ""
+    manifest_sha256: Tuple[Tuple[str, str], ...] = ()
 
     @property
     def total_changes(self) -> int:
@@ -89,6 +91,7 @@ def readiness(repo_root: Path, state_root: Path, agents_root: Path) -> Mapping[s
     """Return a bounded read-only setup snapshot without creating plan state."""
 
     profile_status = run_status(state_root, agents_root)
+    _manifest_hashes()
     specialist_status = pack_status(agents_root)
     core_exact = _profiles_exact(profile_status)
     specialists_exact = _pack_exact(specialist_status)
@@ -174,6 +177,7 @@ def build_preview(
     )
     profile_digest = str(profile_preview.data["approval_digest"])
     specialist_digest = str(specialist_preview.data["approval_digest"])
+    manifests = dict(specialist_preview.data["manifest_sha256"])
     profile_changes = int(profile_preview.data["change_count"])
     specialist_changes = int(specialist_preview.data["change_count"])
     expiry = min(
@@ -187,6 +191,7 @@ def build_preview(
     review = (json.dumps({
         "fingerprint": fingerprint,
         "control_action": profile_action,
+        "manifest_sha256": manifests,
         "changes": changes,
     }, indent=2) + "\n").encode("utf-8")
     descriptor = open_parent_directory_nofollow(state_root)
@@ -210,6 +215,7 @@ def build_preview(
         review_path=os.fspath(review_path),
         profile_action=profile_action,
         review_sha256=hashlib.sha256(review).hexdigest(),
+        manifest_sha256=tuple(sorted(manifests.items())),
     )
 
 
@@ -378,10 +384,17 @@ def run_interactive(
         )
         if review is None or hashlib.sha256(review).hexdigest() != preview.review_sha256:
             raise SecurityError("setup review changed after preview")
+        # A full install preview is either all absent or all current. Recheck
+        # the pinned source and the whole destination before writing controls.
+        specialists = pack_status(agents_root)
+        if (specialists.data["missing"] != preview.specialist_changes
+                or specialists.data["installed"] != PACK_AGENT_COUNT - preview.specialist_changes
+                or _manifest_hashes() != dict(preview.manifest_sha256)):
+            raise SecurityError("setup inputs changed after preview")
     except (OSError, SecurityError):
         return _error(
             "SETUP_REVIEW_CHANGED",
-            "the exact setup review is no longer available or has changed",
+            "the exact review, bundled plugin or specialist destination changed or became unavailable",
             recovery="rerun setup and inspect the newly generated review",
         )
 

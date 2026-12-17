@@ -4,6 +4,7 @@ import io
 import json
 import os
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from laneorchestrator.setup import (
     run_interactive,
 )
 import laneorchestrator.setup as setup_module
+from laneorchestrator import voltagent
 from laneorchestrator.voltagent import (
     PACK_AGENT_COUNT,
     PackError,
@@ -178,9 +180,11 @@ class SetupTests(unittest.TestCase):
                 elif case == "partial":
                     name, content = next(iter(render_pack().items()))
                     (agents / name).write_bytes(content)
+                    (agents / name).chmod(0o600)
                 elif case == "drift":
                     for name, content in render_pack().items():
                         (agents / name).write_bytes(content)
+                        (agents / name).chmod(0o600)
                     (agents / next(iter(render_pack()))).write_text("drift\n", encoding="utf-8")
                 else:
                     linked = home / "linked-agents"
@@ -210,6 +214,50 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(recovered.ok)
         self.assertEqual(recovered.data["control_changes"], 0)
         self.assertEqual(recovered.data["specialist_changes"], PACK_AGENT_COUNT)
+
+    def test_manifest_drift_during_confirmation_stops_before_any_control_write(self):
+        package = self.home / "extracted plugin"
+        (package / ".codex-plugin").mkdir(parents=True)
+        source = voltagent._source_root()
+        for relative in ("plugin.json", ".codex-plugin/plugin.json"):
+            shutil.copy2(ROOT / relative, package / relative)
+
+        class ChangedDuringPrompt(_TTY):
+            def readline(terminal, *args):
+                path.write_bytes(path.read_bytes() + b"\n")
+                return "yes\n"
+
+        with mock.patch.object(voltagent, "_repository_root", return_value=package), \
+                mock.patch.object(voltagent, "_source_root", return_value=source):
+            for relative in ("plugin.json", ".codex-plugin/plugin.json"):
+                with self.subTest(relative=relative), mock.patch.object(setup_module, "apply_profiles") as core:
+                    path = package / relative
+                    result = run_interactive(package, self.state, self.agents, ChangedDuringPrompt(), _TTY())
+                    self.assertFalse(result.ok)
+                    self.assertEqual(result.errors[0]["code"], "SETUP_REVIEW_CHANGED")
+                    core.assert_not_called()
+                    self.assertEqual(list(self.agents.glob("*.toml")), [])
+                    self.assertFalse((self.state / "receipts.json").exists())
+
+    def test_mode_drift_during_confirmation_preserves_existing_pack_and_absent_controls(self):
+        self.agents.mkdir(mode=0o700)
+        for name, content in render_pack().items():
+            target = self.agents / name
+            target.write_bytes(content)
+            target.chmod(0o600)
+
+        class ChangedDuringPrompt(_TTY):
+            def readline(terminal, *args):
+                target.chmod(0o664)
+                return "yes\n"
+
+        result = run_interactive(ROOT, self.state, self.agents, ChangedDuringPrompt(), _TTY())
+        self.assertFalse(result.ok)
+        self.assertEqual(result.errors[0]["code"], "SETUP_REVIEW_CHANGED")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o664)
+        self.assertEqual(target.read_bytes(), content)
+        self.assertFalse(any((self.agents / name).exists() for name in PROFILE_NAMES))
+        self.assertEqual(pack_status(self.agents).data["drifted"], 1)
 
     def test_core_failure_never_attempts_specialists(self) -> None:
         with mock.patch.object(

@@ -128,6 +128,7 @@ class ProfileUpgradeTests(unittest.TestCase):
         self.seed(managed=True)
         for name, content in render_pack().items():
             (self.agents / name).write_bytes(content)
+            (self.agents / name).chmod(0o600)
         self.assertFalse(readiness(ROOT, self.state, self.agents)["already_configured"])
         output = _TTY()
         result = run_interactive(ROOT, self.state, self.agents, _TTY("no\n"), output)

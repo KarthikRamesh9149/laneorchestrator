@@ -16,9 +16,13 @@ import stat
 from pathlib import Path
 from typing import Dict, Mapping, Optional, Sequence, Tuple
 
+from . import __version__
 from .diagnostics import CommandResult, command_result
-from .plans import MutationPlan, Operation, PlanError, approval_digest, consume_plan, create_plan, load_plan
-from .profiles import _identity_hash
+from .plans import (
+    MutationPlan, Operation, PlanError, approval_digest, consume_plan, create_plan,
+    load_plan, validate_json_nesting,
+)
+from .profiles import _identity_hash, _observation
 from .security import (
     SecurityError,
     close_private_lock,
@@ -26,6 +30,7 @@ from .security import (
     open_private_lock_at,
     open_owned_directory_nofollow,
     open_owned_lock_at,
+    parse_json_object,
     private_temporary_name,
     read_regular_nofollow,
     validate_destination_at,
@@ -44,6 +49,8 @@ PACK_REASONING_EFFORT = "high"
 PACK_PLAN_KIND = "voltagent.install"
 PACK_PLANS_DIRECTORY = "voltagent-plans"
 MAX_PACK_FILE_BYTES = 16 * 1024
+MAX_MANIFEST_BYTES = 64 * 1024
+_MANIFESTS = ("plugin.json", ".codex-plugin/plugin.json")
 
 _HEADER = re.compile(
     r'name = "([a-z0-9][a-z0-9.-]{0,95})"\n'
@@ -72,6 +79,10 @@ class PackError(SecurityError):
     """Raised when the attributed agent pack or its installation is unsafe."""
 
 
+class _ProfileModeError(PackError):
+    """An otherwise recognisable specialist no longer has its private mode."""
+
+
 def _repository_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
@@ -82,6 +93,64 @@ def _source_root() -> Path:
 
 def _sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def _manifest_hashes() -> Mapping[str, str]:
+    """Validate the local plugin pair and bind their exact bytes to the review.
+
+    The directory ZIP has neither a marketplace nor the release-check scripts.
+    Read only the two shipped manifests, relative to this installed package.
+    """
+    root = _repository_root()
+    hashes = {}
+    documents = []
+    for relative in _MANIFESTS:
+        path = root / relative
+        try:
+            if not stat.S_ISDIR(path.parent.lstat().st_mode):
+                raise PackError("plugin manifest directory is unsafe")
+            before = path.lstat()
+            if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+                    or before.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+                raise PackError("plugin manifest is unsafe")
+            content = read_regular_nofollow(path, MAX_MANIFEST_BYTES)
+            after = path.lstat()
+            if (before.st_dev, before.st_ino, before.st_ctime_ns, before.st_mtime_ns) != (
+                    after.st_dev, after.st_ino, after.st_ctime_ns, after.st_mtime_ns):
+                raise PackError("plugin manifest changed while reading")
+            validate_json_nesting(content)
+            document = parse_json_object(content.decode("utf-8"))
+        except PackError:
+            raise
+        except (OSError, ValueError) as error:
+            raise PackError("plugin manifest is missing, unsafe or invalid") from error
+        if document.get("name") != "laneorchestrator" or document.get("version") != __version__:
+            raise PackError("plugin manifest identity or version does not match the installed package")
+        hashes[relative] = _sha256(content)
+        documents.append(document)
+    public, codex = documents
+    extensions = public.get("extensions")
+    overlay = extensions.get("com.openai") if isinstance(extensions, dict) else None
+    onboarding = "./skills/laneorchestrator-setup/SKILL.md"
+    shared = {"name", "version", "description", "author", "homepage", "repository", "license", "keywords"}
+    if (set(public) != shared | {"$schema", "extensions"}
+            or public.get("$schema") != "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+            or not isinstance(overlay, dict) or set(extensions) != {"com.openai"}
+            or set(overlay) != {"interface", "onboardingSkill", "requires_local_executor"}
+            or overlay.get("requires_local_executor") is not True or overlay.get("onboardingSkill") != onboarding
+            or not isinstance(overlay.get("interface"), dict)):
+        raise PackError("plugin manifest does not describe the local onboarding skill")
+    expected = {key: public[key] for key in shared}
+    expected.update({"skills": "./skills/", "interface": overlay["interface"], "requires_local_executor": True,
+                     "extensions": {"com.openai": {"onboardingSkill": onboarding}}})
+    if codex != expected or codex.get("requires_local_executor") is not True:
+        raise PackError("plugin manifests disagree about the installed plugin")
+    return hashes
+
+
+def _manifest_operations(hashes: Mapping[str, str]) -> Tuple[Operation, ...]:
+    root = _repository_root()
+    return tuple(_observation(root / relative, hashes[relative]) for relative in _MANIFESTS)
 
 
 def _source_files() -> Tuple[Path, ...]:
@@ -346,22 +415,27 @@ def _plans_root(state_root: Path) -> Path:
     return state / PACK_PLANS_DIRECTORY
 
 
-def _destination_hashes(root: Path, names: Sequence[str]) -> Mapping[str, Optional[str]]:
+def _destination_hashes(
+    root: Path, names: Sequence[str],
+) -> Tuple[Mapping[str, Optional[str]], Tuple[str, ...]]:
     """Read a bounded set through one validated directory, including legacy setup."""
     try:
         root.lstat()
     except FileNotFoundError:
-        return {name: None for name in names}
+        return {name: None for name in names}, ()
     except OSError as error:
         raise PackError("could not inspect VoltAgent destination") from error
     descriptor = -1
     try:
         descriptor = open_owned_directory_nofollow(root)
-        return {
-            name: None if validate_destination_at(descriptor, name) is None
-            else _destination_hash_at(descriptor, name)
-            for name in names
-        }
+        observed = {}
+        unsafe_modes = []
+        for name in names:
+            try:
+                observed[name] = _destination_hash_at(descriptor, name)
+            except _ProfileModeError:
+                unsafe_modes.append(name)
+        return observed, tuple(unsafe_modes)
     except (OSError, SecurityError) as error:
         raise PackError("could not read VoltAgent destination safely") from error
     finally:
@@ -374,10 +448,11 @@ def pack_status(agents_root: Path) -> CommandResult:
 
     rendered = _render_versions()
     root = Path(agents_root)
-    installed = missing = drifted = legacy = 0
-    observed_hashes = _destination_hashes(root, tuple(rendered))
-    for name, expected in rendered.items():
-        observed = observed_hashes[name]
+    installed = missing = legacy = 0
+    observed_hashes, unsafe_modes = _destination_hashes(root, tuple(rendered))
+    drifted = len(unsafe_modes)
+    for name, observed in observed_hashes.items():
+        expected = rendered[name]
         if observed is None:
             missing += 1
         elif observed == _sha256(expected.current):
@@ -399,7 +474,10 @@ def preview_install(agents_root: Path, state_root: Path, now: Optional[int] = No
     root = Path(agents_root)
     if not root.is_absolute() or not Path(state_root).is_absolute():
         raise PackError("VoltAgent roots must be absolute")
-    observed = _destination_hashes(root, tuple(rendered))
+    manifests = _manifest_hashes()
+    observed, unsafe_modes = _destination_hashes(root, tuple(rendered))
+    if unsafe_modes:
+        raise PackError("VoltAgent profile mode must be 0600. Inspect " + unsafe_modes[0])
     present = {name: digest for name, digest in observed.items() if digest is not None}
     expected = {name: _sha256(profile.current) for name, profile in rendered.items()}
     kind = _plan_kind(action)
@@ -412,7 +490,7 @@ def preview_install(agents_root: Path, state_root: Path, now: Optional[int] = No
         raise PackError("VoltAgent lifecycle refuses user edits or unknown profile content")
     if action == "uninstall":
         expected = {name: None for name in rendered}
-    operations = tuple(
+    operations = _manifest_operations(manifests) + tuple(
         Operation(
             path=os.fspath(root / name),
             before_sha256=observed[name],
@@ -438,6 +516,7 @@ def preview_install(agents_root: Path, state_root: Path, now: Optional[int] = No
             "phase": "preview",
             "token": token,
             "upstream_commit": UPSTREAM_COMMIT,
+            "manifest_sha256": manifests,
             "changes": [
                 {"destination": os.fspath(root / name), "proposed_content": None if action == "uninstall" else profile.current.decode("utf-8"), "mode": "0600"}
                 for name, profile in rendered.items() if observed[name] != expected[name]
@@ -500,12 +579,14 @@ def _unlink_if_present(parent_fd: int, name: str) -> None:
         raise PackError("could not roll back VoltAgent installation") from error
 
 
-def _destination_hash_at(parent_fd: int, name: str) -> str:
-    """Hash one stable, bounded destination through the locked directory fd."""
+def _destination_hash_at(parent_fd: int, name: str) -> Optional[str]:
+    """Only a private, stable, bounded profile can match a managed hash."""
 
     before = validate_destination_at(parent_fd, name)
     if before is None:
-        raise PackError("VoltAgent state changed after preview")
+        return None
+    if stat.S_IMODE(before.st_mode) != 0o600:
+        raise _ProfileModeError("specialist mode must be 0600")
     flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
@@ -515,6 +596,8 @@ def _destination_hash_at(parent_fd: int, name: str) -> str:
         opened = os.fstat(descriptor)
         if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
             raise PackError("VoltAgent destination changed while opening")
+        if stat.S_IMODE(opened.st_mode) != 0o600:
+            raise _ProfileModeError("specialist mode changed while opening")
         content = bytearray()
         while len(content) <= MAX_PACK_FILE_BYTES:
             chunk = os.read(
@@ -528,6 +611,8 @@ def _destination_hash_at(parent_fd: int, name: str) -> str:
         after = validate_destination_at(parent_fd, name)
         if after is None or (after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino):
             raise PackError("VoltAgent destination changed while reading")
+        if stat.S_IMODE(after.st_mode) != 0o600:
+            raise _ProfileModeError("specialist mode changed while reading")
         return _sha256(bytes(content))
     except OSError as error:
         raise PackError("could not read VoltAgent destination safely") from error
@@ -537,7 +622,12 @@ def _destination_hash_at(parent_fd: int, name: str) -> str:
 
 
 def _apply_install(plan: MutationPlan, agents_root: Path, action: str = "install") -> CommandResult:
-    return _publish_profiles(plan.operations, agents_root, _render_versions(), action)
+    manifests = _manifest_hashes()
+    observations = _manifest_operations(manifests)
+    if plan.operations[:len(observations)] != observations:
+        raise PackError("plugin manifests changed after preview. Review again")
+    return _publish_profiles(plan.operations[len(observations):], agents_root, _render_versions(), action,
+                             manifest_hashes=manifests)
 
 
 def _publish_profiles(
@@ -546,6 +636,7 @@ def _publish_profiles(
     rendered: Mapping[str, _ProfileVersions],
     action: str,
     *,
+    manifest_hashes: Mapping[str, str],
     root_identity: Optional[str] = None,
 ) -> CommandResult:
     """Publish an exact selection from a verified rendering under the shared lock."""
@@ -563,10 +654,7 @@ def _publish_profiles(
             raise PackError("specialist destination changed after preview")
         for name, profile in rendered.items():
             operation = operations[name]
-            metadata = validate_destination_at(directory_fd, name)
-            if root_identity is not None and metadata is not None and stat.S_IMODE(metadata.st_mode) != 0o600:
-                raise PackError("specialist mode changed after preview")
-            digest = None if metadata is None else _destination_hash_at(directory_fd, name)
+            digest = _destination_hash_at(directory_fd, name)
             if digest != operation.before_sha256:
                 raise PackError("VoltAgent state changed after preview")
             if operation.before_sha256 == operation.after_sha256:
@@ -574,12 +662,11 @@ def _publish_profiles(
             previous[name] = profile.matching_bytes(digest)
             if action != "uninstall":
                 staged[name] = _write_temporary(directory_fd, name, profile.current)
+        if _manifest_hashes() != manifest_hashes:
+            raise PackError("plugin manifests changed while staging. Review again")
         for name in previous:
-            metadata = validate_destination_at(directory_fd, name)
-            observed = None if metadata is None else _destination_hash_at(directory_fd, name)
-            if observed != operations[name].before_sha256 or (
-                root_identity is not None and metadata is not None and stat.S_IMODE(metadata.st_mode) != 0o600
-            ):
+            observed = _destination_hash_at(directory_fd, name)
+            if observed != operations[name].before_sha256:
                 raise PackError("specialist destination changed while staging")
             published.append(name)
             if action == "uninstall":
@@ -588,20 +675,15 @@ def _publish_profiles(
                 os.replace(staged[name], name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
         os.fsync(directory_fd)
         for name in rendered:
-            metadata = validate_destination_at(directory_fd, name)
-            observed = None if metadata is None else _destination_hash_at(directory_fd, name)
-            if observed != operations[name].after_sha256 or (
-                metadata is not None and (root_identity is not None or name in previous)
-                and stat.S_IMODE(metadata.st_mode) != 0o600
-            ):
+            observed = _destination_hash_at(directory_fd, name)
+            if observed != operations[name].after_sha256:
                 raise PackError("specialist verification failed after publication")
     except (OSError, SecurityError, KeyboardInterrupt) as error:
         rollback_errors = []
         for name in reversed(published):
             try:
                 prior = previous[name]
-                metadata = validate_destination_at(directory_fd, name)
-                observed = None if metadata is None else _destination_hash_at(directory_fd, name)
+                observed = _destination_hash_at(directory_fd, name)
                 if observed == operations[name].before_sha256:
                     continue
                 if observed != operations[name].after_sha256:

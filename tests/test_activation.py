@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -458,6 +460,130 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaisesRegex(SecurityError, "pinned source"):
                 self.apply(data)
         self.assertFalse(self.agents.exists())
+
+    def test_extracted_plugin_refuses_manifest_version_drift_before_first_profile_write(self):
+        from scripts.build_plugin import zip_bytes
+        from scripts.plugin_contents import plugin_members
+        from scripts.verify_plugin import _extract
+
+        plugin = self.root / "installed plugin"
+        members = plugin_members(Path(__file__).resolve().parents[1])
+        _extract(zip_bytes(members), members, plugin)
+        self.assertFalse((plugin / ".agents").exists())
+        script = plugin / "skills/laneorchestrator-setup/scripts/onboard.py"
+        environment = {"HOME": str(self.root), "CODEX_HOME": str(self.home), "PATH": ""}
+
+        def run(*args, ok):
+            result = subprocess.run(
+                [sys.executable, "-ISB", str(script), *args, "--json"], env=environment,
+                cwd=self.project, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30,
+            )
+            self.assertFalse(result.stderr, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual((result.returncode == 0, payload["ok"]), (ok, ok))
+            return payload
+
+        for relative in ("plugin.json", ".codex-plugin/plugin.json"):
+            with self.subTest(relative=relative):
+                path = plugin / relative
+                preview = run("activate", "preview", "--tier", "custom", "--id", "python-pro", ok=True)["data"]
+                self.assertEqual(preview["manifest_sha256"][relative], hashlib.sha256(members[relative]).hexdigest())
+                review = json.loads(Path(preview["review_path"]).read_bytes())
+                self.assertEqual(review["manifest_sha256"], preview["manifest_sha256"])
+                changed = json.loads(members[relative])
+                changed["version"] = "0.0.1"
+                path.write_text(json.dumps(changed), encoding="utf-8")
+                doctor = run("doctor", "--essential", ok=False)
+                diagnostics = {item["code"]: item["level"] for item in doctor["diagnostics"]}
+                self.assertEqual(diagnostics["PLUGIN_MANIFEST"], "FAIL")
+                args = ("activate", "apply", "--token", preview["token"],
+                        "--approval", "approve:" + preview["approval_digest"])
+                self.assertIn("manifest", run(*args, ok=False)["errors"][0]["message"])
+                self.assertFalse(self.agents.exists())
+                path.write_bytes(members[relative])
+                self.assertEqual(run(*args, ok=False)["errors"][0]["code"], "PLAN_CONSUMED")
+        fresh = run("activate", "preview", "--tier", "custom", "--id", "python-pro", ok=True)["data"]
+        run("activate", "apply", "--token", fresh["token"], "--approval", "approve:" + fresh["approval_digest"],
+            ok=True)
+        self.assertEqual(self.status()["installed_ids"], ("python-pro",))
+
+    def test_invalid_or_linked_manifest_pair_refused_before_creating_state(self):
+        package, source = voltagent._repository_root(), voltagent._source_root()
+        (self.project / ".codex-plugin").mkdir()
+        names = ("plugin.json", ".codex-plugin/plugin.json")
+        for relative in names:
+            self.write(self.project / relative, (package / relative).read_bytes())
+        with mock.patch.object(voltagent, "_repository_root", return_value=self.project), \
+                mock.patch.object(voltagent, "_source_root", return_value=source):
+            for relative in names:
+                path = self.project / relative
+                original = path.read_bytes()
+                for case in ("identity", "version", "invalid", "duplicate", "oversized", "deep",
+                             "extra_authority", "writable", "missing", "symlink", "hardlink", "fifo"):
+                    with self.subTest(relative=relative, case=case):
+                        path.unlink()
+                        if case in ("identity", "version", "extra_authority"):
+                            item = json.loads(original)
+                            key = {"identity": "name", "version": "version", "extra_authority": "hooks"}[case]
+                            item[key] = "unexpected"
+                            self.write(path, json.dumps(item).encode())
+                        elif case == "invalid":
+                            self.write(path, b"\xff")
+                        elif case == "duplicate":
+                            self.write(path, b'{"name":"laneorchestrator",' + original[1:])
+                        elif case == "oversized":
+                            self.write(path, original + b" " * voltagent.MAX_MANIFEST_BYTES)
+                        elif case == "deep":
+                            self.write(path, b"[" * 10000)
+                        elif case == "writable":
+                            self.write(path, original).chmod(0o664)
+                        elif case == "symlink":
+                            path.symlink_to(package / relative)
+                        elif case == "hardlink":
+                            outside = self.write(self.root / "backup", original)
+                            os.link(outside, path)
+                        elif case == "fifo":
+                            os.mkfifo(path)
+                        with self.assertRaisesRegex(voltagent.PackError, "manifest"):
+                            self.preview()
+                        path.unlink(missing_ok=True)
+                        self.write(path, original)
+            directory = self.project / ".codex-plugin"
+            directory.rename(self.root / "redirected")
+            directory.symlink_to(self.root / "redirected", target_is_directory=True)
+            with self.assertRaisesRegex(voltagent.PackError, "manifest"):
+                self.preview()
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_same_version_manifest_bytes_are_bound_before_writes_and_rechecked_after_staging(self):
+        package, source = voltagent._repository_root(), voltagent._source_root()
+        (self.project / ".codex-plugin").mkdir()
+        names = ("plugin.json", ".codex-plugin/plugin.json")
+        for relative in names:
+            self.write(self.project / relative, (package / relative).read_bytes())
+        with mock.patch.object(voltagent, "_repository_root", return_value=self.project), \
+                mock.patch.object(voltagent, "_source_root", return_value=source):
+            for relative in names:
+                with self.subTest(relative=relative):
+                    data = self.preview()
+                    path = self.project / relative
+                    path.write_bytes(path.read_bytes() + b" ")
+                    with self.assertRaisesRegex(voltagent.PackError, "manifests changed"):
+                        self.apply(data)
+                    self.assertFalse(self.agents.exists())
+            data = self.preview()
+            stage = voltagent._write_temporary
+
+            def change_manifest(*args, **kwargs):
+                temporary = stage(*args, **kwargs)
+                path.write_bytes(path.read_bytes() + b"\n")
+                return temporary
+
+            with mock.patch.object(voltagent, "_write_temporary", side_effect=change_manifest):
+                with self.assertRaisesRegex(voltagent.PackError, "manifests changed while staging"):
+                    self.apply(data)
+            self.assertEqual(list(self.agents.glob("*.tmp")), [])
+            self.assertEqual(list(self.agents.glob("*.toml")), [])
 
     def test_parent_link_in_source_bundle_is_refused_before_license_read(self):
         real_agents = Path(voltagent.__file__).resolve().parents[1] / "agents"
