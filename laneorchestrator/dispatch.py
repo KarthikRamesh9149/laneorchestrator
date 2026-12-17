@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .adaptive import spawn_settings
-from .ledger import COSTS, operate
+from .ledger import COSTS, operate, revoke_owner_preflight
 from .workflow import digest, revalidate
 
 _DIFF = re.compile(r"[0-9a-f]{64}")
@@ -56,21 +56,29 @@ def _owner_scope(card):
 
 def admit(root, task, card, assignment, request, session, models, config, *, user_preference=None):
     """Commit before exposing launch settings. Only the host may actually dispatch."""
-    card = revalidate(checked_card(card, task), session, models, config, user_preference=user_preference)
-    if not isinstance(request, dict) or set(request) & {
-        "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint", "review_required", "assignment_digest", "launch_limit"
-    }:
-        raise ValueError("reservation cannot override a routing decision")
-    if card["execution"]["path"] in ("blocked", "investigate"):
-        raise ValueError("this route does not permit implementation or dispatch")
-    needs_review = card["verification"]["independent_review_required"]
-    request = dict(request, launch_limit=session.get("launches", 0))
-    if assignment == "owner":
-        if session.get("writable") is not True or card["execution"]["investigation_only"]:
-            raise ValueError("owner edits require confirmed write authority")
-        result = operate(root, task, "init", dict(request, review_required=needs_review),
-                         owner_scope=_owner_scope(card))
-        return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
+    # A malformed or foreign card has no authority to change another task.
+    card = checked_card(card, task)
+    try:
+        card = revalidate(card, session, models, config, user_preference=user_preference)
+        if not isinstance(request, dict) or set(request) & {
+            "assignment", "requested", "stage", "agent", "card_id", "host_fingerprint",
+            "review_required", "assignment_digest", "launch_limit"
+        }:
+            raise ValueError("reservation cannot override a routing decision")
+        if card["execution"]["path"] in ("blocked", "investigate"):
+            raise ValueError("this route does not permit implementation or dispatch")
+        needs_review = card["verification"]["independent_review_required"]
+        request = dict(request, launch_limit=session.get("launches", 0))
+        if assignment == "owner":
+            if session.get("writable") is not True or card["execution"]["investigation_only"]:
+                raise ValueError("owner edits require confirmed write authority")
+            result = operate(root, task, "init", dict(request, review_required=needs_review),
+                             owner_scope=_owner_scope(card))
+            return dict(result, status="owner_preflight" if result["allowed"] else "blocked", runtime_observed=False)
+    except ValueError:
+        if assignment == "owner":
+            revoke_owner_preflight(root, task)
+        raise
     row = next((a for a in card["assignments"] if a["id"] == assignment), None)
     if row is None:
         raise ValueError("assignment is not delegated on this route")
@@ -121,7 +129,9 @@ def outcome(root, task, payload, proof):
     if type(needed) is not bool or type(investigate) is not bool:
         raise ValueError("missing scope or review obligations, refresh the route card")
     needed = needed or any(r.get("review_required") for r in launches) or "review" in report["remaining_holds"]
-    latest = {row["assignment"]: row for row in launches}
+    # The ledger groups retries of a held check even when its label changes.
+    attempts = report["accounting"]["attempts"]
+    latest = {row["assignment"]: row for row in launches if attempts[row["launch_id"]]["latest"]}
     def matches(assignment):
         record = latest.get(assignment["id"])
         return (record is not None and not record.get("invalidated")

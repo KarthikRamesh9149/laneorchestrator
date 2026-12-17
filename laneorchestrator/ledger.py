@@ -14,7 +14,7 @@ from .config import ensure_private_directory
 from .models import is_valid_model_id
 from .security import (SecurityError, close_private_lock, create_private_file_at_locked,
                        open_owned_directory_nofollow, open_parent_directory_nofollow,
-                       open_private_lock_at, validate_destination_at)
+                       open_private_lock_at, private_temporary_name, validate_destination_at)
 from .usage import COUNTERS, IDENTIFIER, _integer, counted_output, validate_counters
 
 
@@ -24,6 +24,11 @@ COSTS = ("tokens", "microcredits")
 CHECKS = ("verification", "review")
 ACTIVE = ("reserved", "running", "unresolved")
 FINAL = ("completed", "failed", "cancelled")
+_SIDECARS = ("-journal", "-wal", "-shm")
+
+
+class _MissingLedger(ValueError):
+    """No task state exists. Unsafe or unreadable state is a separate error."""
 
 
 def _now():
@@ -118,6 +123,64 @@ def _validate_event(data, operation):
         raise ValueError("aggregate and mismatch must be boolean")
 
 
+def _check_identity(folder, parent, name, info):
+    fd = open_parent_directory_nofollow(folder)
+    try:
+        current = validate_destination_at(fd, name)
+        if (not os.path.samestat(os.fstat(parent), os.fstat(fd)) or current is None
+                or info is None or not os.path.samestat(info, current)):
+            raise ValueError("ledger changed during operation")
+        return current
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def _transaction(folder, parent, name, info):
+    for suffix in ("", *_SIDECARS):
+        entry = validate_destination_at(parent, name + suffix)
+        if entry is not None and (stat.S_IMODE(entry.st_mode) != 0o600 or entry.st_size > 1024*1024):
+            raise ValueError("unsafe ledger permissions or size")
+    _check_identity(folder, parent, name, info)
+    uri = (folder / name).as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True, isolation_level=None)) as db:
+        _check_identity(folder, parent, name, info)
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("BEGIN IMMEDIATE")
+        yield db
+        _check_identity(folder, parent, name, info)
+        db.commit()
+
+
+def _bootstrap(folder, parent, name):
+    """Publish only a fully committed schema, under the private directory lock."""
+    temporary = private_temporary_name(name)
+    create_private_file_at_locked(parent, temporary, b"")
+    info = validate_destination_at(parent, temporary)
+    published = False
+    try:
+        if any(validate_destination_at(parent, temporary + s) is not None for s in _SIDECARS):
+            raise ValueError("unexpected ledger sidecar")
+        with _transaction(folder, parent, temporary, info) as db:
+            db.execute("CREATE TABLE policy (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)")
+            db.execute("CREATE TABLE launches (id TEXT PRIMARY KEY, record TEXT NOT NULL)")
+        info = _check_identity(folder, parent, temporary, info)
+        if (not info.st_size or any(validate_destination_at(parent, temporary + s) is not None for s in _SIDECARS)
+                or any(validate_destination_at(parent, name + s) is not None for s in ("", *_SIDECARS))):
+            raise ValueError("ledger or sidecar appeared before publication")
+        os.replace(temporary, name, src_dir_fd=parent, dst_dir_fd=parent)
+        published = True
+        os.fsync(parent)
+        return info
+    finally:
+        if not published:
+            current = validate_destination_at(parent, temporary)
+            if current is not None and info is not None and os.path.samestat(current, info):
+                os.unlink(temporary, dir_fd=parent)
+                os.fsync(parent)
+
+
 @contextmanager
 def _database(root, task, create):
     """Keep the private directory lock through both SQLite open and commit."""
@@ -136,57 +199,27 @@ def _database(root, task, create):
             parent = open_parent_directory_nofollow(folder)
         except SecurityError as error:
             if not create and isinstance(error.__cause__, FileNotFoundError):
-                raise ValueError("unknown task ledger") from error
+                raise _MissingLedger("unknown task ledger") from error
             raise
         resources.callback(os.close, parent)
         if not create and validate_destination_at(parent, name) is None:
-            raise ValueError("unknown task ledger")
+            raise _MissingLedger("unknown task ledger")
         resources.callback(close_private_lock, open_private_lock_at(parent))
         info = validate_destination_at(parent, name)
-        new = info is None
-        if new:
+        if info is None:
             if not create:
-                raise ValueError("unknown task ledger")
-            create_private_file_at_locked(parent, name, b"")
-            info = validate_destination_at(parent, name)
-        sidecars = ("-journal", "-wal", "-shm")
-        for suffix in ("", *sidecars):
-            entry = validate_destination_at(parent, name + suffix)
-            if entry is not None and (stat.S_IMODE(entry.st_mode) != 0o600 or entry.st_size > 1024*1024):
-                raise ValueError("unsafe ledger permissions or size")
-
-        def check_identity():
-            fd = open_parent_directory_nofollow(folder)
-            try:
-                current = validate_destination_at(fd, name)
-                if (not os.path.samestat(os.fstat(parent), os.fstat(fd)) or current is None
-                        or not os.path.samestat(info, current)):
-                    raise ValueError("ledger changed during operation")
-            finally:
-                os.close(fd)
-
-        check_identity()
-        uri = (folder / name).as_uri() + "?mode=rw"
-        db = resources.enter_context(closing(sqlite3.connect(uri, uri=True, isolation_level=None)))
-        check_identity()
-        db.execute("PRAGMA trusted_schema=OFF")
-        db.execute("PRAGMA synchronous=FULL")
-        db.execute("BEGIN IMMEDIATE")
-        if new:
-            db.execute("CREATE TABLE policy (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL)")
-            db.execute("CREATE TABLE launches (id TEXT PRIMARY KEY, record TEXT NOT NULL)")
-            db.commit()
-            db.execute("BEGIN IMMEDIATE")
+                raise _MissingLedger("unknown task ledger")
+            info = _bootstrap(folder, parent, name)
+        elif not info.st_size:
+            raise ValueError("existing task ledger is empty")
         cleanup = {}
-        yield db, cleanup
-        check_identity()
-        db.commit()
+        with _transaction(folder, parent, name, info) as db:
+            yield db, cleanup
         # A committed close survives interruption between the transaction and
         # unlink. The private lock remains held through both operations.
         if cleanup.get("remove"):
-            db.close()
-            check_identity()
-            if any(validate_destination_at(parent, name + s) is not None for s in sidecars):
+            _check_identity(folder, parent, name, info)
+            if any(validate_destination_at(parent, name + s) is not None for s in _SIDECARS):
                 raise ValueError("ledger sidecar still present after close")
             os.unlink(name, dir_fd=parent)
             os.fsync(parent)
@@ -332,12 +365,14 @@ def _accounting(snapshot, holds, now):
     """Produce privacy-bounded reporting without persisting any extra history."""
     stages, agents, attempts = {}, {}, {}
     counts = Counter()
+    latest = {_attempt_key(row, holds): row["launch_id"] for row in snapshot["launches"]}
     for row in snapshot["launches"]:
         stages.setdefault(row["stage"], []).append(row)
         agents.setdefault(row.get("agent"), []).append(row)
         key = _attempt_key(row, holds)
         counts[key] += 1
-        attempts[row["launch_id"]] = _attempt_report(row, counts[key], now)
+        attempts[row["launch_id"]] = dict(_attempt_report(row, counts[key], now),
+                                         latest=latest[key] == row["launch_id"])
     limits = snapshot["limits"]
     deadline = limits["deadline_ms"]
     retries = [r for r in snapshot["launches"] if attempts[r["launch_id"]]["attempt"] > 1]
@@ -494,6 +529,25 @@ def _finish_reasons(snapshot, request):
     return reasons
 
 
+def _clear_owner_scope(db, saved):
+    if not saved.get("closed") and saved.pop("owner_scope", None) is not None:
+        db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
+
+
+def revoke_owner_preflight(state_root, task):
+    """Clear only an existing, open task's edit clearance after a refused recheck."""
+    _identifier(task)
+    try:
+        with _database(state_root, task, False) as (db, _):
+            policy = db.execute("SELECT settings FROM policy WHERE id=1").fetchone()
+            if policy:
+                _clear_owner_scope(db, json.loads(policy[0]))
+    except _MissingLedger:
+        return
+    except (OSError, sqlite3.Error) as error:
+        raise ValueError("could not safely revoke owner preflight") from error
+
+
 def operate(state_root: Path, task: str, operation: str, request: dict, *, owner_scope=None) -> dict:
     """Check and persist a reservation or apply host evidence, in one transaction."""
     _identifier(task)
@@ -581,9 +635,9 @@ def operate(state_root: Path, task: str, operation: str, request: dict, *, owner
                     if row is not None:
                         db.execute("INSERT INTO launches VALUES (?, ?)", (row["launch_id"], json.dumps(row)))
                         launches.append(row)
-                elif binding and saved.pop("owner_scope", None) is not None:
+                elif binding:
                     # A refused recheck invalidates any previous owner clearance.
-                    db.execute("UPDATE policy SET settings=? WHERE id=1", (json.dumps(saved),))
+                    _clear_owner_scope(db, saved)
             elif operation == "finish":
                 if not policy:
                     raise ValueError("task has no admitted policy")

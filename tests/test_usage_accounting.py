@@ -1,16 +1,23 @@
 """Task accounting uses local receipts and synthetic host evidence only."""
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
 from laneorchestrator.cli import main
+from laneorchestrator.dispatch import admit, outcome
 from laneorchestrator.ledger import operate
 from laneorchestrator.usage import estimate_microcredits, forecast
+from laneorchestrator.workflow import plan
+from tests.test_routing_v3 import CFG, FACTS, MODELS, SESSION
 
 
 SETTINGS = {"model": "model-a", "effort": "high"}
@@ -18,6 +25,7 @@ COUNTS = dict(input_tokens=10, cached_input_tokens=6, output_tokens=4,
               reasoning_tokens=3, microcredits=9, tool_ms=17)
 GROUP = dict(task_type="code", scope="small", role="python", model="m",
              effort="high", host_version="1", service_tier="standard", context_size="short")
+PROOF = dict(diff_id="a"*64, checks_passed=True, scope_ok=True, blockers=False)
 
 
 @unittest.skipUnless(os.name == "posix", "POSIX private state")
@@ -36,6 +44,132 @@ class TaskAccountingTests(unittest.TestCase):
     def reserve(self, launch, stage="worker", **data):
         data.setdefault("assignment", launch)
         return self.op("reserve", launch_id=launch, stage=stage, requested=SETTINGS, **data)
+
+    def test_failed_held_verification_is_superseded_by_a_renamed_retry_only(self):
+        session = dict(SESSION, task="task")
+        card = plan(FACTS, session, MODELS, [], CFG)
+        for held in (False, True):
+            with self.subTest(held=held):
+                self.root = self.root.with_name("held" if held else "separate")
+                request = {"holds": {"verification": {"calls": 1}}} if held else {}
+                self.assertTrue(admit(self.root, "task", card, "owner", request, session, MODELS, CFG)["allowed"])
+                for name, status in (("verify-0", "failed"), ("verify-1", "completed")):
+                    self.assertTrue(self.reserve(name, stage="verification")["allowed"])
+                    self.op("settle", launch_id=name, status=status, usage=COUNTS)
+                report = self.op("status")
+                self.assertEqual(report["remaining_holds"], {})
+                self.assertEqual(report["accounting"]["task"]["retries"], int(held))
+                result = outcome(self.root, "task", card, PROOF)
+                self.assertEqual(result["observed"], dict(tokens=28, microcredits=18))
+                self.assertEqual(result["outcome"], "accepted" if held else "failed")
+
+    def test_refused_owner_recheck_revokes_permission_and_keeps_spend(self):
+        session = dict(SESSION, task="task")
+        withdrawn = dict(session, writable=False)
+        card = plan(FACTS, session, MODELS, [], CFG)
+        blocked = plan(FACTS, withdrawn, MODELS, [], CFG)
+        self.assertEqual(blocked["execution"]["path"], "blocked")
+        self.reserve("old")
+        self.op("settle", launch_id="old", status="completed", usage=COUNTS)
+        for denied in (card, blocked):
+            with self.subTest(path=denied["execution"]["path"]):
+                self.assertTrue(admit(self.root, "task", card, "owner", {}, session, MODELS, CFG)["allowed"])
+                self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "accepted")
+                with self.assertRaises(ValueError):
+                    admit(self.root, "task", denied, "owner", {}, withdrawn, MODELS, CFG)
+                result = outcome(self.root, "task", card, PROOF)
+                self.assertEqual(result["outcome"], "blocked")
+                self.assertTrue(result["owner_preflight_missing"])
+                self.assertEqual(result["calls"], 1)
+                self.assertEqual(result["observed"], dict(tokens=14, microcredits=9))
+        self.assertTrue(admit(self.root, "task", card, "owner", {}, session, MODELS, CFG)["allowed"])
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "accepted")
+
+    def test_owner_rejection_is_scoped_to_a_valid_card_and_existing_task(self):
+        session = dict(SESSION, task="task")
+        card = plan(FACTS, session, MODELS, [], CFG)
+        with self.assertRaises(ValueError):
+            admit(self.root, "task", card, "owner", {}, dict(session, writable=False), MODELS, CFG)
+        self.assertFalse(self.root.exists())
+        admit(self.root, "task", card, "owner", {}, session, MODELS, CFG)
+        other = plan(FACTS, dict(session, task="another"), MODELS, [], CFG)
+        with self.assertRaises(ValueError):
+            admit(self.root, "task", other, "owner", {}, session, MODELS, CFG)
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "accepted")
+        with self.assertRaisesRegex(ValueError, "expired"):
+            admit(self.root, "task", plan(FACTS, session, MODELS, [], CFG, now=1), "owner", {},
+                  session, MODELS, CFG)
+        self.assertEqual(outcome(self.root, "task", card, PROOF)["outcome"], "blocked")
+
+    def test_first_creation_interruption_never_publishes_an_empty_task_database(self):
+        script = textwrap.dedent("""
+            import os, sys
+            from pathlib import Path
+            from laneorchestrator import ledger
+            point = sys.argv[2]
+            create = ledger.create_private_file_at_locked
+            replace = os.replace
+            def crash(*args, **kwargs):
+                if point == "created":
+                    create(*args, **kwargs)
+                elif point == "published":
+                    replace(*args, **kwargs)
+                os._exit(73)
+            if point == "created":
+                ledger.create_private_file_at_locked = crash
+            else:
+                ledger.os.replace = crash
+            ledger.operate(Path(sys.argv[1]), "task", "init", {})
+        """)
+        for point in ("created", "before_publish", "published"):
+            with self.subTest(point=point):
+                self.root = self.root.with_name(point)
+                crash = subprocess.run([sys.executable, "-B", "-c", script, str(self.root), point],
+                                       cwd=Path(__file__).resolve().parents[1], timeout=15, capture_output=True)
+                self.assertEqual(crash.returncode, 73, crash.stderr)
+                if point == "published":
+                    self.assertFalse(self.op("status")["policy_admitted"])
+                else:
+                    self.assertFalse(list((self.root / "ledgers").glob("*.sqlite3")))
+                    with self.assertRaisesRegex(ValueError, "unknown task ledger"):
+                        self.op("status")
+                self.assertTrue(self.op("init", limits={"max_calls": 1})["allowed"])
+                self.assertTrue(self.reserve("one")["allowed"])
+                self.assertIn("call_limit", self.reserve("two")["stop_reasons"])
+                self.assertEqual(self.op("status")["calls"], 1)
+
+    def test_publication_failure_cleans_only_the_staged_schema(self):
+        with patch("laneorchestrator.ledger.os.replace", side_effect=OSError("interrupted")):
+            with self.assertRaises(ValueError):
+                self.reserve("one")
+        directory = self.root / "ledgers"
+        self.assertFalse(list(directory.glob("*.tmp")))
+        self.assertFalse(list(directory.glob("*.sqlite3")))
+        journal = directory / (hashlib.sha256(b"task").hexdigest() + ".sqlite3-journal")
+        journal.write_bytes(b"unrecovered evidence")
+        journal.chmod(0o600)
+        with self.assertRaises(ValueError):
+            self.op("init")
+        self.assertFalse(list(directory.glob("*.sqlite3")))
+        self.assertEqual(journal.read_bytes(), b"unrecovered evidence")
+
+    def test_existing_corrupt_task_database_is_never_reset(self):
+        self.root.mkdir(mode=0o700)
+        directory = self.root / "ledgers"
+        directory.mkdir(mode=0o700)
+        path = directory / (hashlib.sha256(b"task").hexdigest() + ".sqlite3")
+        for content in (b"", b"unreadable ledger"):
+            with self.subTest(length=len(content)):
+                path.write_bytes(content)
+                path.chmod(0o600)
+                identity = path.stat()
+                for operation in ("status", "init"):
+                    with self.assertRaises(ValueError):
+                        self.op(operation)
+                with self.assertRaises(ValueError):
+                    self.reserve("replacement")
+                self.assertEqual(path.read_bytes(), content)
+                self.assertTrue(os.path.samestat(identity, path.stat()))
 
     def test_unknown_task_status_does_not_create_directories_or_a_lock(self):
         with self.assertRaisesRegex(ValueError, "unknown task ledger"):
