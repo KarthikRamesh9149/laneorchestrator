@@ -77,6 +77,55 @@ class CLIV3Tests(unittest.TestCase):
             self.assertEqual(card["assignments"][0]["stage"], "review")
         self.assertFalse(run("--legacy", status=2)["ok"])
 
+    def test_brief_decision_is_compact_private_and_cannot_authorise_a_launch(self):
+        from laneorchestrator.dispatch import checked_card
+        obj = "Repair formatting in " + "private-term " * 50
+        with patch("laneorchestrator.cli._orchestration_candidates", side_effect=AssertionError):
+            data = self.cli(*self.scope, obj, "--files", "1", "--brief")
+        self.assertEqual(set(data), {"summary"})
+        summary = data["summary"]
+        self.assertEqual(summary["schema_version"], 3)
+        self.assertEqual(summary["path"], "direct")
+        self.assertFalse(summary["independent_review_required"])
+        self.assertFalse(summary["future_review"])
+        self.assertIn("Confirm write authority before editing", summary["reasons"])
+        self.assertNotIn("private-term", json.dumps(summary))
+        self.assertLess(len(json.dumps(summary)), 360)
+        with self.assertRaises(ValueError):
+            checked_card(summary, "sample")
+        self.assertFalse((self.home / "laneorchestrator").exists())
+
+    def test_brief_refuses_legacy_and_dispatch_inputs(self):
+        for flags in ([], ["--legacy"], ["--v3", "--session", self.session],
+                      ["--v3", "--host-models", self.models], ["--v3", "--assignments", self.packets],
+                      ["--v3", "--context", "file"], ["--v3", "--agents-root", "."]):
+            with self.subTest(flags=flags):
+                self.cli("orchestrate", "--brief", "--objective", "Set filters", *flags, status=2)
+
+    def test_brief_skill_wrapper_in_one_read_from_unrelated_workspace(self):
+        script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
+        for obj, flags, expected in [
+            ("Fix heading", [], "direct"),
+            ("Update heading and change access rules", [], "blocked"),
+            ("Fix formatting", ["--require-independent-review"], "blocked"),
+            ("Explain payment recovery", ["--read-only-task"], "investigate"),
+        ]:
+            with self.subTest(obj=obj):
+                p = subprocess.run(
+                    [sys.executable, "-IB", str(script), "--brief", "--objective", obj,
+                     "--known-area", "--acceptance-criteria", "--files", "1", "--risk-assessment", "normal",
+                     *flags], cwd=self.home, capture_output=True, text=True, timeout=15)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(len(p.stdout.splitlines()), 1)
+                self.assertLess(len(p.stdout), 350)
+                self.assertIn("v3 " + expected, p.stdout)
+                if expected == "blocked":
+                    self.assertIn("review", p.stdout)
+                    self.assertIn("no edits", p.stdout)
+                if expected == "investigate":
+                    self.assertIn("future review", p.stdout)
+                    self.assertIn("no edits", p.stdout)
+
     def test_select_reserves_exact_assignment_and_stops_replay_and_drift(self):
         plan = self.cli(*self.scope, "Apply filters", *self.host, "--assignments", self.packets)
         self.assertEqual(plan["route_card"]["execution"]["path"], "parallel")

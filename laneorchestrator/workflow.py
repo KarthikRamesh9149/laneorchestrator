@@ -261,6 +261,14 @@ def plan(facts, session, models, packets, config, *, now=None):
     return dict(card, card_id=digest(card))
 
 
+def owner_summary(facts, config):
+    """Project a v3 decision without supplying any dispatch or write authority."""
+    card = plan(facts, {}, {}, [], config)
+    execution = card["execution"]
+    return dict(schema_version=card["schema_version"], path=execution["path"],
+                reasons=execution["reasons"], **card["verification"])
+
+
 def revalidate(card, session, models, config, *, now=None):
     """Rebuild against current capabilities. Digests detect drift, not provenance."""
     now = int(time.time()) if now is None else now

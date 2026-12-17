@@ -32,6 +32,7 @@ In the v0.4.0 source, plain `$laneorchestrator` uses routing v3 by default. The 
 | --- | --- |
 | `policy --host-models PATH` | Show supported settings and assignment preferences from a host snapshot. |
 | `orchestrate --v3 --objective TEXT [route options] [--session PATH] [--host-models PATH] [--assignments PATH]` | Plan without launching or reserving. Missing host evidence prevents delegation. |
+| `orchestrate --v3 --brief --objective TEXT [scope facts] [--json]` | Return a one-line owner decision or `data.summary`. Only scope flags are accepted. |
 | `select --card PATH --assignment ID --task ID --session PATH --host-models PATH --request PATH` | Revalidate the card and commit a local reservation before returning launch settings. Use `owner` for preflight without a launch. |
 | `usage status --task ID` | Inspect the local task ledger. |
 | `usage outcome --task ID --card PATH --request PATH` | Assess host-supplied checks, scope, blockers and review against the final diff. |

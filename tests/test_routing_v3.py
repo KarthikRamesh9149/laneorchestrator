@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from laneorchestrator.routing import RouteFacts
-from laneorchestrator.workflow import plan, revalidate
+from laneorchestrator.workflow import owner_summary, plan, revalidate
 from tests.test_assignments import ACTIVE, CFG, CURRENT
 from tests.test_catalogue import MODELS
 
@@ -127,6 +127,26 @@ class RouteTests(unittest.TestCase):
                                  case["expected"]["card_review"])
                 self.assertEqual(card["execution"]["path"] == "investigate",
                                  case["expected"]["card_kind"] == "investigation")
+
+    def test_all_300_owner_summaries_preserve_checks_and_review_without_dispatch(self):
+        from scripts.evaluate_astra import corpus
+        cases, _ = corpus()
+        self.assertEqual(len(cases), 300)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                facts = RouteFacts(case["objective"], **case["facts"])
+                summary = owner_summary(facts, CFG)
+                full = route(facts, session={}, models={})
+                self.assertEqual(summary, dict(schema_version=3, path=full["execution"]["path"],
+                                               reasons=full["execution"]["reasons"], **full["verification"]))
+                expected = case["expected"]
+                if expected["card_kind"] == "investigation":
+                    self.assertEqual(summary["path"], "investigate")
+                    self.assertIn("no edits", summary["checks"])
+                elif expected["card_review"]:
+                    self.assertEqual(summary["path"], "blocked")
+                else:
+                    self.assertEqual(summary["path"], "direct")
 
     def test_read_only_override_and_missing_capability(self):
         with self.assertRaises(ValueError):

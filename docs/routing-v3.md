@@ -18,6 +18,22 @@ python3 -m laneorchestrator orchestrate --v3 --objective "Fix a heading" --known
 
 Look for `data.route_card.execution.path` equal to `direct`, an empty `assignments` list and `runtime_observed: false`. A direct recommendation still needs normal host permissions. Omit the inspected facts and the result becomes `investigate`. Unknown scope stays read-only. A host can supply one focused read-only investigation with no writable paths. A requested review does not recursively schedule another review.
 
+## Short decisions for the current owner
+
+For work with one owner and no ledger, add `--brief` to the example above.
+Omit `--json` for a single line. The same v3 planner evaluates the objective,
+scope and review flags, without a host snapshot or proposed assignments. The
+summary keeps the decision, reasons, checks and both review flags. It omits the
+objective, fingerprints and dispatch fields. A successful command can still
+report `blocked`. Only `direct` with confirmed scope and write authority allows
+the current owner to proceed. Investigations stay read-only.
+
+Use the full card for a tracked budget, delegation or independent review.
+The brief command rejects discovery, session and assignment inputs. Its output
+cannot be passed to `select` or used as evidence of execution. If the task
+changes, reassess its actual scope before editing. Never drop a review or
+budget requirement to obtain a direct decision.
+
 ## Which model and effort?
 
 Use the table for **new assignments** when the host permits changes to both settings. It shows the starting choice on a host offering all four generations. The same logic covers all 172 specialist profiles and the four core roles. A role describes expertise and permitted scope. The coordinator classifies each assignment independently. For example, `backend-developer` can own a routine filter on GPT-6.2 Sol Medium and a recovery change on GPT-6.3 Astra Extra high.
