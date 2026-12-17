@@ -70,6 +70,17 @@ class _Parser(argparse.ArgumentParser):
         raise _ArgumentError(message)
 
 
+class _RouteFact(argparse.Action):
+    """Do not let a later scalar option erase earlier routing evidence."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        seen = vars(namespace).setdefault("_route_facts_seen", set())
+        if self.dest in seen:
+            raise _ArgumentError("provide each routing fact once")
+        seen.add(self.dest)
+        setattr(namespace, self.dest, values)
+
+
 def _add_json_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--json",
@@ -153,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     route.add_argument("--risk-assessment", choices=VALID_RISKS, default="unknown")
 
     orchestrate = _subparser(commands, "orchestrate")
+    # Explicit append actions still accept multiple context and discovery roots.
+    orchestrate.register("action", None, _RouteFact)
     orchestrate.add_argument("--objective", required=True)
     orchestrate.add_argument("--known-area", action="store_true")
     orchestrate.add_argument("--acceptance-criteria", action="store_true")

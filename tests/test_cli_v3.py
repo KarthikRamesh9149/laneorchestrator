@@ -132,6 +132,19 @@ class CLIV3Tests(unittest.TestCase):
         self.assertEqual(self.cli(*args)["summary"]["path"], "direct")
         self.cli(*args, "--session", self.session, status=2)
 
+    def test_repeated_route_facts_cannot_replace_stricter_inputs(self):
+        for flags in (
+            ["--obj", "Lower priority"], ["--risk-assessment=low"],
+            ["--change-scope", "behavior", "--change-scope=editorial"],
+            ["--files", "9", "--files", "1"], ["--mode", "quality", "--mode=fast"],
+            ["--user-preference=keep settings", "--user-preference=choose"],
+            ["--focus", "first", "--focus=second"],
+        ):
+            with self.subTest(flags=flags):
+                self.cli(*self.scope, "Review invoices", "--brief", "--require-direct", *flags, status=2)
+        self.cli(*self.scope, "Review invoices", "--objective=Fix heading", status=2)
+        self.cli(*self.scope, "Review invoices", *self.host, "--session", self.session, status=2)
+
     def test_help_cannot_succeed_as_a_guarded_route(self):
         for options in (["--help", "--require-direct"], ["--require-direct", "-h"],
                         ["--require-d", "--hel"], ["--json", "--require-direct", "--help"],

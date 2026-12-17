@@ -39,6 +39,9 @@ before editing. A zero status alone grants no authority.
 Stop on a block. Keep the original objective and any review requirement.
 Rewording is not new evidence. Resolve the missing permission, scope fact
 or review capacity before reassessing. Use the full card to reserve a reviewer.
+Supply each scalar option once. Duplicate objectives, risk, session and
+other single-value inputs fail validation. Context and agent roots may repeat.
+Help with the guard exits with status 2 because no decision was made.
 The CLI cannot prevent a host from issuing a separate command.
 
 Use the full card for a tracked budget, delegation or independent review.
