@@ -228,6 +228,7 @@ def _zip_entry_count(content: bytes) -> int:
     if (
         disk != 0 or directory_disk != 0 or disk_entries != total_entries
         or total_entries > MAX_MEMBERS or total_entries == 0xFFFF
+        or total_entries * 46 > directory_size  # Minimum fixed bytes per central-directory record.
         or directory_size == 0xFFFFFFFF or directory_offset == 0xFFFFFFFF
     ):
         raise ReleaseVerificationError("zip archive exceeds entry limit")

@@ -340,9 +340,19 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn("skipped", child_output)
 
     def test_zip_preflight_and_cli_errors_are_bounded_and_structured(self) -> None:
+        # A nonempty table cannot fit in a zero-byte central directory.
         eocd = b"PK\x05\x06" + b"\0\0\0\0" + (513).to_bytes(2, "little") * 2 + b"\0" * 10
         with self.assertRaisesRegex(ReleaseVerificationError, "entry limit"):
             _zip_entry_count(eocd)
+        for count in (MAX_MEMBERS, MAX_MEMBERS + 1):
+            table = b"\0" * (46 * count)
+            trailer = (b"PK\x05\x06" + b"\0" * 4 + count.to_bytes(2, "little") * 2
+                       + len(table).to_bytes(4, "little") + b"\0" * 6)
+            if count > MAX_MEMBERS:
+                with self.assertRaisesRegex(ReleaseVerificationError, "entry limit"):
+                    _zip_entry_count(table + trailer)
+            else:
+                self.assertEqual(_zip_entry_count(table + trailer), 0)
         with mock.patch("scripts.build_release.build_release", side_effect=OSError("read-only")):
             from scripts.build_release import main as build_main
             self.assertEqual(build_main(["--output", str(self.output_one)]), 2)
