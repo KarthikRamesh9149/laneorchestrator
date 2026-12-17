@@ -133,13 +133,16 @@ class CLIV3Tests(unittest.TestCase):
                 run = subprocess.run(
                     [sys.executable, "-B", "-m", "laneorchestrator", *self.scope,
                      "Explain a formatter", "--read-only-task", "--brief", "--focus", "example"],
-                    input=source.encode("utf-8"), capture_output=True, timeout=10,
+                    input=(source + "\n" + "日" * 12000).encode("utf-8"), capture_output=True, timeout=10,
                     env=dict(os.environ, PYTHONIOENCODING=encoding + ":strict"),
                     cwd=Path(__file__).resolve().parents[1],
                 )
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertTrue(run.stdout.startswith(b"v3 investigate"))
                 self.assertIn(source.encode(encoding, "backslashreplace"), run.stdout)
+                body = run.stdout.decode(encoding).replace("\r\n", "\n").split("\n", 2)[2]
+                self.assertEqual(len(body.split("\n[truncated,", 1)[0]), 6000)
+                self.assertTrue(body.rstrip().endswith("[truncated, inspect omitted context]"))
                 self.assertEqual(run.stderr, b"")
 
     def test_focus_is_opt_in_and_cannot_change_or_impersonate_a_route(self):

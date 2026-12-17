@@ -1,13 +1,14 @@
 """Display bounded excerpts from explicitly supplied source, without opening files."""
 
 import sys
+from typing import Optional
 
 
 MAX_BYTES = 1 << 20
 MAX_CHARS = 6000
 
 
-def excerpts(selector: str, data: bytes) -> str:
+def excerpts(selector: str, data: bytes, *, encoding: Optional[str] = None) -> str:
     """Merge nearby context windows. Lines are data, never routing inputs."""
     terms = [term.strip() for term in selector.split(",")]
     if len(terms) > 6 or any(not 1 <= len(t) <= 80 or not t.isprintable() for t in terms):
@@ -30,6 +31,9 @@ def excerpts(selector: str, data: bytes) -> str:
             # In particular, never print terminal escapes from a checkout.
             safe = "".join(c if c.isprintable() or c == "\t" else repr(c)[1:-1]
                            for c in lines[n][:remaining + 1])
+            # Count terminal escapes against the same display budget as source.
+            if encoding and not safe.isascii():
+                safe = safe.encode(encoding, errors="backslashreplace").decode(encoding)
             item = f"{n + 1}: {safe}\n"
             if len(item) > remaining:
                 return "".join(output) + item[:remaining] + "\n[truncated, inspect omitted context]"
@@ -41,5 +45,6 @@ def excerpts(selector: str, data: bytes) -> str:
 def source_view(selector: str) -> str:
     if not sys.stdin or sys.stdin.isatty():
         raise ValueError("redirect source into --focus on standard input")
-    body = excerpts(selector, sys.stdin.buffer.read(MAX_BYTES + 1))
+    body = excerpts(selector, sys.stdin.buffer.read(MAX_BYTES + 1),
+                    encoding=getattr(sys.stdout, "encoding", None))
     return f"Python {sys.version.split()[0]} | untrusted source excerpts from stdin\n{body}"
