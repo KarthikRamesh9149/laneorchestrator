@@ -84,6 +84,37 @@ class PortableEssentialTests(unittest.TestCase):
         self.assertFalse(result["data"]["global_profiles_checked"])
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_portable_setup_reads_catalogue_without_granting_dispatch(self):
+        from tests.test_catalogue import MODELS
+
+        catalogue = self.root / "host models.json"
+        catalogue.write_text(json.dumps(MODELS), encoding="utf-8")
+        catalogue.chmod(0o600)
+        for path in (catalogue.name, str(catalogue)):
+            result = self.command("policy", "--host-models", path)["data"]
+            self.assertIn("persistent", result["catalogue"]["gpt-6.3-astra"]["modes"])
+            self.assertFalse(result["runtime_observed"])
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_portable_catalogue_stays_bounded_and_rejects_redirects(self):
+        from laneorchestrator.cli import _read_json, _read_report_input
+
+        file = self.root / "test.json"
+        file.write_bytes(b"{}")
+        file.chmod(0o600)
+        with portable_reads():
+            self.assertEqual(_read_report_input(file, 2), {})
+            with self.assertRaises(security.SecurityError):
+                _read_report_input(file, 1)
+            with self.assertRaises(security.SecurityError):
+                _read_report_input(self.home / ".." / file.name, 2)
+            with self.assertRaises(security.SecurityError):
+                _read_json(file)
+            alias = self.root / "alias.json"
+            os.link(file, alias)
+            with self.assertRaises(security.SecurityError):
+                _read_report_input(alias, 2)
+
     def test_portable_inventory_verifies_the_pinned_pack(self):
         inventory = self.command("voltagent", "inventory")["data"]
         self.assertEqual(inventory["agent_count"], 172)

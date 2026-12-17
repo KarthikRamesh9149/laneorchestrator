@@ -572,6 +572,24 @@ def _read_json(path, limit=256 * 1024):
     return parse_config_bytes(read_regular_nofollow(Path(path), limit))
 
 
+def _read_report_input(path, limit=256 * 1024):
+    """Portable inspection only. Dispatch, ledger and mutation inputs stay fail-closed."""
+    if hasattr(os, "O_NOFOLLOW"):
+        return _read_json(path, limit)
+    from .config import parse_config_bytes
+    from .security import read_checked_child, read_directory_nofollow
+
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        if candidate.anchor:
+            raise SecurityError("expected a local JSON path")
+        candidate = Path.cwd() / candidate
+    if any(":" in part or part.endswith((" ", ".")) for part in candidate.parts[1:]):
+        raise SecurityError("ambiguous JSON path")
+    with read_directory_nofollow(candidate.parent) as parent:
+        return parse_config_bytes(read_checked_child(parent, candidate.name, limit))
+
+
 def _read_card(path):
     # The bounded packet file and the resulting assignments both contain
     # the owned paths. ASCII-escaped Unicode can further expand a saved card.
@@ -602,7 +620,7 @@ def handle_policy(args: argparse.Namespace) -> CommandResult:
     if args.host_models:
         from .catalogue import capability_report
         from .operating import starting_points
-        models = normalise_catalogue(_read_json(args.host_models, 2 * 1024 * 1024))
+        models = normalise_catalogue(_read_report_input(args.host_models, 2 * 1024 * 1024))
         mode = args.mode or "auto"
         result = dict(schema_version=3, preset=result["preset"], catalogue=describe(models),
                       capabilities=capability_report(models), operating_mode=mode,

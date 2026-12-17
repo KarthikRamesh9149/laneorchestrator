@@ -76,7 +76,7 @@ Investigate unclear scope without editing. For a required review, verify that th
 
 ## Native Windows cannot apply a profile or configuration change
 
-Use WSL for profile and configuration changes. Native Windows supports read-only commands. Confirm the intended Codex client sees the same home and files. See [compatibility](compatibility.md).
+Use WSL for profile and configuration changes. Native Windows supports Essential diagnostics, inventory, local catalogue reports and routing from scope facts. Use WSL for file-backed dispatch and ledger operations. Confirm the intended Codex client sees the same home and files. See [compatibility](compatibility.md).
 
 ## `CODEX_HOME` is rejected
 

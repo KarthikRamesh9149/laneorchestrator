@@ -230,6 +230,7 @@ class CLIV3Tests(unittest.TestCase):
         self.assertIn("boundary values and failures", handoff["guidance"])
         self.assertIn("in sequence", handoff["guidance"])
         self.assertIn("required checks", handoff["guidance"])
+        self.assertIn("completion fields and evidence in the final reply", handoff["guidance"])
         self.assertLess(len(handoff["guidance"]), 320)
         self.assertFalse(handoff["independent_review_required"])
         self.assertFalse(data["runtime_observed"])

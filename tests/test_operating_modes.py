@@ -309,6 +309,27 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(owner_summary(RouteFacts(objective, True, True, 1, "low"), CFG)["path"],
                              "blocked", objective)
 
+    def test_global_edit_exclusions_block_an_otherwise_writable_assignment(self):
+        checks = (
+            "Review the installation steps in my README without editing files. Tell me which steps you verified.",
+            "Inspect the setup guide without editing any files!",
+            "Compare these plans without editing anything",
+            "Trace the failure without   editing   the files.",
+            "Explain the API without modifying any file.",
+            "Check delivery without changing code.",
+        )
+        self.assertEqual(card("auto")["execution"]["path"], "delegate")
+        for text in checks:
+            with self.subTest(text=text):
+                facts = RouteFacts(text, True, True, 1, "normal")
+                self.assertEqual(owner_summary(facts, CFG)["path"], "investigate")
+                result = card("auto", facts=facts)
+                self.assertEqual(result["execution"]["path"], "investigate")
+                self.assertEqual(result["assignments"], [])
+        for text in ("Update the UI without editing files in the server directory.",
+                     "Edit the README without editing the toolbar"):
+            self.assertEqual(owner_summary(RouteFacts(text, True, True, 1, "normal"), CFG)["path"], "direct")
+
     def test_missing_target_or_contradiction_is_read_only(self):
         for text in ("Do not modify any files. Inspect the filter implementation.",
                      "Read-only: investigate the sort order.", "Don’t change any files. Explain main.py.",

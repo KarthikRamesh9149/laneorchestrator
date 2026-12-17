@@ -273,7 +273,13 @@ def status(state: Path, agents: Path, project: Optional[Path] = None) -> Command
         return command_result("activate", data=data)
     _check_roots(state, agents)
     available = _ids(_render_versions())
-    recommended, _, signals = _recommendations(project)
+    try:
+        recommended, _, signals = _recommendations(project)
+    except (SecurityError, OSError) as error:
+        raise SecurityError(
+            "Cannot safely inspect the project for recommendations. Run activate status without --project "
+            "to check the installation separately. Keep existing project permissions."
+        ) from error
     try:
         agents.parent.lstat()
     except FileNotFoundError:

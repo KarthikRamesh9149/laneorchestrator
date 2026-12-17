@@ -53,6 +53,15 @@ class ActivationTests(unittest.TestCase):
         path.chmod(0o600)
         return path
 
+    def test_unsafe_project_diagnoses_only_optional_recommendations(self):
+        self.project.chmod(0o775)
+        with self.assertRaisesRegex(SecurityError, "project.*without --project"):
+            self.status(self.project)
+        self.assertEqual(self.status()["missing"], 172)
+        with self.assertRaises(SecurityError):
+            self.preview("recommended", project=self.project)
+        self.assertEqual(list(self.home.iterdir()), [])
+
     def test_essential_and_status_are_read_only_even_before_first_install(self):
         fresh = self.status()
         self.assertEqual(fresh["missing"], 172)

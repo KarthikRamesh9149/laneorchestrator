@@ -19,6 +19,8 @@ The skill uses a local Python 3.9 to 3.14 interpreter and the [packaged helper](
 | `activate status --project "<absolute-project>" --json` | Inspect the proposed destination, current, legacy and conflicting IDs, available groups and recommended IDs. |
 | `policy --host-models "<trusted-catalogue-file>" --json` | Check only capabilities supplied by the host. Leave unknown settings unverified if no catalogue is available. |
 
+If a shared project fails the recommendation check, use `activate status --json` without `--project` for an independent inventory. Keep existing project permissions. Resolve home or profile errors separately before making changes.
+
 A missing CLI version is a separate finding from model availability. Never infer entitlement from package files. If Python is missing, use a supported local interpreter before retrying. Native Windows supports read-only checks. Use macOS, Linux or WSL for profile changes. Use an existing, user-owned Codex home. An explicit `CODEX_HOME` must point to an absolute directory without symlinks or group or other write access.
 
 ## Choose a scope

@@ -24,7 +24,7 @@ The CLI JSON envelope stays at schema 1. New configuration writes use schema 2 a
 | --- | --- |
 | macOS and Linux | Read-only commands, reviewed activation, configuration and profile changes. Interactive `setup` requires terminal input and output. |
 | WSL | Use the Linux tools, Python interpreter and intended Codex home inside WSL. Confirm the host sees those files. |
-| Native Windows | Read-only commands. Use WSL for file changes because equivalent reparse-point protections are unverified. |
+| Native Windows | Essential diagnostics, inventory, local catalogue reports and routing from scope facts. Use WSL for full file-backed sessions, dispatch, ledger operations, configuration and profile changes. Native mutations lack equivalent verified reparse-point protections. |
 
 An explicit `CODEX_HOME` must point to an absolute, resolved, user-owned, non-symlink directory without group or other write access. Profiles affect all projects sharing that home. The default is `~/.codex`.
 

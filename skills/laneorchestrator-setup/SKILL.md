@@ -13,7 +13,7 @@ Locate [onboard.py](scripts/onboard.py) beside this installed skill. Use its abs
 
 Use an available, trusted Python 3.9 to 3.14 interpreter. If Python is missing or too old, explain the requirement, suggest a supported local interpreter and stop before activation. Do not install software or edit shell settings. Native Windows users can try the read-only workflow. Profile changes require macOS, Linux or WSL.
 
-Run each command with the same interpreter and environment. Pass the actual script path and the user's intended project root as separate literal arguments. Omit `--project` if unknown.
+Run each command with the same interpreter and environment. Pass the actual script path and the user's intended project root as separate literal arguments. Omit `--project` if unknown. If only the project check fails, retry `activate status` without `--project` for inventory. Skip recommendations and keep permissions intact.
 
 ```sh
 python3 -IB "<skill>/scripts/onboard.py" version --json

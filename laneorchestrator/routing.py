@@ -251,8 +251,9 @@ def workflow_scope_uncertain(objective: str) -> bool:
     # A standalone trailing qualifier applies to the task. A narrower
     # clause like "without editing the schema" may allow other files.
     boundary = r"(?=\s*(?:$|[.!?,;:\n]))"
-    if re.search(r"(?:\bwithout (?:editing|(?:changing|modifying) (?:files|any files|anything))|"
-                 r"\(read[ -]only\))" + boundary, visible):
+    global_target = r"(?:anything|(?:(?:any|the)[ \t]+)?(?:files?|code|repo|repository))"
+    if re.search(r"(?:\bwithout[ \t]+(?:editing|(?:editing|changing|modifying)[ \t]+" + global_target +
+                 r")|\(read[ -]only\))" + boundary, visible):
         return True
     # Require clause boundaries for an instruction. A label, a file attribute
     # or a scoped exclusion such as "without editing the toolbar" can be local.
