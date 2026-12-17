@@ -38,7 +38,9 @@ budget requirement to obtain a direct decision.
 
 ### Read source during a decision
 
-For a known target, you can combine the decision and first read in one call.
+When the change needs most of a small module, read it once alongside the decision.
+For a localised change in a larger file, you can request an excerpt instead.
+Use the target and caller context together if both are needed.
 Redirect a single authorised, non-sensitive source file on standard input.
 
 ```sh

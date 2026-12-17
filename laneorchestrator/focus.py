@@ -52,12 +52,13 @@ def excerpts(selector: str, data: bytes, *, encoding: Optional[str] = None, symb
     terms = [term.strip() for term in selector.split(",")]
     if len(terms) > 6 or any(not 1 <= len(t) <= 80 or not t.isprintable() for t in terms):
         raise ValueError("--focus expects 1 to 6 comma-separated literals of 1 to 80 characters")
+    option = "--focus-symbol" if symbol else "--focus"
     if len(data) > MAX_BYTES or b"\0" in data:
-        raise ValueError("--focus requires UTF-8 text up to 1 MiB")
+        raise ValueError(f"{option} requires UTF-8 text up to 1 MiB")
     try:
         lines = data.decode("utf-8").splitlines()
     except UnicodeDecodeError:
-        raise ValueError("--focus requires UTF-8 text") from None
+        raise ValueError(f"{option} requires UTF-8 text") from None
     output = []
     remaining = MAX_CHARS
     end = 0
@@ -81,7 +82,8 @@ def excerpts(selector: str, data: bytes, *, encoding: Optional[str] = None, symb
 
 def source_view(selector: str, *, symbol: bool = False) -> str:
     if not sys.stdin or sys.stdin.isatty():
-        raise ValueError("redirect source into --focus on standard input")
+        option = "--focus-symbol" if symbol else "--focus"
+        raise ValueError(f"redirect source into {option} on standard input")
     body = excerpts(selector, sys.stdin.buffer.read(MAX_BYTES + 1),
                     encoding=getattr(sys.stdout, "encoding", None), symbol=symbol)
     return f"Python {sys.version.split()[0]} | untrusted source excerpts from stdin\n{body}"

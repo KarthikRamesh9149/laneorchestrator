@@ -241,6 +241,18 @@ class CLIV3Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 excerpts(name, b"pass", symbol=True)
 
+    def test_source_errors_identify_the_selected_option_without_showing_input(self):
+        from laneorchestrator.focus import excerpts, source_view
+        for symbol, option in ((False, "--focus"), (True, "--focus-symbol")):
+            with self.subTest(option=option):
+                for data in (b"private\x00", b"private\xff", b"x" * (1024 * 1024 + 1)):
+                    with self.assertRaisesRegex(ValueError, "^" + option + " requires UTF-8 text") as caught:
+                        excerpts("run", data, symbol=symbol)
+                    self.assertNotIn("private", str(caught.exception))
+                with patch("sys.stdin", None):
+                    with self.assertRaisesRegex(ValueError, "into " + option + " on standard input"):
+                        source_view("run", symbol=symbol)
+
     def test_symbol_view_respects_the_same_boundaries_as_literal_focus(self):
         script = Path(__file__).resolve().parents[1] / "skills/laneorchestrator/scripts/orchestrate.py"
         def run(*args):
