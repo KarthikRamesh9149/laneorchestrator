@@ -58,7 +58,9 @@ RELEASE_TREES = (
 )
 MAX_MEMBER_BYTES = 1024 * 1024
 MAX_MEMBERS = 512
-MAX_TOTAL_BYTES = 12 * 1024 * 1024
+# The source release includes the film and disjoint trial receipts. Keep the
+# 1 MiB per-document bound and the desktop plugin's separate allowlist.
+MAX_TOTAL_BYTES = 16 * 1024 * 1024
 RELEASE_EXECUTABLES = frozenset((
     "scripts/install-agents.sh",
     "scripts/install_agents.py",
