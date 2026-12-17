@@ -218,7 +218,8 @@ def plan(facts, session, models, packets, config, *, now=None, mode=None, user_p
     notes, workers, owners = [], [], []
     if feasibility:
         notes.append("Assess only. Do not reserve or launch workers")
-    elif worker_prohibited(facts.objective):
+    elif worker_prohibited(facts.objective) or (uncertain and not facts.read_only):
+        # A diagnostic packet alone cannot resolve a conflicting edit request.
         capacity = 0
         notes.append("Keep this task with the owner. No worker launches")
     elif uncertain:

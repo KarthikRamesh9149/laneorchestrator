@@ -332,7 +332,7 @@ _PLAN_ONLY = re.compile(
     _PRIORITY_REQUEST + r"(?:"
     r"(?:just|only) plan\b"
     r"|" + _ASK + r" " + _PLAN + r"(?!\.\w)(?:" + _END +
-    r"| (?=(?:for|of|on|to|about|first|before|and|then)\b))"
+    r"| (?=(?:for|of|on|to|about|first|before|(?:and |then |and then )(?:wait|stop|pause))\b))"
     r"|(?:"
     r"(?:just|only) (?:" + _ASK + r" )?" + _PLAN +
     r"|(?:i|we) (?:only|just) (?:want|need) " + _PLAN +
@@ -351,9 +351,9 @@ _CONFIRM = r"(?:i|we) (?:approve|confirm|agree|give (?:you )?(?:the )?go[ -]?ahe
 _WAIT = re.compile(
     _PRIORITY_REQUEST + r"(?:"
     r"(?:wait|pause|hold|ask|stop)(?: and ask)? (?:for |until )"
-    r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|(?:me|us) to (?:approve|confirm|sign off))"
+    r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|approved|(?:me|us)(?: to (?:approve|confirm|sign off))?)"
     r"|(?:get|obtain|seek|request|require) " + _APPROVAL +
-    r"|(?:ask|check with) (?:me|us) (?:first|before|for approval)"
+    r"|(?:ask|(?:check|confirm) with) (?:me|us) (?:first|before|for approval|to (?:approve|confirm|sign off))"
     r"|(?:pending|await) " + _APPROVAL +
     r"|hold off (?:on )?(?:edits?|editing|changes|implementation|writing|until)"
     r"|" + _PROHIBIT + r" (?:proceed|start|make changes|begin|act|continue|implement|edit|write) "
@@ -361,7 +361,7 @@ _WAIT = re.compile(
     r"|(?:only )?(?:edit|write|implement|start|proceed|make changes) (?:only )?(?:after|with|once) "
     r"(?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)"
     r")\b"
-    r"|\bonly (?:after|once|with) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)\b")
+    r"|(?<![\w'\"‘“`])only (?:after|once|with) (?:" + _APPROVAL + "|" + _CONFIRM + r"|approved)\b")
 
 
 def _request_text(objective: str) -> str:
@@ -421,7 +421,8 @@ def workflow_scope_uncertain(objective: str) -> bool:
         r"(?:no |" + _PROHIBIT + r" make (?:any )?)(?:(?:code|file) )?"
         r"(?:changes|modifications|edits)(?: to " + _GLOBAL_TARGET + r")?" + _QUALIFIED +
         r"|no (?:edits|writes|file changes)|without editing|" +
-        _PROHIBIT + r" (?:edit|implement|write (?:to disk|code|anything)|"
+        _PROHIBIT + r" (?:edit|implement|write (?:to disk|(?:to )?" + _GLOBAL_TARGET + r")|"
+        r"write" + _QUALIFIED + r"|"
         r"execute (?:it|the plan)|"
         r"(?:change|modify|touch) (?:anything|(?:(?:the|any) )?(?:files|code|repo|repository)))|"
         r"read[ -]only investigation|(?:read[ -]only|review only|inspect only)" + _QUALIFIED +

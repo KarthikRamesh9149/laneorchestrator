@@ -83,6 +83,13 @@ class RouteTests(unittest.TestCase):
                          "Wait until I confirm.", "Get my approval first.", "Ask me before editing.",
                          "Then wait for my OK.", "Apply the change only after I approve.",
                          "Wait for explicit user approval.", "Only edit once approved.",
+                         "Please do not write any code.", "Don't write any files.",
+                         "Do not write to any files.", "Wait until approved.", "Wait for me to sign off.",
+                         "Confirm with me before editing.", "Wait for approval before implementing.",
+                         "Wait for my sign-off.", "Get my OK before editing.", "Then wait for me.",
+                         "Apply the change only after approval.", "Edit only once approved.",
+                         "Give me a plan and wait.", "Show me a plan then stop.",
+                         "Ask me to approve first.", "Do not make changes until I confirm.",
                          "Do not proceed until I approve.", "Wait for sign-off.",
                          "I need a plan.", "Show me the plan first.", "Give me a plan first, then wait."):
                 with self.subTest(prefix=prefix, hold=hold):
@@ -179,6 +186,7 @@ class RouteTests(unittest.TestCase):
     def test_preserve_requested_read_only_help_unless_launch_is_forbidden(self):
         packet = dict(id="inspect", work="diagnosis", agent=BACK, reason="Inspect", checks=["Inspect"])
         for text in ("Keep this read-only. Use the backend specialist to diagnose intermittent failures.",
+                     "Please do not write any code. Use the backend specialist to diagnose the issue.",
                      "Just investigate these failures using the backend specialist.",
                      "Ask the backend specialist to review only."):
             with self.subTest(text=text):
@@ -242,6 +250,11 @@ class RouteTests(unittest.TestCase):
             "Implement a count of calls left in the budget panel.",
             "Add a 'Do not launch workers' tooltip.",
             "Add a 'Wait for approval' label.",
+            'Add an "Only after approval" tooltip.',
+            'Add an "Only after I approve" checkbox.',
+            "Write a plan then implement the agreed steps.",
+            "Write a plan and implement the agreed steps.",
+            "Create the plan and then apply it.",
             "Update api.plan(day). Plan returns a list. Separately repair the form layout.",
             "Create a plan.md file with a release checklist.",
             "Implement a plan selector and add an approval column.",
