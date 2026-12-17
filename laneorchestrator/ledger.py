@@ -125,10 +125,10 @@ def _validate_event(data, operation, task):
         raise ValueError("aggregate and mismatch must be boolean")
     if "host_thread" in data:
         thread = data["host_thread"]
-        _fields(thread, ("scope", "namespace", "digest", "fresh"))
+        _fields(thread, ("scope", "namespace", "digest", "fresh"), ("turn_digest",))
         if (thread["scope"] not in ("session", "task") or type(thread["fresh"]) is not bool
                 or any(not isinstance(thread[k], str) or not re.fullmatch("[0-9a-f]{64}", thread[k])
-                       for k in ("namespace", "digest"))
+                       for k in ("namespace", "digest", "turn_digest") if k in thread)
                 or (thread["scope"] == "task" and thread["namespace"] != _thread_namespace(task))):
             raise ValueError("invalid or foreign host thread receipt")
 

@@ -71,7 +71,7 @@ class LedgerTests(unittest.TestCase):
         self.launch()
         thread = receipt("job", "private-thread")
         running = dict(launch_id="job", status="running", usage=USAGE)
-        for invalid in (None, {}, dict(thread, fresh=1), dict(thread, digest="id"),
+        for invalid in (None, {}, dict(thread, fresh=1), dict(thread, digest="id"), dict(thread, turn_digest="turn"),
                         dict(thread, scope="unknown"), dict(thread, namespace="a" * 64),
                         dict(thread, thread_id="private"), receipt("job", "private-thread", task="other")):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
