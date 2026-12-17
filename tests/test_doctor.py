@@ -613,6 +613,43 @@ class DoctorContractTests(unittest.TestCase):
             )
             self.assertFalse(sentinel.exists())
 
+    def test_probe_allows_unrelated_directory_activity_during_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            repo, state, agents, env = _profile_fixture(root)
+
+            def select_then_create_sibling(environment: dict[str, str]) -> object:
+                selected = _codex_executable(environment)
+                (root / "independent-job").mkdir()
+                return selected
+
+            with mock.patch(
+                "laneorchestrator.doctor._codex_executable", side_effect=select_then_create_sibling
+            ):
+                result = run_doctor(repo, state, agents, env=env)
+            diagnostic = _diagnostic(result, "CODEX_CLI")
+            self.assertEqual(diagnostic.level, Level.PASS, diagnostic.evidence)
+            self.assertTrue(result.ok)
+
+    def test_probe_rejects_new_executable_link_during_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            binary = root / "bin" / "codex"
+            _write(binary, b"#!/bin/sh\nprintf 'codex-cli 1.2.3\\n'\n", 0o700)
+
+            def select_then_link(environment: dict[str, str]) -> object:
+                selected = _codex_executable(environment)
+                os.link(binary, root / "other-name")
+                return selected
+
+            with mock.patch(
+                "laneorchestrator.doctor._codex_executable", side_effect=select_then_link
+            ), mock.patch("laneorchestrator.doctor.subprocess.Popen") as launch:
+                diagnostic = check_codex_cli({"PATH": str(binary.parent)})
+            launch.assert_not_called()
+            self.assertEqual(diagnostic.level, Level.FAIL)
+            self.assertEqual(diagnostic.evidence["probe"], "unsafe_executable")
+
     def test_probe_revalidates_parent_chain_immediately_before_launch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

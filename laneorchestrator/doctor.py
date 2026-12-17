@@ -310,13 +310,16 @@ def _executable_identity_supported() -> bool:
 def _stat_identity(metadata: os.stat_result) -> _StatIdentity:
     """Return the fields whose stability gates the bounded executable probe."""
 
+    # Creating an unrelated child can change a directory's link count.
+    # Recheck its identity and permissions, and keep strict link checks on
+    # the executable itself, which must have exactly one name.
     return (
         metadata.st_dev,
         metadata.st_ino,
         metadata.st_uid,
+        metadata.st_gid,
         metadata.st_mode,
-        metadata.st_nlink,
-        stat.S_IFMT(metadata.st_mode),
+        0 if stat.S_ISDIR(metadata.st_mode) else metadata.st_nlink,
     )
 
 
