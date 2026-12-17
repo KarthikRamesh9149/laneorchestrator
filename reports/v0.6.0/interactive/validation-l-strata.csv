@@ -1,0 +1,14 @@
+sample,pairs,native_passes,lane_passes,native_strict,lane_strict,native_total_tokens,lane_total_tokens,total_tokens_change,native_uncached_plus_output,lane_uncached_plus_output,uncached_plus_output_change,native_standard_equivalent,lane_standard_equivalent,standard_equivalent_change,native_turn_seconds,lane_turn_seconds,turn_seconds_change,native_process_seconds,lane_process_seconds,process_seconds_change
+All eight,8,8,8,8,7,377270,334330,11.38% lower,53565,62504,16.69% higher,21.39965,23.50946,9.86% higher,275.92722,280.9083,1.81% higher,297.68301,299.87302,0.74% higher
+Short modules,4,4,4,4,4,184711,132382,28.33% lower,19906,22513,13.10% higher,9.11805,9.23009,1.23% higher,131.87511,120.55642,8.58% lower,142.86476,129.8698,9.10% lower
+Large modules,4,4,4,4,3,192559,201948,4.88% higher,33659,39991,18.81% higher,12.2816,14.27937,16.27% higher,144.05211,160.35188,11.32% higher,154.81825,170.00322,9.81% higher
+Native first,4,4,4,4,4,194182,137997,28.93% lower,22983,25545,11.15% higher,9.96859,10.03672,0.68% higher,133.54111,126.89381,4.98% lower,143.87172,137.14148,4.68% lower
+Lane first,4,4,4,4,3,183088,196333,7.23% higher,30582,36959,20.85% higher,11.43106,13.47274,17.86% higher,142.38611,154.01449,8.17% higher,153.81129,162.73154,5.80% higher
+Omit Map colour ramps,7,7,7,7,6,326590,301432,7.70% lower,49042,57069,16.37% higher,19.33908,21.29583,10.12% higher,249.05313,251.41138,0.95% higher,268.41026,267.98023,0.16% lower
+Omit Contact card interchange,7,7,7,7,6,325557,301384,7.43% lower,48366,57018,17.89% higher,18.95791,21.27206,12.21% higher,235.54984,252.68851,7.28% higher,253.80562,269.67732,6.25% higher
+Omit Practice streaks,7,7,7,7,6,336144,301305,10.36% lower,48624,56955,17.13% higher,19.1784,21.2545,10.83% higher,245.17282,252.03486,2.80% higher,264.27036,268.60351,1.64% higher
+Omit Citation labels,7,7,7,7,6,336078,300817,10.49% lower,48322,56461,16.84% higher,19.00516,20.98536,10.42% higher,242.05798,246.94203,2.02% higher,261.38104,263.36122,0.76% higher
+Omit Discussion mentions,7,7,7,7,6,320290,298916,6.67% lower,46853,55877,19.26% higher,18.53217,21.08339,13.77% higher,237.14994,253.22583,6.78% higher,256.23336,269.64518,5.23% higher
+Omit Review queue selection,7,7,7,7,6,332435,283203,14.81% lower,40061,53727,34.11% higher,17.56554,19.96256,13.65% higher,244.77545,234.88115,4.04% lower,264.07599,251.67026,4.70% lower
+Omit Trip reimbursements,7,7,7,7,7,331856,255095,23.13% lower,46627,45357,2.72% lower,18.46569,18.07598,2.11% lower,235.82466,230.01419,2.46% lower,254.76878,246.80945,3.12% lower
+Omit Field visit frequency,7,7,7,7,6,331940,298158,10.18% lower,47060,55064,17.01% higher,18.7536,20.63654,10.04% higher,241.90672,245.16015,1.34% higher,260.83566,261.36397,0.20% higher

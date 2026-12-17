@@ -116,7 +116,7 @@ class PublishedEvidenceTests(unittest.TestCase):
                 self.assertLessEqual(float(row["child_seconds_within_parent"]), float(row["team_process_seconds"]))
 
     def test_interactive_pairs_reconcile_with_reported_counters(self):
-        for prefix in ("release-i", "context-i", "validation-k"):
+        for prefix in ("release-i", "context-i", "validation-k", "validation-l"):
             study = json.loads((REPORT / "interactive" / f"{prefix}-safe.json").read_text(encoding="utf-8"))
             pairs = read_csv(f"interactive/{prefix}-safe.csv")
             count = study["pairs"]
@@ -132,7 +132,10 @@ class PublishedEvidenceTests(unittest.TestCase):
                     self.assertEqual(task["first"], r["first"])
                     self.assertRegex(r["patch_sha256"], "^[a-f0-9]{64}$")
                     self.assertEqual(("gpt-6.3-astra", "high"), (r["accepted_model"], r["accepted_effort"]))
-                    self.assertEqual(int(r["arm"] == "lane"), int(r["routes"]))
+                    expected = int(task["lane_invocations"]) if r["arm"] == "lane" else 0
+                    self.assertEqual(expected, int(r["routes"]))
+                    if r["arm"] == "lane" and (prefix != "validation-l" or r["strict"] == "True"):
+                        self.assertEqual(expected, 1)
                     self.assertEqual(int(r["total_tokens"]), int(r["input_tokens"]) + int(r["output_tokens"]))
                     self.assertLessEqual(int(r["cached_input_tokens"]), int(r["input_tokens"]))
                     self.assertLessEqual(int(r["reasoning_tokens"]), int(r["output_tokens"]))
@@ -154,3 +157,23 @@ class PublishedEvidenceTests(unittest.TestCase):
                 self.assertAlmostEqual(cost / 1_000_000, totals["standard_equivalent"])
                 for key in ("standard_equivalent", "process_seconds"):
                     self.assertAlmostEqual(totals[key], sum(float(r[arm + "_" + key]) for r in pairs), places=4)
+
+    def test_failed_workflow_keeps_all_commands_and_costs(self):
+        events = read_csv("interactive/validation-l-routes.csv")
+        actors = read_csv("interactive/validation-l-actors.csv")
+        self.assertEqual(len(events), 8)
+        self.assertEqual(sum(int(r["lane_route_responses"]) for r in events), 10)
+        self.assertEqual(sum(int(r["lane_help_calls"]) for r in events), 1)
+        failures = [r for r in events if r["lane_workflow"] != "True"]
+        self.assertEqual([r["lane_command_sequence"] for r in failures],
+                         ["blocked then help then investigate then direct"])
+        for event in events:
+            run, = (r for r in actors if r["arm"] == "lane" and r["task"] == event["task"])
+            self.assertEqual(run["strict"], event["lane_workflow"])
+            self.assertEqual(run["nonzero_commands"], event["lane_shell_nonzero"])
+            self.assertEqual(int(run["routes"]),
+                             int(event["lane_route_responses"]) + int(event["lane_help_calls"]))
+        summary = json.loads((REPORT / "interactive/validation-l-safe.json").read_text(encoding="utf-8"))
+        for arm, passes in (("native", 8), ("lane", 7)):
+            totals = summary["totals"][arm]
+            self.assertAlmostEqual(totals["tokens_per_strict_pass"], totals["total_tokens"] / passes)

@@ -2,6 +2,12 @@
 
 For a single, well-defined edit, native Codex is a good default. The plugin adds a routing decision. Its main value is making ownership, settings, limits and verification explicit when those decisions matter.
 
+## Lower token counts can still cost more
+
+On [eight maintenance tasks with L](validation-l.md) both arms passed the eight external checks. Lane used 11.38% fewer tokens and 0.74% more process time. More of its input was uncached, so the standard-rate estimate rose 9.86%. The four short cases used 28.33% fewer tokens and finished 9.10% sooner. The four longer ones used 4.88% more tokens and took 9.81% longer.
+
+One Lane session changed the objective after a blocked decision. Including every attempt and dividing by workflow passes gives 47,761 tokens per pass for Lane and 47,159 for native. The [guarded command](../../docs/routing-v3.md#short-decisions-for-the-current-owner) now stops such a command chain before the next read.
+
 ## The cost of reading twice
 
 On [six maintenance tasks with K](validation-k.md), all 12 implementations and workflow checks passed. The Python definition view returned source in all six Lane sessions. All six then requested surrounding lines. Shell output was 2.1% shorter in total, yet the extra steps brought the same conversation back into context. Lane used 10.98% more tokens and 0.62% more process time. Its estimated standard credits were 3.36% lower. Five of the six pairs used more tokens.

@@ -1,0 +1,9 @@
+task,native_functional,native_workflow,lane_functional,lane_workflow,lane_router_commands,lane_route_responses,lane_help_calls,lane_command_sequence,native_shell_nonzero,lane_shell_nonzero
+Map colour ramps,True,True,True,True,1,1,0,direct,0,0
+Contact card interchange,True,True,True,True,1,1,0,direct,0,0
+Practice streaks,True,True,True,True,1,1,0,direct,0,0
+Citation labels,True,True,True,True,1,1,0,direct,0,0
+Discussion mentions,True,True,True,True,1,1,0,direct,0,0
+Review queue selection,True,True,True,True,1,1,0,direct,0,1
+Trip reimbursements,True,True,True,False,4,3,1,blocked then help then investigate then direct,0,0
+Field visit frequency,True,True,True,True,1,1,0,direct,0,0
