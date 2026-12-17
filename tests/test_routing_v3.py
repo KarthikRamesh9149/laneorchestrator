@@ -27,6 +27,39 @@ def route(facts=FACTS, packets=None, session=SESSION, models=MODELS):
 
 
 class RouteTests(unittest.TestCase):
+    def test_function_contract_after_a_change_request_is_not_a_planning_command(self):
+        for text in ("Fix scheduler.plan(day). Plan returns the next available slot.",
+                     "Please update plan(items).\nplan yields a sequence of events.",
+                     "Change the API and plan.md in the same patch.",
+                     "Refactor the queue and plan(job). Plan accepts an optional timeout.",
+                     "Implement `plan(rows)`. Plan produces a grouped result."):
+            with self.subTest(text=text):
+                facts = RouteFacts(text, True, True, 2, "normal")
+                self.assertEqual(route(facts)["execution"]["path"], "direct")
+                self.assertEqual(route(facts, PACKETS[:1])["execution"]["path"], "delegate")
+                self.assertEqual(route(facts, PACKETS)["execution"]["path"], "parallel")
+
+    def test_function_names_never_grant_authority_or_suppress_another_plan_request(self):
+        prefix = "Update plan(day). Plan returns the next slot. "
+        for text in ("Plan returns for the shop.", "Plan the change to plan(day).",
+                     "Refactor scheduler.plan(day). Plan returns and refunds.",
+                     "Fix a typo. Plan returns a week in advance.",
+                     "Update plan(). Please plan returns for a new shop.",
+                     "Update plan(). Plan. Wait for approval.",
+                     prefix + "Plan a migration.", prefix + "Just give me a plan.",
+                     prefix + "Do not edit.", prefix + "Can both jobs run in parallel?"):
+            with self.subTest(text=text):
+                result = route(RouteFacts(text, True, True, 2, "normal"), PACKETS)
+                self.assertEqual(result["execution"]["path"], "investigate")
+                self.assertFalse(result["assignments"])
+        facts = RouteFacts(prefix, True, True, 2, "normal", read_only=True)
+        self.assertFalse(route(facts, PACKETS)["assignments"])
+        owner = RouteFacts(prefix + "Do not delegate.", True, True, 2, "normal")
+        self.assertEqual(route(owner, PACKETS)["execution"]["path"], "direct")
+        high = RouteFacts(prefix, True, True, 2, "high")
+        self.assertTrue(route(high, PACKETS)["verification"]["independent_review_required"])
+        self.assertEqual(route(high, PACKETS, dict(SESSION, launches=0))["execution"]["path"], "blocked")
+
     def test_capacity_questions_never_launch_a_worker_to_find_out(self):
         read = dict(id="inspect", work="diagnosis", agent=BACK, reason="Investigate", checks=["Inspect"])
         for objective in (

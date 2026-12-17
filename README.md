@@ -85,12 +85,12 @@ Start with the current owner for one small change. To check whether two jobs can
 
 | Starting setting | Reported tokens | Estimated credits | Elapsed time |
 | --- | ---: | ---: | ---: |
-| GPT-6.3 Astra High | 39.39% fewer | 29.15% more | 7.53% faster |
-| GPT-6.1 Terra Medium | 13.37% fewer | 7.49% fewer | 15.92% faster |
+| GPT-6.3 Astra High | 39.39% fewer | 29.15% more | 7.53% less |
+| GPT-6.1 Terra Medium | 13.37% fewer | 7.49% fewer | 15.92% less |
 
 Native Astra reused more cached input. At Terra Medium, the differences in tokens and credits were small enough that a repeat could reverse them. [Check the five studies and 110 attempts](reports/v0.6.2/README.md), including the planning miss, or [test cache sensitivity](docs/ledger.md#estimate-before-dispatch) with your own counts.
 
-An [optional editor integration](docs/host-adapter.md#send-approved-sources-with-one-worker) gave both sides the same approved sources on a separate eight projects. Both passed 8/8. With permission to change settings for self-contained work, the client used 53.57% fewer tokens, 44.26% fewer estimated credits and 15.88% less time. The standard plugin does not send those files through this example. See the [earlier independent comparison](docs/releases/v0.6.1.md#can-a-client-balance-time-and-usage) for cases where native performed better.
+An [optional editor integration](docs/host-adapter.md#send-approved-sources-with-one-worker) gave both sides the same approved sources on a separate eight projects. Both passed 8/8. With permission to change settings for self-contained work, the client used 53.57% fewer tokens, 44.26% fewer estimated credits and 15.88% less time. The standard plugin does not send those files through this example. See the [earlier separate comparison](docs/releases/v0.6.1.md#can-a-client-balance-time-and-usage) for cases where native performed better.
 
 For earlier builds, see [interactive runs](reports/v0.6.0/interactive.md), [prepared inputs](docs/evaluation-0.6.0.md) and the [Astra-led orchestration study](reports/2026-12-17-native-comparison.md). Earlier worker-only measurements exclude the parent conversation. Actual charges and weekly allowance savings remain unknown.
 

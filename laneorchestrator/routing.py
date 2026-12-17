@@ -305,7 +305,10 @@ def capacity_question(objective: str) -> bool:
     return False
 
 
-_PLAN_REQUEST = re.compile(_REQUEST + r"plan(?:\s|$)")
+_PLAN_REQUEST = re.compile(_REQUEST + r"(?P<verb>plan)(?=\s|$|[.!?,;:](?:\s|$))")
+_PLAN_CALL = re.compile(r"\bplan\(")
+_PLAN_CONTRACT = re.compile(
+    r"plan (?:accepts|yields|produces|returns) (?:a|an|the) \w+")
 _WORKERS = (r"(?:(?:any|new|more|other|additional|a|an|the|another|extra|separate|outside|"
             r"parallel|independent|specialist|read[ -]only) ){0,4}"
             r"(?:workers?|(?:sub[ -]?)?agents?|specialists?)")
@@ -342,7 +345,21 @@ def _request_text(objective: str) -> str:
 
 
 def _plan_only(visible: str) -> bool:
-    return bool(_PLAN_ONLY.search(visible) or _PLAN_REQUEST.search(visible))
+    if _PLAN_ONLY.search(visible):
+        return True
+    # A function description can start a sentence. Only disambiguate
+    # after both an edit request and a reference to the callable. Keep
+    # checking the rest of the request for an actual instruction to plan.
+    edit = _EDIT_REQUEST.search(visible)
+    call = _PLAN_CALL.search(visible)
+    for match in _PLAN_REQUEST.finditer(visible):
+        start = match.start("verb")
+        if (edit and call and max(edit.end(), call.end()) <= start
+                and visible[match.start():start].strip() in (".", "")
+                and _PLAN_CONTRACT.match(visible, start)):
+            continue
+        return True
+    return False
 
 
 def worker_prohibited(objective: str) -> bool:
