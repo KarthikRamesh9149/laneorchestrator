@@ -1,0 +1,47 @@
+1
+00:00:00,080 --> 00:00:01,990
+I just wanted to ship one feature.
+
+2
+00:00:01,990 --> 00:00:04,430
+Somehow, I became a project manager.
+
+3
+00:00:04,620 --> 00:00:07,030
+So I built LaneOrchestrator for Codex.
+
+4
+00:00:07,280 --> 00:00:08,930
+Now I just tell it what I want.
+
+5
+00:00:09,180 --> 00:00:11,960
+It picks the right specialists,
+splits up the work,
+
+6
+00:00:11,960 --> 00:00:13,660
+and checks it all fits together.
+
+7
+00:00:13,920 --> 00:00:16,600
+And if one agent's enough?
+It sticks with one.
+
+8
+00:00:16,940 --> 00:00:19,960
+We tried it on twelve projects
+against native Codex.
+
+9
+00:00:20,170 --> 00:00:22,190
+Both passed all twelve, first try.
+
+10
+00:00:22,470 --> 00:00:26,670
+Ours used nearly 28% fewer tokens,
+and finished sooner.
+
+11
+00:00:27,220 --> 00:00:29,230
+Save your tokens for the next feature.

@@ -1,39 +1,58 @@
-# How many agents does one fix need?
+# One last feature
 
-[Watch the launch film](assets/laneorchestrator-product-demo.mp4) · [Animated preview](assets/laneorchestrator-product-demo.gif) · [Poster](assets/laneorchestrator-product-demo.png)
+[Download the 30-second film](https://raw.githubusercontent.com/KarthikRamesh9149/laneorchestrator/main/docs/assets/laneorchestrator-product-demo.mp4) · [English captions](assets/laneorchestrator-product-demo.en.srt) · [Animated preview](assets/laneorchestrator-product-demo.gif) · [Poster](assets/laneorchestrator-product-demo.png)
 
-The film runs for 60 seconds. It uses labelled illustrations, excerpts from the local v0.6.4 routing helper and a measured comparison with native Codex. All essential information is on screen. The examples show how work can be assigned. Their timing does not represent live execution speed.
+A developer asks Codex for one feature and ends up managing a team. The film follows the same request with LaneOrchestrator, then shows how the installed skill performed in a separate comparison with native Codex.
 
-## Follow the three decisions
+## What happens on screen
 
-| Time | What happens | What to look for |
-| --- | --- | --- |
-| 0:00 | 172 lanes surround the project mark. | Each lane represents one bundled specialist. You can start without activating any. |
-| 0:06 | A report with no date moves to the bottom. | One owner checks the order, missing dates and the diff. The host still controls write access. |
-| 0:16 | [Project pagination](examples/parallel-specialists.md) splits into two paths. | The endpoint rejects invalid cursors. The client stops on the last page. The owner checks both against the same contract. |
-| 0:29 | [A reconnect](examples/high-risk-change.md) could replay an event after a crash. | The brief decision shows what happens when independent review is required and no capacity is reserved. Work stops before edits. |
-| 0:42 | Both workflows pass all 12 tasks on the first submission. | Native Codex uses 59 shell commands, the installed skill uses 37. Most of the token reduction comes from cached input. |
-| 0:55 | The lanes resolve into the logo. | Select the installed skill in a [new Codex task](../README.md#quickstart). |
+The Codex interface is a scripted recreation. The film compresses the action for clarity. You can [try the pagination request](examples/parallel-specialists.md) in a project with a cursor-based API and a typed client.
 
-### Reproduce the router excerpts
+| Time | Scene |
+| --- | --- |
+| 0:00 | A request to add pagination turns into decisions about models, files and reviewers. |
+| 0:04 | LaneOrchestrator brings those decisions into the Codex task. |
+| 0:07 | The developer describes the goal once. Two specialists work on the API and TypeScript client in separate files. |
+| 0:12 | The owner checks that both sides handle an empty page, a bad cursor and the last page. |
+| 0:14 | A small change can stay with the current agent. |
+| 0:17 | A separate trial compares native Codex with the installed skill on 12 JavaScript projects. |
+| 0:27 | [Install the plugin](../README.md#quickstart) to try it on your own code. |
 
-Run these from a trusted v0.6.4 checkout with Python 3.9–3.14. The commands calculate decisions locally. Neither edits files, grants permission or starts a model.
+## Transcript
+
+> I just wanted to ship one feature. Somehow, I became a project manager.
+>
+> So I built LaneOrchestrator for Codex. Now I just tell it what I want. It picks the right specialists, splits up the work, and checks it all fits together.
+>
+> And if one agent’s enough? It sticks with one.
+>
+> We tried it on twelve projects against native Codex. Both passed all twelve, first try. Ours used nearly 28 percent fewer tokens, and finished sooner.
+>
+> Save your tokens for the next feature.
+
+## How to check the numbers
+
+Open the [v0.6.4 release evidence](https://github.com/KarthikRamesh9149/laneorchestrator/releases/tag/v0.6.4) and filter the CSV to the **Direct** group. Each project has one native row (N) and one installed skill row (S). Both used GPT-6.3 Astra High settings. Each editor found its own files, ran checks and inspected the diff. Both passed all 12 on the first submission, including external tests and workflow checks.
+
+| Total across the 12 projects | Native Codex | LaneOrchestrator | Reduction |
+| --- | ---: | ---: | ---: |
+| Reported tokens | 831,272 | 600,650 | 27.74% |
+| Summed process seconds | 437.66 | 416.58 | 4.82% |
+| Estimated standard credits | 33.408 | 32.878 | 1.59% |
+
+Each task used one editor turn with no delegation or retry. These numbers measure direct work. The two-specialist example illustrates a different workflow. Time includes preparation and grading. The token difference came mostly from cached input. Actual charges and weekly allowance effects are unknown. [See the comparison and limitations](../README.md#measured-results).
+
+## Try two more routing decisions
+
+From a trusted v0.6.4 checkout, these commands show how the plugin handles a single-file change and a recovery fix with no reviewer available. Both run locally without editing files, granting permission or calling a model.
 
 ```sh
 python3 -m laneorchestrator orchestrate --v3 --brief --require-direct --objective "Fix date sorting in reports" --known-area --acceptance-criteria --files 1 --risk-assessment normal
 python3 -m laneorchestrator orchestrate --v3 --brief --objective "Fix stream recovery after reconnects" --known-area --acceptance-criteria --files 2 --risk-assessment high
 ```
 
-The second example deliberately lacks review capacity. A host can [reserve an independent review](routing-v3.md) with the full workflow.
+The second decision blocks edits until the host can [reserve an independent review](examples/high-risk-change.md).
 
-### Check the comparison
+## Credits
 
-The [v0.6.4 release](https://github.com/KarthikRamesh9149/laneorchestrator/releases/tag/v0.6.4) includes the numeric rows. Filter to the Direct group. Each arm ran 12 JavaScript maintenance projects with GPT-6.3 Astra High. Each had one editor turn per task, including source discovery and verification. Both had to pass external tests and workflow checks. The 27.74% reduction is 230,622 fewer reported tokens divided by 831,272 native tokens. Estimated standard credits fell 1.59%. Actual charges and weekly allowance effects are unknown.
-
-## Production credits
-
-The film uses [Brag](https://github.com/latent-spaces/brag/tree/06379432a9243c951dfcc051153be18d2d261044/skills/brag), HyperFrames 0.10.45, the project's [original mark](../assets/logo-dark.svg) and Geist type. Interface, key and slide effects come from the CC0 packs by [Kenney](https://kenney.nl/) and [unicae_games](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes). There is no music or narration.
-
-The H.264 MP4 runs at 1920 × 1080 and 30 fps. The README embeds a short GIF with a still for readers who prefer reduced motion. None of these media files are required to run the plugin.
-
-The [previous 78-second film](https://github.com/KarthikRamesh9149/laneorchestrator/blob/v0.6.4/docs/assets/laneorchestrator-product-demo.mp4) and [its renderer](../scripts/render_product_launch.py) show the earlier report-filter example. The [original walkthrough](assets/laneorchestrator-demo.gif) is also available.
+The 1080p film uses the [project mark](../assets/logo-dark.svg), Three.js animation, Geist and Geist Mono. The male narration uses Kokoro’s synthetic `am_michael` voice. Typing and switch effects come from CC0 sound packs by [Kenney](https://kenney.nl/) and [unicae_games](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) via [Brag](https://github.com/latent-spaces/brag/tree/06379432a9243c951dfcc051153be18d2d261044/skills/brag). The MP4 includes optional English subtitles. These media files are separate from the installable plugin ZIP.

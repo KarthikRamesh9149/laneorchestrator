@@ -55,7 +55,9 @@ REQUIRED = (
     "docs/assets/laneorchestrator-demo.gif",
     "docs/assets/laneorchestrator-product-demo.gif",
     "docs/assets/laneorchestrator-product-demo.mp4",
+    "docs/assets/laneorchestrator-product-demo.en.srt",
     "docs/assets/laneorchestrator-product-demo.png",
+    "docs/media-production.md",
     "docs/assets/architecture.mmd",
     "docs/assets/social-preview.svg",
     "docs/transcripts/quickstart.txt",
@@ -181,24 +183,27 @@ class DocumentationTests(unittest.TestCase):
 
     def test_readme_preserves_layout_and_explains_astra_selection(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        first = readme.split("\n## What it does and how the agents work together", 1)[0]
-        self.assertEqual(first.count("[!["), 4)
+        hero, quickstart, _ = readme.partition("\n## Quickstart")
+        self.assertTrue(quickstart)
+        self.assertIn('href="#quickstart"', hero)
+        self.assertIn('href="#measured-results"', hero)
+        self.assertEqual(readme.count("[!["), 4)
         for text in ("Astra-led orchestration", "172 bundled specialist agents", "docs/assets/laneorchestrator-product-demo.gif", "docs/assets/laneorchestrator-product-demo.mp4", "```mermaid", "Assesses scope, complexity, and risk", "No separate Volt download is required.", "Activate the bundled specialists"):
-            self.assertIn(text, first)
-        self.assertLess(first.index("docs/assets/laneorchestrator-product-demo.gif"), first.index("```mermaid"))
+            self.assertIn(text, readme)
+        self.assertLess(readme.index("docs/assets/laneorchestrator-product-demo.gif"), readme.index("```mermaid"))
         self.assertIn("--ref v0.3.0", (ROOT / "docs/upgrading.md").read_text(encoding="utf-8"))
-        self.assertIn("v" + __version__, first)
-        self.assertIn("docs/releases/v" + __version__ + ".md", first)
-        self.assertIn("reports/2026-12-17-native-comparison.md", first)
-        self.assertIn("reports/2026-12-17-native-comparison.csv", first)
-        self.assertIn("exclude the parent conversation", first)
-        self.assertIn("weekly allowance savings remain unknown", first)
-        self.assertIn("uses [routing v3](docs/routing-v3.md) by default", first)
-        self.assertIn("$laneorchestrator Add notification preferences", first)
-        self.assertIn("release assets and evidence", first)
-        self.assertIn("git clone --branch main", first)
-        self.assertIn("codex plugin marketplace add .", first)
-        self.assertIn("docs/upgrading.md", first)
+        self.assertIn("v" + __version__, readme)
+        self.assertIn("docs/releases/v" + __version__ + ".md", readme)
+        self.assertIn("reports/2026-12-17-native-comparison.md", readme)
+        self.assertIn("reports/2026-12-17-native-comparison.csv", readme)
+        self.assertIn("exclude the parent conversation", readme)
+        self.assertIn("weekly allowance savings remain unknown", readme)
+        self.assertIn("uses [routing v3](docs/routing-v3.md) by default", readme)
+        self.assertIn("$laneorchestrator Add notification preferences", readme)
+        self.assertIn("release assets and evidence", readme)
+        self.assertIn("git clone --branch main", readme)
+        self.assertIn("codex plugin marketplace add .", readme)
+        self.assertIn("docs/upgrading.md", readme)
         self.assertNotRegex(readme, LOCAL_PATH)
 
     def test_readme_explains_adaptive_work_and_evidence_boundaries(self):
@@ -626,6 +631,29 @@ class DocumentationTests(unittest.TestCase):
         self.assertLessEqual(preview.stat().st_size, 1_048_576)
         self.assertLessEqual(video.stat().st_size, 10_485_760)
         self.assertIn(b"ftyp", video.read_bytes()[:32])
+
+    def test_launch_film_has_an_inline_player_and_accessible_fallbacks(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        # GitHub expands a standalone attachment URL into a player.
+        hero = readme.partition("\n## Quickstart")[0]
+        self.assertRegex(hero, r"\n\nhttps://github\.com/user-attachments/assets/[a-f0-9-]{36}\n\n")
+        self.assertIn("docs/media-production.md#transcript", readme)
+        self.assertIn("## Transcript", (ROOT / "docs/media-production.md").read_text(encoding="utf-8"))
+        self.assertIn('media="(prefers-reduced-motion: reduce)"', readme)
+        captions = "docs/assets/laneorchestrator-product-demo.en.srt"
+        self.assertIn(captions, readme)
+        previous = "00:00:00,000"
+        for index, cue in enumerate((ROOT / captions).read_text(encoding="utf-8").strip().split("\n\n"), 1):
+            number, times, text = cue.split("\n", 2)
+            self.assertEqual(int(number), index)
+            start, end = times.split(" --> ")
+            for stamp in (start, end):
+                self.assertRegex(stamp, r"^00:00:[0-5][0-9],[0-9]{3}$")
+            self.assertGreaterEqual(start, previous)
+            self.assertLess(start, end)
+            self.assertLessEqual(end, "00:00:30,000")
+            self.assertTrue(text.strip())
+            previous = end
 
     def test_issue_forms_and_security_policy_route_sensitive_reports_privately(self) -> None:
         security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.4](releases
 | Remove profiles, local data or the plugin | [Removal and recovery](removal.md) |
 | Resolve a setup or dispatch problem | [Troubleshooting](troubleshooting.md) |
 | Check remaining capacity without opening the full task history | [Compact usage status](ledger.md#check-capacity-quickly) |
-| Check what was tested | [Coding comparisons](../reports/v0.6.3/README.md) · [Planning comparisons](../reports/v0.6.2/README.md) · [Public benchmarks](evaluation-0.6.0.md) |
+| Check what was tested | [v0.6.4 results](../README.md#measured-results) · [Earlier coding comparisons](../reports/v0.6.3/README.md) · [Planning comparisons](../reports/v0.6.2/README.md) · [Public benchmarks](evaluation-0.6.0.md) |
 
 ## Follow an example
 
@@ -21,7 +21,7 @@ LaneOrchestrator is a skills-only plugin for Codex desktop. In [v0.6.4](releases
 - [Save notification preferences](examples/normal-feature.md) and check the result after reloading.
 - [Add project pagination](examples/parallel-specialists.md) across separate API and client files.
 - [Recover an event stream](examples/high-risk-change.md) with an independent review of the verified change.
-- [Read the film walkthrough](media-production.md) for the three illustrated decisions.
+- [Watch One last feature](media-production.md) or read the transcript and check the comparison with native Codex.
 
 ## Configure and integrate
 
