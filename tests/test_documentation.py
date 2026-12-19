@@ -55,7 +55,9 @@ REQUIRED = (
     "docs/assets/laneorchestrator-demo.gif",
     "docs/assets/laneorchestrator-product-demo.gif",
     "docs/assets/laneorchestrator-product-demo.mp4",
+    "docs/assets/laneorchestrator-product-demo.en.srt",
     "docs/assets/laneorchestrator-product-demo.png",
+    "docs/media-production.md",
     "docs/assets/architecture.mmd",
     "docs/assets/social-preview.svg",
     "docs/transcripts/quickstart.txt",
@@ -626,6 +628,26 @@ class DocumentationTests(unittest.TestCase):
         self.assertLessEqual(preview.stat().st_size, 1_048_576)
         self.assertLessEqual(video.stat().st_size, 10_485_760)
         self.assertIn(b"ftyp", video.read_bytes()[:32])
+
+    def test_launch_film_has_an_inline_player_and_accessible_fallbacks(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        # GitHub expands a standalone attachment URL into a player.
+        self.assertRegex(readme, r"\n\nhttps://github\.com/user-attachments/assets/[a-f0-9-]{36}\n\n")
+        self.assertIn("docs/media-production.md#transcript", readme)
+        self.assertIn("## Transcript", (ROOT / "docs/media-production.md").read_text(encoding="utf-8"))
+        self.assertIn('media="(prefers-reduced-motion: reduce)"', readme)
+        captions = "docs/assets/laneorchestrator-product-demo.en.srt"
+        self.assertIn(captions, readme)
+        previous = "00:00:00,000"
+        for index, cue in enumerate((ROOT / captions).read_text(encoding="utf-8").strip().split("\n\n"), 1):
+            number, times, text = cue.split("\n", 2)
+            self.assertEqual(int(number), index)
+            start, end = times.split(" --> ")
+            self.assertGreaterEqual(start, previous)
+            self.assertLess(start, end)
+            self.assertLessEqual(end, "00:00:30,000")
+            self.assertTrue(text.strip())
+            previous = end
 
     def test_issue_forms_and_security_policy_route_sensitive_reports_privately(self) -> None:
         security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")

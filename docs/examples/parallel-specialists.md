@@ -20,4 +20,4 @@ If the current session uses `gpt-6.3-astra` with `high` thinking, both specialis
 
 The endpoint and client agree on cursor validation, page items and `next_cursor`. Verification covers an empty page, invalid cursor and last-page termination. The owner integrates the results and supplies the verified diff and evidence to any required independent reviewer.
 
-The [v0.6.0 film](https://github.com/KarthikRamesh9149/laneorchestrator/blob/v0.6.4/docs/assets/laneorchestrator-product-demo.mp4) illustrates the same separation of ownership with a report filter. See [live validation](../live-validation.md) for separate execution evidence.
+[Watch the 30-second film](../../README.md) for a recreation of this workflow. See [live validation](../live-validation.md) for separate execution evidence.
