@@ -1,39 +1,33 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
-    <img src="assets/logo.png" width="36" alt="">
-  </picture>
-  LaneOrchestrator
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png"><img src="assets/logo.png" width="36" alt=""></picture> LaneOrchestrator</h1>
 
 <p align="center">
   <strong>Save your tokens for the next feature.</strong>
 </p>
 
 <p align="center">
-  Tell Codex what to build. This open-source plugin picks from 172 specialists,<br>
-  keeps small fixes with one agent and checks the finished work.
+  Give Codex one prompt. This open-source plugin picks from 172 specialists,<br>
+  splits up the work and checks the result. Small fix? It sticks with one agent.
 </p>
 
 <p align="center">
-  <strong><a href="#quickstart">Install in two commands</a></strong> &nbsp; · &nbsp;
-  <a href="#measured-results">See the numbers</a> &nbsp; · &nbsp;
-  <a href="docs/README.md">Read the docs</a>
+  <strong><a href="#quickstart">Install</a></strong> &nbsp; · &nbsp;
+  <a href="#measured-results">Benchmarks</a> &nbsp; · &nbsp;
+  <a href="docs/README.md">Docs</a>
 </p>
 
 https://github.com/user-attachments/assets/25311432-3eb9-4843-8c53-8759cbc9c2e8
 
 <p align="center">
-  <a href="docs/media-production.md">One last feature</a> · 30 seconds ·
+  30s · Unmute ·
   <a href="docs/media-production.md#transcript">Transcript</a> ·
-  <a href="https://raw.githubusercontent.com/KarthikRamesh9149/laneorchestrator/main/docs/assets/laneorchestrator-product-demo.mp4">Download MP4</a>
+  <a href="https://raw.githubusercontent.com/KarthikRamesh9149/laneorchestrator/main/docs/assets/laneorchestrator-product-demo.mp4">MP4</a>
 </p>
 
 **12 projects. 12 first-try passes. [27.74% fewer reported tokens](#measured-results).** Native Codex and LaneOrchestrator both passed the same JavaScript tests. LaneOrchestrator finished sooner on 9 of 12 projects.
 
 ## Quickstart
 
-Use a desktop Codex client with local execution, the Codex CLI with plugin support, Git and Python 3.9–3.14. [Upgrading?](docs/upgrading.md)
+**Install in two commands.** You'll need Codex with desktop plugin support and local execution, the Codex CLI, Git and Python 3.9–3.14. [Upgrading?](docs/upgrading.md)
 
 ```sh
 codex plugin marketplace add KarthikRamesh9149/laneorchestrator --ref v0.6.4
